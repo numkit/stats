@@ -57,17 +57,33 @@ bool psdFactor(const keel::Array<keel::f64> &Sig, keel::usize d,
 {
     (void)eval;
     (void)evec;
-    keel::stats::CholCovResult cc(mr);
-    if (keel::stats::cholcov(Sig.as_ref(), d, cc, mr) != keel::stats::StatsStatus::kOk ||
-        cc.non_pd_count > 0) {
+    if (d == 0) {
+        if (outRank) *outRank = 0;
+        T.clear();
+        return true;
+    }
+    const auto cc_res = keel::stats::cholcov(keel::MatRef<keel::f64>(Sig.as_ref(), d, d), mr);
+    if (!cc_res.is_ok() || cc_res->non_pd_count > 0) {
         return false;
     }
+    const auto &cc = *cc_res;
     const keel::usize r = cc.rows;
     if (outRank) *outRank = r;
     T.assign(d * r, 0.0);
     for (keel::usize col = 0; col < r; ++col) {
+        keel::usize maxIdx = 0;
+        keel::f64 maxAbs = -1.0;
         for (keel::usize i = 0; i < d; ++i) {
-            T[i + col * d] = cc.t_col_major[col + i * r];
+            const keel::f64 v = cc.t[col + i * r];
+            T[i + col * d] = v;
+            if (keel::abs(v) > maxAbs) {
+                maxAbs = keel::abs(v);
+                maxIdx = i;
+            }
+        }
+        if (r < d && T[maxIdx + col * d] < 0.0) {
+            for (keel::usize i = 0; i < d; ++i)
+                T[i + col * d] = -T[i + col * d];
         }
     }
     return true;

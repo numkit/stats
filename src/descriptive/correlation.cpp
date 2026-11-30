@@ -575,11 +575,11 @@ PairwisePearsonOut corrPairwiseKendall(const Value &X, const Value &Y,
 inline keel::stats::CorrTail toKeelTail(CorrTail tail) noexcept
 {
     switch (tail) {
-    case CorrTail::Both:  return keel::stats::CorrTail::kBoth;
-    case CorrTail::Right: return keel::stats::CorrTail::kRight;
-    case CorrTail::Left:  return keel::stats::CorrTail::kLeft;
+    case CorrTail::Both:  return keel::stats::CorrTail::Both;
+    case CorrTail::Right: return keel::stats::CorrTail::Right;
+    case CorrTail::Left:  return keel::stats::CorrTail::Left;
     }
-    return keel::stats::CorrTail::kBoth;
+    return keel::stats::CorrTail::Both;
 }
 
 keel::f64 corrPearsonTailP(CorrTail tail, keel::f64 r, keel::usize n,
@@ -601,15 +601,15 @@ keel::f64 rankTailFromLU(CorrTail tail, keel::f64 lower, keel::f64 upper)
 keel::Pair<keel::f64, keel::f64> corrKendallExactLU(keel::f64 tau, keel::usize n,
                                              keel::Allocator *mr)
 {
-    keel::f64 lower = kNaN, upper = kNaN;
-    (void)keel::stats::corr_kendall_exact_lu(tau, n, lower, upper, mr);
-    return { lower, upper };
+    const auto res = keel::stats::corr_kendall_exact_lu(tau, n, mr);
+    if (!res.is_ok()) return { kNaN, kNaN };
+    return { res->lower, res->upper };
 }
 
 keel::f64 corrSpearmanNoTiesTailP(CorrTail tail, keel::f64 rho, keel::usize n,
                                keel::Allocator *mr)
 {
-    return keel::stats::corr_spearman_no_ties_pval(toKeelTail(tail), rho, n, mr);
+    return keel::stats::corr_spearman_no_ties_pval(toKeelTail(tail), rho, n, mr).value_or(kNaN);
 }
 
 keel::Pair<keel::f64, keel::f64> spearmanExactMidrankLU(const keel::f64 *xr,
@@ -617,11 +617,10 @@ keel::Pair<keel::f64, keel::f64> spearmanExactMidrankLU(const keel::f64 *xr,
                                                  keel::usize n, keel::f64 Dobs,
                                                  keel::Allocator *mr)
 {
-    keel::f64 lower = kNaN, upper = kNaN;
-    (void)keel::stats::corr_spearman_exact_midrank_lu(
-        keel::ArrayRef<keel::f64>(xr, n), keel::ArrayRef<keel::f64>(yr, n),
-        Dobs, lower, upper, mr);
-    return { lower, upper };
+    const auto res = keel::stats::corr_spearman_exact_midrank_lu(
+        keel::ArrayRef<keel::f64>(xr, n), keel::ArrayRef<keel::f64>(yr, n), Dobs, mr);
+    if (!res.is_ok()) return { kNaN, kNaN };
+    return { res->lower, res->upper };
 }
 
 // Spearman coefficient (+ p-values). Computes coef into `coef` and, when

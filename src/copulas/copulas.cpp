@@ -133,10 +133,11 @@ Value copulapdf_gaussian(const Value &U, const Value &R, keel::Allocator *mr)
     unpack_U(U, n, d, u_buf);
     unpack_R(R, d, r_buf);
 
-    const auto st = keel::stats::copula_pdf_gaussian(
-        u_buf.as_ref(), n, d, r_buf.as_ref(),
+    const keel::Error err = keel::stats::copula_pdf_gaussian(
+        keel::MatRef<keel::f64>(u_buf.as_ref(), n, d),
+        keel::MatRef<keel::f64>(r_buf.as_ref(), d, d),
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n), scratch.allocator());
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+    if (err.code == keel::ErrorCode::Singular)
         throw Error("copulapdf: R must be positive definite",
                     0, 0, "copulapdf", "", "numkit:copulapdf:notPD");
     return out;
@@ -156,7 +157,8 @@ Value copulacdf_gaussian(const Value &U, const Value &R, keel::Allocator *mr)
     if (d == 2) {
         const keel::f64 rho = extract_rho_2x2(R, "copulacdf");
         (void)keel::stats::copula_cdf_gaussian_2d(
-            u_buf.as_ref(), n, rho, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
+            keel::MatRef<keel::f64>(u_buf.as_ref(), n, 2), rho,
+            keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
         return out;
     }
 
@@ -186,10 +188,11 @@ Value copulapdf_t(const Value &U, const Value &R, keel::f64 nu, keel::Allocator 
     unpack_U(U, n, d, u_buf);
     unpack_R(R, d, r_buf);
 
-    const auto st = keel::stats::copula_pdf_t(
-        u_buf.as_ref(), n, d, r_buf.as_ref(), nu,
+    const keel::Error err = keel::stats::copula_pdf_t(
+        keel::MatRef<keel::f64>(u_buf.as_ref(), n, d),
+        keel::MatRef<keel::f64>(r_buf.as_ref(), d, d), nu,
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n), scratch.allocator());
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+    if (err.code == keel::ErrorCode::Singular)
         throw Error("copulapdf: R must be positive definite",
                     0, 0, "copulapdf", "", "numkit:copulapdf:notPD");
     return out;
@@ -238,8 +241,9 @@ Value copulapdf_clayton(const Value &U, keel::f64 alpha, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> u_buf(scratch.allocator());
     unpack_U(U, n, 2, u_buf);
-    (void)keel::stats::copula_pdf_clayton(u_buf.as_ref(), n, alpha,
-                                          keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
+    (void)keel::stats::copula_pdf_clayton(
+        keel::MatRef<keel::f64>(u_buf.as_ref(), n, 2), alpha,
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
     return out;
 }
 
@@ -254,8 +258,9 @@ Value copulacdf_clayton(const Value &U, keel::f64 alpha, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> u_buf(scratch.allocator());
     unpack_U(U, n, 2, u_buf);
-    (void)keel::stats::copula_cdf_clayton(u_buf.as_ref(), n, alpha,
-                                          keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
+    (void)keel::stats::copula_cdf_clayton(
+        keel::MatRef<keel::f64>(u_buf.as_ref(), n, 2), alpha,
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
     return out;
 }
 
@@ -267,8 +272,9 @@ Value copulapdf_frank(const Value &U, keel::f64 alpha, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> u_buf(scratch.allocator());
     unpack_U(U, n, 2, u_buf);
-    (void)keel::stats::copula_pdf_frank(u_buf.as_ref(), n, alpha,
-                                        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
+    (void)keel::stats::copula_pdf_frank(
+        keel::MatRef<keel::f64>(u_buf.as_ref(), n, 2), alpha,
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
     return out;
 }
 
@@ -284,8 +290,9 @@ Value copulacdf_frank(const Value &U, keel::f64 alpha, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> u_buf(scratch.allocator());
     unpack_U(U, n, 2, u_buf);
-    (void)keel::stats::copula_cdf_frank(u_buf.as_ref(), n, alpha,
-                                        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
+    (void)keel::stats::copula_cdf_frank(
+        keel::MatRef<keel::f64>(u_buf.as_ref(), n, 2), alpha,
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
     return out;
 }
 
@@ -300,8 +307,9 @@ Value copulapdf_gumbel(const Value &U, keel::f64 alpha, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> u_buf(scratch.allocator());
     unpack_U(U, n, 2, u_buf);
-    (void)keel::stats::copula_pdf_gumbel(u_buf.as_ref(), n, alpha,
-                                         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
+    (void)keel::stats::copula_pdf_gumbel(
+        keel::MatRef<keel::f64>(u_buf.as_ref(), n, 2), alpha,
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
     return out;
 }
 
@@ -316,8 +324,9 @@ Value copulacdf_gumbel(const Value &U, keel::f64 alpha, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> u_buf(scratch.allocator());
     unpack_U(U, n, 2, u_buf);
-    (void)keel::stats::copula_cdf_gumbel(u_buf.as_ref(), n, alpha,
-                                         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
+    (void)keel::stats::copula_cdf_gumbel(
+        keel::MatRef<keel::f64>(u_buf.as_ref(), n, 2), alpha,
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
     return out;
 }
 

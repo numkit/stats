@@ -39,11 +39,11 @@ corrcov(const Value &C, keel::Allocator *mr)
 
     Value Rv = Value::matrix(R, R, ValueType::DOUBLE, mr);
     Value Sv = Value::matrix(1, R, ValueType::DOUBLE, mr);
-    const auto st = keel::stats::corrcov(
-        cv.as_ref(), R,
-        keel::MutArrayRef<keel::f64>(Rv.doubleDataMut(), R * R),
+    const keel::Error err = keel::stats::corrcov(
+        keel::MatRef<keel::f64>(cv.as_ref(), R, R),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(Rv.doubleDataMut(), R * R), R, R),
         keel::MutArrayRef<keel::f64>(Sv.doubleDataMut(), R));
-    if (st != keel::stats::StatsStatus::kOk)
+    if (!err.is_ok())
         throw Error("corrcov: negative variance on diagonal",
                     0, 0, "corrcov", "", "numkit:corrcov:NegativeVar");
     return {keel::move(Rv), keel::move(Sv)};

@@ -25,14 +25,14 @@ namespace {
 
 keel::stats::LinkageMethod parseLink(keel::StringRef s) noexcept
 {
-    if (s == "single")   return keel::stats::LinkageMethod::kSingle;
-    if (s == "complete") return keel::stats::LinkageMethod::kComplete;
-    if (s == "average")  return keel::stats::LinkageMethod::kAverage;
-    if (s == "weighted") return keel::stats::LinkageMethod::kWeighted;
-    if (s == "centroid") return keel::stats::LinkageMethod::kCentroid;
-    if (s == "median")   return keel::stats::LinkageMethod::kMedian;
-    if (s == "ward")     return keel::stats::LinkageMethod::kWard;
-    return keel::stats::LinkageMethod::kSingle;
+    if (s == "single")   return keel::stats::LinkageMethod::Single;
+    if (s == "complete") return keel::stats::LinkageMethod::Complete;
+    if (s == "average")  return keel::stats::LinkageMethod::Average;
+    if (s == "weighted") return keel::stats::LinkageMethod::Weighted;
+    if (s == "centroid") return keel::stats::LinkageMethod::Centroid;
+    if (s == "median")   return keel::stats::LinkageMethod::Median;
+    if (s == "ward")     return keel::stats::LinkageMethod::Ward;
+    return keel::stats::LinkageMethod::Single;
 }
 
 keel::usize solveNFromPdist(keel::usize k) noexcept
@@ -45,6 +45,16 @@ keel::Array<keel::f64> readFlat(const Value &v, keel::Allocator *alloc)
     const keel::usize n = v.numel();
     keel::Array<keel::f64> out(n, 0.0, alloc);
     for (keel::usize i = 0; i < n; ++i) out[i] = v.elemAsDouble(i);
+    return out;
+}
+
+keel::Array<keel::f64> readLinkageZeroBased(const Value &Z, keel::usize rows, keel::Allocator *alloc)
+{
+    keel::Array<keel::f64> out = readFlat(Z, alloc);
+    for (keel::usize r = 0; r < rows; ++r) {
+        out[r] -= 1.0;
+        out[rows + r] -= 1.0;
+    }
     return out;
 }
 
@@ -77,9 +87,15 @@ Value linkage(const Value &Y, keel::StringRef method, keel::StringRef metric, ke
     if (N < 2) return Value::matrix(0, 3, ValueType::DOUBLE, mr);
     const keel::usize rows = N - 1;
     Value Z = Value::matrix(rows, 3, ValueType::DOUBLE, mr);
-    (void)keel::stats::linkage(D.as_ref(), N, parseLink(method),
-                               keel::MutArrayRef<keel::f64>(Z.doubleDataMut(), rows * 3),
-                               scratch.allocator());
+    keel::f64 *zd = Z.doubleDataMut();
+    (void)keel::stats::linkage(
+        D.as_ref(), N, parseLink(method),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(zd, rows * 3), rows, 3),
+        scratch.allocator());
+    for (keel::usize r = 0; r < rows; ++r) {
+        zd[r] += 1.0;
+        zd[rows + r] += 1.0;
+    }
     return Z;
 }
 
@@ -96,23 +112,29 @@ Value cluster_from_linkage(const Value &Z, keel::i32 maxclust, keel::f64 cutoff,
 
     const keel::usize M = Z.dims().rows();
     const keel::usize N = M + 1;
+    if (M == 0) {
+        Value out = Value::matrix(1, 1, ValueType::DOUBLE, mr);
+        out.doubleDataMut()[0] = 1.0;
+        return out;
+    }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto zv = readFlat(Z, scratch.allocator());
+    const auto zv = readLinkageZeroBased(Z, M, scratch.allocator());
+    const keel::MatRef<keel::f64> z_view(zv.as_ref(), M, 3);
     keel::Array<keel::i32> labels(N, 0, scratch.allocator());
 
     if (maxclust > 0 && keel::as<keel::usize>(maxclust) <= N) {
-        (void)keel::stats::cluster_maxclust(zv.as_ref(), M, maxclust, labels.as_mut_ref(),
+        (void)keel::stats::cluster_maxclust(z_view, maxclust, labels.as_mut_ref(),
                                             scratch.allocator());
     } else if (cutoff > 0.0) {
-        (void)keel::stats::cluster_cutoff(zv.as_ref(), M, cutoff, criterion == "distance", depth,
+        (void)keel::stats::cluster_cutoff(z_view, cutoff, criterion == "distance", depth,
                                           labels.as_mut_ref(), scratch.allocator());
     } else {
-        for (keel::usize i = 0; i < N; ++i) labels[i] = keel::as<keel::i32>(i + 1);
+        for (keel::usize i = 0; i < N; ++i) labels[i] = keel::as<keel::i32>(i);
     }
 
     Value out = Value::matrix(N, 1, ValueType::DOUBLE, mr);
     keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < N; ++i) od[i] = keel::as<keel::f64>(labels[i]);
+    for (keel::usize i = 0; i < N; ++i) od[i] = keel::as<keel::f64>(labels[i] + 1);
     return out;
 }
 
@@ -154,15 +176,18 @@ keel::Tuple<Value, Value> cophenet_full(const Value &Z, const Value &Y, keel::Al
         throw Error("cophenet: Y / Z size mismatch", 0, 0, "cophenet", "", "numkit:cophenet:size");
 
     const keel::usize Yn = Y.numel();
+    Value dv = Value::matrix(1, Yn, ValueType::DOUBLE, mr);
+    if (M == 0) {
+        return {Value::scalar(keel::Limits<keel::f64>::quiet_nan(), mr), keel::move(dv)};
+    }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto zv = readFlat(Z, scratch.allocator());
+    const auto zv = readLinkageZeroBased(Z, M, scratch.allocator());
     const auto yv = readFlat(Y, scratch.allocator());
 
-    Value dv = Value::matrix(1, Yn, ValueType::DOUBLE, mr);
-    keel::f64 corr = 0.0;
-    (void)keel::stats::cophenet(zv.as_ref(), M, yv.as_ref(),
-                                keel::MutArrayRef<keel::f64>(dv.doubleDataMut(), Yn), corr,
-                                scratch.allocator());
+    const auto corr_res = keel::stats::cophenet(
+        keel::MatRef<keel::f64>(zv.as_ref(), M, 3), yv.as_ref(),
+        keel::MutArrayRef<keel::f64>(dv.doubleDataMut(), Yn), scratch.allocator());
+    const keel::f64 corr = corr_res.value_or(keel::Limits<keel::f64>::quiet_nan());
     return {Value::scalar(corr, mr), keel::move(dv)};
 }
 
@@ -178,12 +203,14 @@ Value inconsistent(const Value &Z, keel::i32 depth, keel::Allocator *mr)
         throw Error("inconsistent: Z must be (N-1)×3", 0, 0, "inconsistent", "", "numkit:inconsistent:size");
 
     const keel::usize M = Z.dims().rows();
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto zv = readFlat(Z, scratch.allocator());
     Value out = Value::matrix(M, 4, ValueType::DOUBLE, mr);
-    (void)keel::stats::inconsistent(zv.as_ref(), M, depth,
-                                    keel::MutArrayRef<keel::f64>(out.doubleDataMut(), M * 4),
-                                    scratch.allocator());
+    if (M == 0) return out;
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto zv = readLinkageZeroBased(Z, M, scratch.allocator());
+    (void)keel::stats::inconsistent(
+        keel::MatRef<keel::f64>(zv.as_ref(), M, 3), depth,
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), M * 4), M, 4),
+        scratch.allocator());
     return out;
 }
 

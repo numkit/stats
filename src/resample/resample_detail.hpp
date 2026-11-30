@@ -52,7 +52,7 @@ namespace {
         if (with_replacement) {
             const keel::ArrayRef<keel::f64> wref(weights.data(), weights.size());
             for (keel::i32 i = 0; i < K; ++i)
-                out.push_back(keel::as<keel::i32>(keel::random::discrete_index(gen, wref)));
+                out.push_back(keel::as<keel::i32>(keel::random::discrete_index(gen, wref).value_or(0)));
         } else {
             // Without replacement: Efraimidis-Spirakis (2006) wswor algorithm.
             // Each positive-weight item i receives key k_i = u_i^(1/w_i), or

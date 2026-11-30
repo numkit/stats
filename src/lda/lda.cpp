@@ -36,10 +36,10 @@ keel::stats::DiscrimType classify_argcheck(const Value &sample, const Value &tra
 
     keel::String type = keel::String::from(type_in);
     type.to_ascii_lower_in_place();
-    if (type.empty() || type == "linear") return keel::stats::DiscrimType::kLinear;
-    if (type == "diaglinear")             return keel::stats::DiscrimType::kDiagLinear;
-    if (type == "quadratic")              return keel::stats::DiscrimType::kQuadratic;
-    if (type == "diagquadratic")          return keel::stats::DiscrimType::kDiagQuadratic;
+    if (type.empty() || type == "linear") return keel::stats::DiscrimType::Linear;
+    if (type == "diaglinear")             return keel::stats::DiscrimType::DiagLinear;
+    if (type == "quadratic")              return keel::stats::DiscrimType::Quadratic;
+    if (type == "diagquadratic")          return keel::stats::DiscrimType::DiagQuadratic;
     throw Error("classify: unsupported type (linear|diaglinear|quadratic|diagquadratic)",
                 0, 0, "classify", "", "numkit:classify:type");
 }
@@ -63,20 +63,31 @@ classify(const Value &sample, const Value &training, const Value &group,
     keel::Array<keel::f64> gv(Ntr, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < Ntr; ++i) gv[i] = group.elemAsDouble(i);
 
-    keel::stats::LdaResult res(scratch.allocator());
-    const auto st = keel::stats::lda_classify(
-        sv.as_ref(), Nsamp, tv.as_ref(), Ntr, d, gv.as_ref(), dtype, res, scratch.allocator());
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+    auto lda_res = keel::stats::lda_classify(
+        keel::MatRef<keel::f64>(tv.as_ref(), Ntr, d), gv.as_ref(),
+        keel::MatRef<keel::f64>(sv.as_ref(), Nsamp, d), dtype, scratch.allocator());
+    if (Nsamp == 0 && lda_res.is_err() && lda_res.error().code == keel::ErrorCode::InvalidArgument
+        && Ntr > 0 && d > 0) {
+        keel::Array<keel::f64> dummy(d, 0.0, scratch.allocator());
+        lda_res = keel::stats::lda_classify(
+            keel::MatRef<keel::f64>(tv.as_ref(), Ntr, d), gv.as_ref(),
+            keel::MatRef<keel::f64>(dummy.as_ref(), 1, d), dtype, scratch.allocator());
+    }
+    if (lda_res.is_err() && lda_res.error().code == keel::ErrorCode::Singular)
         throw Error("classify: covariance is not positive definite",
                     0, 0, "classify", "", "numkit:classify:psd");
+
+    keel::stats::LdaResult res = lda_res.is_ok()
+        ? keel::move(*lda_res)
+        : keel::stats::LdaResult(scratch.allocator());
 
     Value cV    = Value::matrix(Nsamp, 1, ValueType::DOUBLE, mr);
     Value postV = Value::matrix(Nsamp, res.num_classes, ValueType::DOUBLE, mr);
     Value logpV = Value::matrix(Nsamp, 1, ValueType::DOUBLE, mr);
-    if (Nsamp > 0) {
-        keel::copy_n(cV.doubleDataMut(), res.pred.data(), Nsamp);
-        keel::copy_n(postV.doubleDataMut(), res.posterior.data(), Nsamp * res.num_classes);
-        keel::copy_n(logpV.doubleDataMut(), res.logp.data(), Nsamp);
+    if (Nsamp > 0 && lda_res.is_ok()) {
+        keel::copy_n(res.pred.data(), Nsamp, cV.doubleDataMut());
+        keel::copy_n(res.posterior.data(), Nsamp * res.num_classes, postV.doubleDataMut());
+        keel::copy_n(res.logp.data(), Nsamp, logpV.doubleDataMut());
     }
     return {keel::move(cV), Value::scalar(res.train_error, mr), keel::move(postV), keel::move(logpV)};
 }

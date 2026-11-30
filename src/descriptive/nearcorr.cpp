@@ -155,9 +155,14 @@ Value nearcorr_full(const Value &A, keel::ArrayRef<Value> nv, keel::Allocator *m
     for (keel::usize k = 0; k < N * N; ++k) av[k] = A.elemAsDouble(k);
 
     keel::Array<keel::f64> res(N * N, 0.0, scratch.allocator());
-    (void)keel::stats::nearcorr(av.as_ref(), N, wScale.as_ref(), tol,
-                                keel::as<keel::i64>(maxIterD), res.as_mut_ref(),
-                                scratch.allocator());
+    const keel::MatRef<keel::f64> w_view = wScale.empty()
+        ? keel::MatRef<keel::f64>{}
+        : keel::MatRef<keel::f64>(wScale.as_ref(), N, N);
+    (void)keel::stats::nearcorr(
+        keel::MatRef<keel::f64>(av.as_ref(), N, N), w_view, tol,
+        keel::as<keel::i64>(maxIterD),
+        keel::MutMatRef<keel::f64>(res.as_mut_ref(), N, N),
+        scratch.allocator());
 
     Value out = wantSingle ? Value::matrix(N, N, ValueType::SINGLE, mr)
                            : Value::matrix(N, N, ValueType::DOUBLE, mr);
@@ -165,7 +170,7 @@ Value nearcorr_full(const Value &A, keel::ArrayRef<Value> nv, keel::Allocator *m
         keel::f32 *od = out.singleDataMut();
         for (keel::usize k = 0; k < N * N; ++k) od[k] = keel::as<keel::f32>(res[k]);
     } else {
-        keel::copy_n(out.doubleDataMut(), res.data(), N * N);
+        keel::copy_n(res.data(), N * N, out.doubleDataMut());
     }
     return out;
 }

@@ -66,9 +66,11 @@ Value net(const Value &stream, keel::i64 n, keel::Allocator *mr)
 
     const keel::usize nu = keel::as<keel::usize>(n);
     Value X = Value::matrix(nu, d, ValueType::DOUBLE, mr);
-    if (nu == 0) return X;
-    (void)keel::stats::halton_net(nu, d, skip, leap, useRR2,
-                                  keel::MutArrayRef<keel::f64>(X.doubleDataMut(), nu * d), mr);
+    if (nu == 0 || d == 0) return X;
+    (void)keel::stats::halton_net(
+        skip, leap, useRR2,
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(X.doubleDataMut(), nu * d), nu, d),
+        mr);
     return X;
 }
 

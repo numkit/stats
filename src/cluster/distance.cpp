@@ -25,20 +25,20 @@ namespace {
 keel::stats::DistanceMetric toKeelMetric(Metric m) noexcept
 {
     switch (m) {
-        case Metric::Euclidean:   return keel::stats::DistanceMetric::kEuclidean;
-        case Metric::SqEuclidean: return keel::stats::DistanceMetric::kSqEuclidean;
-        case Metric::Cityblock:   return keel::stats::DistanceMetric::kCityblock;
-        case Metric::Chebychev:   return keel::stats::DistanceMetric::kChebychev;
-        case Metric::Minkowski:   return keel::stats::DistanceMetric::kMinkowski;
-        case Metric::Cosine:      return keel::stats::DistanceMetric::kCosine;
-        case Metric::Correlation: return keel::stats::DistanceMetric::kCorrelation;
-        case Metric::Hamming:     return keel::stats::DistanceMetric::kHamming;
-        case Metric::Jaccard:     return keel::stats::DistanceMetric::kJaccard;
-        case Metric::Mahalanobis: return keel::stats::DistanceMetric::kMahalanobis;
-        case Metric::Seuclidean:  return keel::stats::DistanceMetric::kSeuclidean;
-        case Metric::Spearman:    return keel::stats::DistanceMetric::kSpearman;
+        case Metric::Euclidean:   return keel::stats::DistanceMetric::Euclidean;
+        case Metric::SqEuclidean: return keel::stats::DistanceMetric::SqEuclidean;
+        case Metric::Cityblock:   return keel::stats::DistanceMetric::Cityblock;
+        case Metric::Chebychev:   return keel::stats::DistanceMetric::Chebychev;
+        case Metric::Minkowski:   return keel::stats::DistanceMetric::Minkowski;
+        case Metric::Cosine:      return keel::stats::DistanceMetric::Cosine;
+        case Metric::Correlation: return keel::stats::DistanceMetric::Correlation;
+        case Metric::Hamming:     return keel::stats::DistanceMetric::Hamming;
+        case Metric::Jaccard:     return keel::stats::DistanceMetric::Jaccard;
+        case Metric::Mahalanobis: return keel::stats::DistanceMetric::Mahalanobis;
+        case Metric::Seuclidean:  return keel::stats::DistanceMetric::Seuclidean;
+        case Metric::Spearman:    return keel::stats::DistanceMetric::Spearman;
     }
-    return keel::stats::DistanceMetric::kEuclidean;
+    return keel::stats::DistanceMetric::Euclidean;
 }
 
 keel::Array<keel::f64> readColMajor(const Value &v, keel::Allocator *alloc)
@@ -84,10 +84,12 @@ Value pdist(const Value &X, keel::StringRef metric, keel::f64 p, const Value *C_
     const auto xv = readColMajor(X, scratch.allocator());
 
     Value out = Value::matrix(1, Npairs, ValueType::DOUBLE, mr);
-    const auto st = keel::stats::pdist(xv.as_ref(), M, D, toKeelMetric(m), p, extra.as_ref(),
-                                       keel::MutArrayRef<keel::f64>(out.doubleDataMut(), Npairs),
-                                       scratch.allocator());
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+    if (D == 0) return out;
+    const keel::Error err = keel::stats::pdist(
+        keel::MatRef<keel::f64>(xv.as_ref(), M, D), toKeelMetric(m), p, extra.as_ref(),
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), Npairs),
+        scratch.allocator());
+    if (err.code == keel::ErrorCode::Singular)
         throw Error("pdist: covariance matrix is singular for Mahalanobis distance",
                     0, 0, "pdist", "", "numkit:pdist:singular");
     return out;
@@ -107,7 +109,7 @@ Value pdist2(const Value &X, const Value &Y, keel::StringRef metric, keel::f64 p
     const keel::usize Dx = X.dims().cols();
     const keel::usize My = Y.dims().rows();
     Value out = Value::matrix(Mx, My, ValueType::DOUBLE, mr);
-    if (Mx == 0 || My == 0) return out;
+    if (Mx == 0 || My == 0 || Dx == 0) return out;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> extra(scratch.allocator());
@@ -115,11 +117,13 @@ Value pdist2(const Value &X, const Value &Y, keel::StringRef metric, keel::f64 p
     const auto xv = readColMajor(X, scratch.allocator());
     const auto yv = readColMajor(Y, scratch.allocator());
 
-    const auto st = keel::stats::pdist2(xv.as_ref(), Mx, yv.as_ref(), My, Dx, toKeelMetric(m), p,
-                                        extra.as_ref(),
-                                        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), Mx * My),
-                                        scratch.allocator());
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+    const keel::Error err = keel::stats::pdist2(
+        keel::MatRef<keel::f64>(xv.as_ref(), Mx, Dx),
+        keel::MatRef<keel::f64>(yv.as_ref(), My, Dx),
+        toKeelMetric(m), p, extra.as_ref(),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), Mx * My), Mx, My),
+        scratch.allocator());
+    if (err.code == keel::ErrorCode::Singular)
         throw Error("pdist: covariance matrix is singular for Mahalanobis distance",
                     0, 0, "pdist", "", "numkit:pdist:singular");
     return out;
@@ -185,8 +189,9 @@ Value squareform(const Value &d, keel::Allocator *mr)
                         0, 0, "squareform", "", "numkit:squareform:size");
         const auto dv = readColMajor(d, scratch.allocator());
         Value out = Value::matrix(N, N, ValueType::DOUBLE, mr);
-        (void)keel::stats::squareform_to_matrix(dv.as_ref(), N,
-                                                keel::MutArrayRef<keel::f64>(out.doubleDataMut(), N * N));
+        (void)keel::stats::squareform_to_matrix(
+            dv.as_ref(),
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), N * N), N, N));
         return out;
     }
     if (r != c)
@@ -195,8 +200,9 @@ Value squareform(const Value &d, keel::Allocator *mr)
     const keel::usize npairs = N * (N - 1) / 2;
     const auto mv = readColMajor(d, scratch.allocator());
     Value out = Value::matrix(1, npairs, ValueType::DOUBLE, mr);
-    (void)keel::stats::squareform_to_condensed(mv.as_ref(), N,
-                                               keel::MutArrayRef<keel::f64>(out.doubleDataMut(), npairs));
+    (void)keel::stats::squareform_to_condensed(
+        keel::MatRef<keel::f64>(mv.as_ref(), N, N),
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), npairs));
     return out;
 }
 
@@ -212,13 +218,16 @@ Value mahal(const Value &Y, const Value &X, keel::Allocator *mr)
         throw Error("mahal: X must have at least 2 rows for covariance",
                     0, 0, "mahal", "", "numkit:mahal:size");
 
+    Value out = Value::matrix(My, 1, ValueType::DOUBLE, mr);
+    if (My == 0 || D == 0) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto xv = readColMajor(X, scratch.allocator());
     const auto yv = readColMajor(Y, scratch.allocator());
-    Value out = Value::matrix(My, 1, ValueType::DOUBLE, mr);
-    (void)keel::stats::mahal_qr(yv.as_ref(), My, xv.as_ref(), Mx, D,
-                                keel::MutArrayRef<keel::f64>(out.doubleDataMut(), My),
-                                scratch.allocator());
+    (void)keel::stats::mahal_qr(
+        keel::MatRef<keel::f64>(xv.as_ref(), Mx, D),
+        keel::MatRef<keel::f64>(yv.as_ref(), My, D),
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), My),
+        scratch.allocator());
     return out;
 }
 

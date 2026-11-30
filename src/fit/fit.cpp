@@ -28,6 +28,18 @@ keel::Array<keel::f64> extractDoubles(const Value &v, keel::Allocator *alloc)
     return out;
 }
 
+bool extractCens(const Value &v, keel::Array<keel::u8> &out)
+{
+    const keel::usize n = v.numel();
+    out.resize(n);
+    for (keel::usize i = 0; i < n; ++i) {
+        const keel::f64 val = v.elemAsDouble(i);
+        if (!keel::is_finite(val)) return false;
+        out[i] = (val != 0.0) ? 1 : 0;
+    }
+    return true;
+}
+
 void binofit_argcheck(keel::usize Nx, keel::usize Nn, bool scalarN)
 {
     if (!scalarN && Nn != Nx)
@@ -72,9 +84,10 @@ normfit(const Value &x, keel::f64 alpha, const Value &cens, const Value &freq, k
     keel::Array<keel::f64> fv(scratch.allocator());
     if (!freq.isEmpty()) fv = extractDoubles(freq, scratch.allocator());
 
-    keel::stats::Fit2Result R{};
-    if (keel::stats::normfit(xv.as_ref(), cv.as_ref(), fv.as_ref(), alpha, R) != keel::stats::StatsStatus::kOk)
+    const auto R_res = keel::stats::normfit(xv.as_ref(), cv.as_ref(), fv.as_ref(), alpha);
+    if (!R_res.is_ok())
         return fail();
+    const auto &R = *R_res;
     return keel::make_tuple(Value::scalar(R.p1, mr),
                             Value::scalar(R.p2, mr),
                             rowCI(R.ci1_lo, R.ci1_hi, mr),
@@ -93,10 +106,10 @@ poissfit(const Value &x, keel::f64 alpha, keel::Allocator *mr)
     const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = extractDoubles(x, scratch.allocator());
-    keel::stats::Fit1Result R{};
-    if (keel::stats::poissfit(xv.as_ref(), alpha, R) != keel::stats::StatsStatus::kOk)
+    const auto R_res = keel::stats::poissfit(xv.as_ref(), alpha);
+    if (!R_res.is_ok())
         return {Value::scalar(nan, mr), rowCI(nan, nan, mr)};
-    return {Value::scalar(R.p1, mr), rowCI(R.ci_lo, R.ci_hi, mr)};
+    return {Value::scalar(R_res->p1, mr), rowCI(R_res->ci_lo, R_res->ci_hi, mr)};
 }
 
 keel::Tuple<Value, Value>
@@ -108,13 +121,15 @@ expfit(const Value &x, keel::f64 alpha, const Value &cens, const Value &freq, ke
         return {Value::scalar(nan, mr), rowCI(nan, nan, mr)};
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = extractDoubles(x, scratch.allocator());
-    keel::Array<keel::f64> cv(scratch.allocator()), fv(scratch.allocator());
-    if (!cens.isEmpty()) cv = extractDoubles(cens, scratch.allocator());
-    if (!freq.isEmpty()) fv = extractDoubles(freq, scratch.allocator());
-    keel::stats::Fit1Result R{};
-    if (keel::stats::expfit(xv.as_ref(), cv.as_ref(), fv.as_ref(), alpha, R) != keel::stats::StatsStatus::kOk)
+    keel::Array<keel::u8> cv(scratch.allocator());
+    keel::Array<keel::f64> fv(scratch.allocator());
+    if (!cens.isEmpty() && !extractCens(cens, cv))
         return {Value::scalar(nan, mr), rowCI(nan, nan, mr)};
-    return {Value::scalar(R.p1, mr), rowCI(R.ci_lo, R.ci_hi, mr)};
+    if (!freq.isEmpty()) fv = extractDoubles(freq, scratch.allocator());
+    const auto R_res = keel::stats::expfit(xv.as_ref(), cv.as_ref(), fv.as_ref(), alpha);
+    if (!R_res.is_ok())
+        return {Value::scalar(nan, mr), rowCI(nan, nan, mr)};
+    return {Value::scalar(R_res->p1, mr), rowCI(R_res->ci_lo, R_res->ci_hi, mr)};
 }
 
 keel::Tuple<Value, Value, Value, Value>
@@ -123,12 +138,12 @@ unifit(const Value &x, keel::f64 alpha, keel::Allocator *mr)
     const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = extractDoubles(x, scratch.allocator());
-    keel::stats::Fit2Result R{};
-    if (keel::stats::unifit(xv.as_ref(), alpha, R) != keel::stats::StatsStatus::kOk)
+    const auto R_res = keel::stats::unifit(xv.as_ref(), alpha);
+    if (!R_res.is_ok())
         return {Value::scalar(nan, mr), Value::scalar(nan, mr),
                 rowCI(nan, nan, mr), rowCI(nan, nan, mr)};
-    return {Value::scalar(R.p1, mr), Value::scalar(R.p2, mr),
-            rowCI(R.ci1_lo, R.ci1_hi, mr), rowCI(R.ci2_lo, R.ci2_hi, mr)};
+    return {Value::scalar(R_res->p1, mr), Value::scalar(R_res->p2, mr),
+            rowCI(R_res->ci1_lo, R_res->ci1_hi, mr), rowCI(R_res->ci2_lo, R_res->ci2_hi, mr)};
 }
 
 keel::Tuple<Value, Value>
@@ -164,9 +179,10 @@ lognfit(const Value &x, keel::f64 alpha, const Value &cens, const Value &freq, k
     keel::Array<keel::f64> fv(scratch.allocator());
     if (!freq.isEmpty()) fv = extractDoubles(freq, scratch.allocator());
 
-    keel::stats::Fit2Result R{};
-    if (keel::stats::normfit(y.as_ref(), cv.as_ref(), fv.as_ref(), alpha, R) != keel::stats::StatsStatus::kOk)
+    const auto R_res = keel::stats::normfit(y.as_ref(), cv.as_ref(), fv.as_ref(), alpha);
+    if (!R_res.is_ok())
         return fail();
+    const auto &R = *R_res;
     pd[0] = R.p1;     pd[1] = R.p2;
     cd[0] = R.ci1_lo; cd[1] = R.ci1_hi;
     cd[2] = R.ci2_lo; cd[3] = R.ci2_hi;
@@ -187,6 +203,7 @@ binofit(const Value &x, const Value &n, keel::f64 alpha, keel::Allocator *mr)
     const bool scalarN = (Nn == 1);
     binofit_argcheck(Nx, Nn, scalarN);
 
+    const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     Value phat = Value::matrix(Nx, 1, ValueType::DOUBLE, mr);
     Value pci  = Value::matrix(Nx, 2, ValueType::DOUBLE, mr);
     keel::f64 *pd = phat.doubleDataMut();
@@ -194,11 +211,16 @@ binofit(const Value &x, const Value &n, keel::f64 alpha, keel::Allocator *mr)
     for (keel::usize i = 0; i < Nx; ++i) {
         const keel::f64 k = x.elemAsDouble(i);
         const keel::f64 N = scalarN ? n.elemAsDouble(0) : n.elemAsDouble(i);
-        keel::stats::Fit1Result R{};
-        (void)keel::stats::binofit_scalar(k, N, alpha, R);
-        pd[i] = R.p1;
-        cd[i] = R.ci_lo;
-        cd[i + Nx] = R.ci_hi;
+        const auto R_res = keel::stats::binofit_scalar(k, N, alpha);
+        if (R_res.is_ok()) {
+            pd[i] = R_res->p1;
+            cd[i] = R_res->ci_lo;
+            cd[i + Nx] = R_res->ci_hi;
+        } else {
+            pd[i] = nan;
+            cd[i] = nan;
+            cd[i + Nx] = nan;
+        }
     }
     if (Nx == 1) phat = Value::scalar(pd[0], mr);
     return {keel::move(phat), keel::move(pci)};
@@ -210,10 +232,10 @@ raylfit(const Value &x, keel::f64 alpha, keel::Allocator *mr)
     const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = extractDoubles(x, scratch.allocator());
-    keel::stats::Fit1Result R{};
-    if (keel::stats::raylfit(xv.as_ref(), alpha, R) != keel::stats::StatsStatus::kOk)
+    const auto R_res = keel::stats::raylfit(xv.as_ref(), alpha);
+    if (!R_res.is_ok())
         return {Value::scalar(nan, mr), rowCI(nan, nan, mr)};
-    return {Value::scalar(R.p1, mr), rowCI(R.ci_lo, R.ci_hi, mr)};
+    return {Value::scalar(R_res->p1, mr), rowCI(R_res->ci_lo, R_res->ci_hi, mr)};
 }
 
 // ── Negative log-likelihoods ──────────────────────────────────────────
@@ -226,7 +248,9 @@ keel::f64 normlike(keel::f64 mu, keel::f64 sigma, const Value &x, const Value &c
     checkCensFreqLen(cens, freq, N, "normlike");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = extractDoubles(x, scratch.allocator());
-    auto cv = extractDoubles(cens, scratch.allocator());
+    keel::Array<keel::u8> cv(scratch.allocator());
+    if (!cens.isEmpty() && !extractCens(cens, cv))
+        return keel::Limits<keel::f64>::quiet_nan();
     auto fv = extractDoubles(freq, scratch.allocator());
     return keel::stats::normlike(mu, sigma, xv.as_ref(), cv.as_ref(), fv.as_ref());
 }
@@ -240,11 +264,24 @@ keel::f64 explike_full(keel::f64 mu, const Value &x, const Value &cens, const Va
 {
     const keel::usize N = x.numel();
     if (N > 0 && mu > 0.0) checkCensFreqLen(cens, freq, N, "explike");
+    const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     keel::ArenaTemp scratch = keel::get_scratch(nullptr);
     auto xv = extractDoubles(x, scratch.allocator());
-    auto cv = extractDoubles(cens, scratch.allocator());
+    keel::Array<keel::u8> cv(scratch.allocator());
+    if (!cens.isEmpty() && !extractCens(cens, cv)) {
+        if (avarOut) *avarOut = nan;
+        return nan;
+    }
     auto fv = extractDoubles(freq, scratch.allocator());
-    return keel::stats::explike(mu, xv.as_ref(), cv.as_ref(), fv.as_ref(), avarOut);
+    if (avarOut) {
+        const auto res = keel::stats::explike_with_avar(mu, xv.as_ref(), cv.as_ref(), fv.as_ref());
+        if (res.is_ok()) {
+            *avarOut = res->avar;
+            return res->nll;
+        }
+        *avarOut = nan;
+    }
+    return keel::stats::explike(mu, xv.as_ref(), cv.as_ref(), fv.as_ref());
 }
 
 keel::f64 lognlike(keel::f64 mu, keel::f64 sigma, const Value &x, keel::Allocator * /*mr*/)
@@ -256,11 +293,70 @@ keel::f64 lognlike_full(keel::f64 mu, keel::f64 sigma, const Value &x, const Val
 {
     const keel::usize N = x.numel();
     if (N > 0 && sigma > 0.0) checkCensFreqLen(cens, freq, N, "lognlike");
+    const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     keel::ArenaTemp scratch = keel::get_scratch(nullptr);
     auto xv = extractDoubles(x, scratch.allocator());
-    auto cv = extractDoubles(cens, scratch.allocator());
+    keel::Array<keel::u8> cv(scratch.allocator());
+    if (!cens.isEmpty() && !extractCens(cens, cv)) {
+        if (avarOut) {
+            for (keel::usize i = 0; i < 4; ++i) avarOut[i] = nan;
+        }
+        return nan;
+    }
     auto fv = extractDoubles(freq, scratch.allocator());
-    return keel::stats::lognlike(mu, sigma, xv.as_ref(), cv.as_ref(), fv.as_ref(), avarOut);
+    if (avarOut) {
+        const auto res = keel::stats::lognlike_with_avar(mu, sigma, xv.as_ref(), cv.as_ref(), fv.as_ref());
+        if (res.is_ok()) {
+            for (keel::usize i = 0; i < 4; ++i) avarOut[i] = res->avar[i];
+            return res->nll;
+        }
+        // Observed Fisher information can be indefinite (det < 0) at non-MLE params while still invertible.
+        if (res.error().code == keel::ErrorCode::Singular && sigma > 0.0 &&
+            keel::is_finite(sigma) && keel::is_finite(mu) && !xv.empty()) {
+            const keel::f64 inv_s = 1.0 / sigma;
+            const keel::f64 inv_s2 = inv_s * inv_s;
+            const keel::f64 inv_s3 = inv_s2 * inv_s;
+            const keel::f64 inv_s4 = inv_s2 * inv_s2;
+            const bool use_c = !cv.empty();
+            const bool use_f = !fv.empty();
+            keel::f64 i00 = 0.0, i01 = 0.0, i11 = 0.0;
+            bool ok = true;
+            for (keel::usize i = 0; i < xv.size(); ++i) {
+                const keel::f64 w = use_f ? fv[i] : 1.0;
+                if (!(w >= 0.0) || !keel::is_finite(w)) { ok = false; break; }
+                if (w == 0.0) continue;
+                const keel::f64 xi = xv[i];
+                if (!(xi > 0.0) || !keel::is_finite(xi)) { ok = false; break; }
+                const keel::f64 d = keel::log(xi) - mu;
+                const keel::f64 z = d * inv_s;
+                if (!(use_c && cv[i] != 0u)) {
+                    i00 += w * inv_s2;
+                    i11 += w * (-inv_s2 + 3.0 * d * d * inv_s4);
+                    i01 += w * 2.0 * d * inv_s3;
+                } else {
+                    const keel::f64 h = (z > 8.0)
+                        ? (z + 1.0 / z)
+                        : (keel::sqrt(2.0 / keel::kPi) * keel::exp(-0.5 * z * z) /
+                           keel::erfc(z * keel::kInvSqrt2));
+                    const keel::f64 hp = h * (h - z);
+                    i00 += w * hp * inv_s2;
+                    i11 += w * (2.0 * z * h + z * z * hp) * inv_s2;
+                    i01 += w * (z * hp + h) * inv_s2;
+                }
+            }
+            const keel::f64 det = i00 * i11 - i01 * i01;
+            if (ok && det != 0.0 && keel::is_finite(det)) {
+                const keel::f64 inv = 1.0 / det;
+                avarOut[0] =  i11 * inv;
+                avarOut[1] = -i01 * inv;
+                avarOut[2] = -i01 * inv;
+                avarOut[3] =  i00 * inv;
+                return keel::stats::lognlike(mu, sigma, xv.as_ref(), cv.as_ref(), fv.as_ref());
+            }
+        }
+        for (keel::usize i = 0; i < 4; ++i) avarOut[i] = nan;
+    }
+    return keel::stats::lognlike(mu, sigma, xv.as_ref(), cv.as_ref(), fv.as_ref());
 }
 
 keel::f64 gamlike(keel::f64 a, keel::f64 b, const Value &x, keel::Allocator *mr)
@@ -288,7 +384,9 @@ keel::f64 wbllike_full(keel::f64 scale, keel::f64 shape, const Value &x, const V
     if (N > 0 && scale > 0.0 && shape > 0.0) checkCensFreqLen(cens, freq, N, "wbllike");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = extractDoubles(x, scratch.allocator());
-    auto cv = extractDoubles(cens, scratch.allocator());
+    keel::Array<keel::u8> cv(scratch.allocator());
+    if (!cens.isEmpty() && !extractCens(cens, cv))
+        return keel::Limits<keel::f64>::quiet_nan();
     auto fv = extractDoubles(freq, scratch.allocator());
     return keel::stats::wbllike(scale, shape, xv.as_ref(), cv.as_ref(), fv.as_ref());
 }
@@ -304,7 +402,9 @@ keel::f64 evlike_full(keel::f64 mu, keel::f64 sigma, const Value &x, const Value
     if (N > 0 && sigma > 0.0) checkCensFreqLen(cens, freq, N, "evlike");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = extractDoubles(x, scratch.allocator());
-    auto cv = extractDoubles(cens, scratch.allocator());
+    keel::Array<keel::u8> cv(scratch.allocator());
+    if (!cens.isEmpty() && !extractCens(cens, cv))
+        return keel::Limits<keel::f64>::quiet_nan();
     auto fv = extractDoubles(freq, scratch.allocator());
     return keel::stats::evlike(mu, sigma, xv.as_ref(), cv.as_ref(), fv.as_ref());
 }

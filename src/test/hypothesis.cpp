@@ -30,11 +30,11 @@ namespace {
 keel::stats::TestTail to_keel_tail(TestTail tail) noexcept
 {
     switch (tail) {
-        case TestTail::Both:  return keel::stats::TestTail::kBoth;
-        case TestTail::Right: return keel::stats::TestTail::kRight;
-        case TestTail::Left:  return keel::stats::TestTail::kLeft;
+        case TestTail::Both:  return keel::stats::TestTail::Both;
+        case TestTail::Right: return keel::stats::TestTail::Right;
+        case TestTail::Left:  return keel::stats::TestTail::Left;
     }
-    return keel::stats::TestTail::kBoth;
+    return keel::stats::TestTail::Both;
 }
 
 keel::Array<keel::f64> to_flat(const Value &x, keel::Allocator *alloc)
@@ -115,11 +115,11 @@ ttest_1d(const Value &x, keel::f64 m, keel::f64 alpha, TestTail tail, keel::Allo
     ttest_argcheck(x);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(x, scratch.allocator());
-    keel::stats::TTestResult res{};
-    if (keel::stats::ttest_1sample(xv.as_ref(), m, alpha, to_keel_tail(tail), res) !=
-        keel::stats::StatsStatus::kOk)
+    const auto res_r = keel::stats::ttest_1sample(xv.as_ref(), m, alpha, to_keel_tail(tail));
+    if (!res_r.is_ok())
         throw Error("ttest: need at least 2 samples", 0, 0, "ttest", "",
                     "numkit:ttest:nsamples");
+    const auto &res = *res_r;
 
     Value ci = Value::matrix(1, 2, ValueType::DOUBLE, mr);
     ci.doubleDataMut()[0] = res.ci_lo;
@@ -145,11 +145,12 @@ ttest2_1d(const Value &x, const Value &y, keel::f64 alpha, TestTail tail, keel::
     auto xv = to_flat(x, scratch.allocator());
     auto yv = to_flat(y, scratch.allocator());
     const bool equal_var = (vartype == "equal");
-    keel::stats::TTest2Result res{};
-    if (keel::stats::ttest_2sample(xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail),
-                                   equal_var, res) != keel::stats::StatsStatus::kOk)
+    const auto res_r = keel::stats::ttest_2sample(
+        xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail), equal_var);
+    if (!res_r.is_ok())
         throw Error("ttest2: need at least 2 samples per group",
                     0, 0, "ttest2", "", "numkit:ttest2:nsamples");
+    const auto &res = *res_r;
 
     Value ci = Value::matrix(1, 2, ValueType::DOUBLE, mr);
     ci.doubleDataMut()[0] = res.ci_lo;
@@ -185,8 +186,8 @@ ztest_1d(const Value &x, keel::f64 m, keel::f64 sigma, keel::f64 alpha, TestTail
                     "numkit:ztest:nsamples");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(x, scratch.allocator());
-    keel::stats::ZTestResult res{};
-    (void)keel::stats::ztest_1sample(xv.as_ref(), m, sigma, alpha, to_keel_tail(tail), res);
+    const keel::stats::ZTestResult res = keel::stats::ztest_1sample(
+        xv.as_ref(), m, sigma, alpha, to_keel_tail(tail)).value_or(keel::stats::ZTestResult{});
 
     Value ci = Value::matrix(1, 2, ValueType::DOUBLE, mr);
     ci.doubleDataMut()[0] = res.ci_lo;
@@ -207,8 +208,8 @@ vartest_1d(const Value &x, keel::f64 v, keel::f64 alpha, TestTail tail, keel::Al
                     "numkit:vartest:nsamples");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(x, scratch.allocator());
-    keel::stats::VarTestResult res{};
-    (void)keel::stats::vartest_1sample(xv.as_ref(), v, alpha, to_keel_tail(tail), res);
+    const keel::stats::VarTestResult res = keel::stats::vartest_1sample(
+        xv.as_ref(), v, alpha, to_keel_tail(tail)).value_or(keel::stats::VarTestResult{});
 
     Value ci = Value::matrix(1, 2, ValueType::DOUBLE, mr);
     ci.doubleDataMut()[0] = res.ci_lo;
@@ -231,11 +232,12 @@ vartest2_1d(const Value &x, const Value &y, keel::f64 alpha, TestTail tail, keel
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(x, scratch.allocator());
     auto yv = to_flat(y, scratch.allocator());
-    keel::stats::VarTest2Result res{};
-    if (keel::stats::vartest_2sample(xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail), res) !=
-        keel::stats::StatsStatus::kOk)
+    const auto res_r = keel::stats::vartest_2sample(
+        xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail));
+    if (!res_r.is_ok())
         throw Error("vartest2: need >= 2 samples per group and var(y) > 0",
                     0, 0, "vartest2", "", "numkit:vartest2:nsamples");
+    const auto &res = *res_r;
 
     Value ci = Value::matrix(1, 2, ValueType::DOUBLE, mr);
     ci.doubleDataMut()[0] = res.ci_lo;
@@ -670,9 +672,9 @@ kstest(const Value &x, const Value &cdf, keel::f64 alpha, TestTail tail, keel::A
         }
     }
 
-    keel::stats::KsTestResult res{};
-    (void)keel::stats::kstest_1sample(xv.as_ref(), xg.as_ref(), fg.as_ref(), alpha,
-                                      to_keel_tail(tail), res, scratch.allocator());
+    const keel::stats::KsTestResult res = keel::stats::kstest_1sample(
+        xv.as_ref(), xg.as_ref(), fg.as_ref(), alpha,
+        to_keel_tail(tail), scratch.allocator()).value_or(keel::stats::KsTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
                            Value::scalar(res.p, mr),
@@ -689,9 +691,9 @@ kstest2(const Value &x, const Value &y, keel::f64 alpha, TestTail tail, keel::Al
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(x, scratch.allocator());
     auto yv = to_flat(y, scratch.allocator());
-    keel::stats::KsTestResult res{};
-    (void)keel::stats::kstest_2sample(xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail),
-                                      res, scratch.allocator());
+    const keel::stats::KsTestResult res = keel::stats::kstest_2sample(
+        xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail),
+        scratch.allocator()).value_or(keel::stats::KsTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
                            Value::scalar(res.p, mr),
@@ -711,8 +713,8 @@ jbtest(const Value &x, keel::f64 alpha, keel::f64 mctol, keel::Allocator *mr)
                     "numkit:jbtest:nsamples");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(x, scratch.allocator());
-    keel::stats::JbTestResult res{};
-    (void)keel::stats::jbtest(xv.as_ref(), alpha, mctol, res, scratch.allocator());
+    const keel::stats::JbTestResult res = keel::stats::jbtest(
+        xv.as_ref(), alpha, mctol, scratch.allocator()).value_or(keel::stats::JbTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
                            Value::scalar(res.p, mr),
@@ -745,8 +747,9 @@ signtest(const Value &x, const Value &y_or_m, keel::f64 alpha, TestTail tail, ke
     keel::Array<keel::f64> yv(scratch.allocator());
     if (paired) yv = to_flat(y_or_m, scratch.allocator());
 
-    keel::stats::SignTestResult res{};
-    (void)keel::stats::signtest(xv.as_ref(), yv.as_ref(), m0, alpha, to_keel_tail(tail), res);
+    const keel::stats::SignTestResult res = keel::stats::signtest(
+        xv.as_ref(), yv.as_ref(), m0, alpha,
+        to_keel_tail(tail)).value_or(keel::stats::SignTestResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
                            Value::scalar(keel::f64(res.h), mr),
@@ -769,8 +772,9 @@ fishertest(const Value &T, keel::f64 alpha, TestTail tail, keel::Allocator *mr)
     const keel::f64 d = T.elemAsDouble(3);  // (2,2)
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::stats::FisherTestResult res{};
-    (void)keel::stats::fishertest(a, b, c, d, alpha, to_keel_tail(tail), res, scratch.allocator());
+    const keel::stats::FisherTestResult res = keel::stats::fishertest(
+        a, b, c, d, alpha, to_keel_tail(tail),
+        scratch.allocator()).value_or(keel::stats::FisherTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
                            Value::scalar(res.p, mr),
@@ -793,8 +797,8 @@ chi2gof(const Value &observed, const Value &expected, keel::i32 nparams, keel::f
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto ov = to_flat(observed, scratch.allocator());
     auto ev = to_flat(expected, scratch.allocator());
-    keel::stats::Chi2GofResult res{};
-    (void)keel::stats::chi2gof_freq(ov.as_ref(), ev.as_ref(), nparams, alpha, res);
+    const keel::stats::Chi2GofResult res = keel::stats::chi2gof_freq(
+        ov.as_ref(), ev.as_ref(), nparams, alpha).value_or(keel::stats::Chi2GofResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
                            Value::scalar(keel::f64(res.h), mr),
@@ -814,20 +818,21 @@ vartestn_full(const Value &x, const Value &group, keel::i32 test, keel::Allocato
         throw Error("vartestn: x and group must be same length",
                     0, 0, "vartestn", "", "numkit:vartestn:size");
 
-    keel::stats::VarTestNMethod method = keel::stats::VarTestNMethod::kBartlett;
+    keel::stats::VarTestNMethod method = keel::stats::VarTestNMethod::Bartlett;
     switch (test) {
-        case 1: method = keel::stats::VarTestNMethod::kLeveneQuadratic; break;
-        case 2: method = keel::stats::VarTestNMethod::kLeveneAbsolute;  break;
-        case 3: method = keel::stats::VarTestNMethod::kBrownForsythe;   break;
-        case 4: method = keel::stats::VarTestNMethod::kOBrien;          break;
-        default: method = keel::stats::VarTestNMethod::kBartlett;       break;
+        case 1: method = keel::stats::VarTestNMethod::LeveneQuadratic; break;
+        case 2: method = keel::stats::VarTestNMethod::LeveneAbsolute;  break;
+        case 3: method = keel::stats::VarTestNMethod::BrownForsythe;   break;
+        case 4: method = keel::stats::VarTestNMethod::OBrien;          break;
+        default: method = keel::stats::VarTestNMethod::Bartlett;       break;
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(x, scratch.allocator());
     auto gv = to_flat(group, scratch.allocator());
-    keel::stats::VarTestNResult res{};
-    (void)keel::stats::vartestn(xv.as_ref(), gv.as_ref(), method, res, scratch.allocator());
+    const keel::stats::VarTestNResult res = keel::stats::vartestn(
+        xv.as_ref(), gv.as_ref(), method,
+        scratch.allocator()).value_or(keel::stats::VarTestNResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
                            Value::scalar(res.stat, mr),
@@ -857,9 +862,9 @@ runstest(const Value &x, keel::f64 v_in, keel::f64 alpha, TestTail tail,
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(x, scratch.allocator());
-    keel::stats::RunsTestResult res{};
-    (void)keel::stats::runstest(xv.as_ref(), v_in, alpha, to_keel_tail(tail), exact, res,
-                                scratch.allocator());
+    const keel::stats::RunsTestResult res = keel::stats::runstest(
+        xv.as_ref(), v_in, alpha, to_keel_tail(tail), exact,
+        scratch.allocator()).value_or(keel::stats::RunsTestResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
                            Value::scalar(keel::f64(res.h), mr),
@@ -879,16 +884,16 @@ ranksum(const Value &x, const Value &y, keel::f64 alpha, TestTail tail,
 {
     keel::String method = keel::String::from(method_in);
     method.to_ascii_lower_in_place();
-    keel::i32 method_mode = 0;
-    if (method == "exact")            method_mode = 1;
-    else if (method == "approximate") method_mode = 2;
+    keel::stats::RankMethod method_mode = keel::stats::RankMethod::Auto;
+    if (method == "exact")            method_mode = keel::stats::RankMethod::Exact;
+    else if (method == "approximate") method_mode = keel::stats::RankMethod::Approximate;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(x, scratch.allocator());
     auto yv = to_flat(y, scratch.allocator());
-    keel::stats::RankTestResult res{};
-    (void)keel::stats::ranksum(xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail),
-                               method_mode, res, scratch.allocator());
+    const keel::stats::RankTestResult res = keel::stats::ranksum(
+        xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail),
+        method_mode, scratch.allocator()).value_or(keel::stats::RankTestResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
                            Value::scalar(keel::f64(res.h), mr),
@@ -913,18 +918,18 @@ signrank(const Value &x, const Value &y_or_m, keel::f64 alpha, TestTail tail,
 
     keel::String method = keel::String::from(method_in);
     method.to_ascii_lower_in_place();
-    keel::i32 method_mode = 0;
-    if (method == "exact")            method_mode = 1;
-    else if (method == "approximate") method_mode = 2;
+    keel::stats::RankMethod method_mode = keel::stats::RankMethod::Auto;
+    if (method == "exact")            method_mode = keel::stats::RankMethod::Exact;
+    else if (method == "approximate") method_mode = keel::stats::RankMethod::Approximate;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(x, scratch.allocator());
     keel::Array<keel::f64> yv(scratch.allocator());
     if (paired) yv = to_flat(y_or_m, scratch.allocator());
 
-    keel::stats::RankTestResult res{};
-    (void)keel::stats::signrank(xv.as_ref(), yv.as_ref(), m0, alpha, to_keel_tail(tail),
-                                method_mode, res, scratch.allocator());
+    const keel::stats::RankTestResult res = keel::stats::signrank(
+        xv.as_ref(), yv.as_ref(), m0, alpha, to_keel_tail(tail),
+        method_mode, scratch.allocator()).value_or(keel::stats::RankTestResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
                            Value::scalar(keel::f64(res.h), mr),
@@ -943,9 +948,9 @@ ansaribradley(const Value &x, const Value &y, keel::f64 alpha, TestTail tail,
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(x, scratch.allocator());
     auto yv = to_flat(y, scratch.allocator());
-    keel::stats::RankTestResult res{};
-    (void)keel::stats::ansaribradley(xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail),
-                                     res, scratch.allocator());
+    const keel::stats::RankTestResult res = keel::stats::ansaribradley(
+        xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail),
+        scratch.allocator()).value_or(keel::stats::RankTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::as<keel::f64>(res.h), mr),
                            Value::scalar(res.p, mr),
@@ -969,11 +974,11 @@ lillietest(const Value &X, keel::f64 alpha, keel::Allocator *mr)
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xv = to_flat(X, scratch.allocator());
-    keel::stats::LillieTestResult res{};
-    const auto st = keel::stats::lillietest(xv.as_ref(), alpha, res, scratch.allocator());
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+    const auto res_r = keel::stats::lillietest(xv.as_ref(), alpha, scratch.allocator());
+    if (res_r.is_err() && res_r.error().code == keel::ErrorCode::Singular)
         throw Error("lillietest: sample has zero variance",
                     0, 0, "lillietest", "", "numkit:lillietest:zeroVar");
+    const keel::stats::LillieTestResult res = res_r.value_or(keel::stats::LillieTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::as<keel::f64>(res.h), mr),
                            Value::scalar(res.p, mr),

@@ -33,20 +33,20 @@ cholcov(const Value &SIGMA, keel::Allocator *mr)
         return {keel::move(T), Value::scalar(0.0, mr)};
     }
 
-    keel::stats::CholCovResult res(mr);
-    const auto st = keel::stats::cholcov(keel::ArrayRef<keel::f64>(SIGMA.doubleData(), R * R),
-                                         R, res, mr);
-    if (st != keel::stats::StatsStatus::kOk)
+    const auto res_r = keel::stats::cholcov(
+        keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(SIGMA.doubleData(), R * R), R, R), mr);
+    if (!res_r.is_ok())
         throw Error("cholcov: invalid matrix", 0, 0, "cholcov", "", "numkit:cholcov:Invalid");
 
+    const auto &res = *res_r;
     if (res.non_pd_count > 0) {
         Value T = Value::matrix(0, 0, ValueType::DOUBLE, mr);
         return {keel::move(T), Value::scalar(keel::as<keel::f64>(res.non_pd_count), mr)};
     }
 
     Value T = Value::matrix(res.rows, res.cols, ValueType::DOUBLE, mr);
-    if (!res.t_col_major.empty())
-        keel::copy_n(T.doubleDataMut(), res.t_col_major.data(), res.rows * res.cols);
+    if (!res.t.empty())
+        keel::copy_n(res.t.data(), res.rows * res.cols, T.doubleDataMut());
     return {keel::move(T), Value::scalar(0.0, mr)};
 }
 

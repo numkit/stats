@@ -88,17 +88,33 @@ struct LloydResult {
                   keel::Array<keel::f64> &&C0, keel::i32 max_iter,
                   keel::Allocator *scratch_mr)
 {
+    const keel::usize Ku = keel::as<keel::usize>(K);
     LloydResult res(scratch_mr);
     res.idx.assign(N, 0);
     res.C    = keel::move(C0);
-    res.sumd.assign(keel::as<keel::usize>(K), 0.0);
+    res.sumd.assign(Ku, 0.0);
     res.total = 0.0;
-    (void)keel::stats::kmeans_lloyd(
-        X.as_ref(), N, D, K,
-        keel::MutArrayRef<keel::f64>(res.C.data(), res.C.size()), max_iter,
-        keel::MutArrayRef<keel::i32>(res.idx.data(), res.idx.size()),
-        keel::MutArrayRef<keel::f64>(res.sumd.data(), res.sumd.size()),
-        res.total, scratch_mr);
+    if (N == 0 || D == 0 || Ku == 0) return res;
+
+    keel::Array<keel::f64> x_cm(N * D, 0.0, scratch_mr);
+    for (keel::usize i = 0; i < N; ++i)
+        for (keel::usize d = 0; d < D; ++d)
+            x_cm[d * N + i] = X[i * D + d];
+
+    keel::Array<keel::f64> c_cm(Ku * D, 0.0, scratch_mr);
+    for (keel::usize k = 0; k < Ku; ++k)
+        for (keel::usize d = 0; d < D; ++d)
+            c_cm[d * Ku + k] = res.C[k * D + d];
+
+    const auto tot_res = keel::stats::kmeans_lloyd(
+        keel::MatRef<keel::f64>(x_cm.as_ref(), N, D), max_iter,
+        keel::MutMatRef<keel::f64>(c_cm.as_mut_ref(), Ku, D),
+        res.idx.as_mut_ref(), res.sumd.as_mut_ref(), scratch_mr);
+    res.total = tot_res.value_or(keel::Limits<keel::f64>::infinity());
+
+    for (keel::usize k = 0; k < Ku; ++k)
+        for (keel::usize d = 0; d < D; ++d)
+            res.C[k * D + d] = c_cm[d * Ku + k];
     return res;
 }
 

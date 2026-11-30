@@ -302,7 +302,7 @@ static void invertLowerTriInPlace(keel::f64 *L, keel::usize d)
             Linv[i * d + j] = -s / L[i * d + i];
         }
     }
-    keel::copy_n(L, Linv.data(), d * d);
+    keel::copy_n(Linv.data(), d * d, L);
 }
 
 keel::Tuple<Value, Value>

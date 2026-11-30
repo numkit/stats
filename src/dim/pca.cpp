@@ -50,9 +50,9 @@ pca(const Value &X, keel::Allocator *mr)
     Value mu_v        = Value::matrix(1, D, ValueType::DOUBLE, mr);
 
     (void)keel::stats::pca(
-        xv.as_ref(), N, D,
-        keel::MutArrayRef<keel::f64>(coeff_v.doubleDataMut(), D * D),
-        keel::MutArrayRef<keel::f64>(score_v.doubleDataMut(), N * D),
+        keel::MatRef<keel::f64>(xv.as_ref(), N, D),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(coeff_v.doubleDataMut(), D * D), D, D),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(score_v.doubleDataMut(), N * D), N, D),
         keel::MutArrayRef<keel::f64>(latent_v.doubleDataMut(), D),
         keel::MutArrayRef<keel::f64>(tsq_v.doubleDataMut(), N),
         keel::MutArrayRef<keel::f64>(explained_v.doubleDataMut(), D),
@@ -72,17 +72,21 @@ pcacov(const Value &C, keel::Allocator *mr)
         throw Error("pcacov: C must be square", 0, 0, "pcacov", "",
                     "numkit:pcacov:size");
 
+    Value coeff_v     = Value::matrix(D, D, ValueType::DOUBLE, mr);
+    Value latent_v    = Value::matrix(D, 1, ValueType::DOUBLE, mr);
+    Value explained_v = Value::matrix(D, 1, ValueType::DOUBLE, mr);
+    if (D == 0) {
+        return keel::make_tuple(keel::move(coeff_v), keel::move(latent_v),
+                               keel::move(explained_v));
+    }
+
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> cv(D * D, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < D * D; ++i) cv[i] = C.elemAsDouble(i);
 
-    Value coeff_v     = Value::matrix(D, D, ValueType::DOUBLE, mr);
-    Value latent_v    = Value::matrix(D, 1, ValueType::DOUBLE, mr);
-    Value explained_v = Value::matrix(D, 1, ValueType::DOUBLE, mr);
-
     (void)keel::stats::pcacov(
-        cv.as_ref(), D,
-        keel::MutArrayRef<keel::f64>(coeff_v.doubleDataMut(), D * D),
+        keel::MatRef<keel::f64>(cv.as_ref(), D, D),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(coeff_v.doubleDataMut(), D * D), D, D),
         keel::MutArrayRef<keel::f64>(latent_v.doubleDataMut(), D),
         keel::MutArrayRef<keel::f64>(explained_v.doubleDataMut(), D),
         scratch.allocator());
@@ -108,9 +112,9 @@ pcares_full(const Value &X, keel::i32 ndim, keel::Allocator *mr)
     Value res   = Value::matrix(N, D, ValueType::DOUBLE, mr);
     Value recon = Value::matrix(N, D, ValueType::DOUBLE, mr);
     (void)keel::stats::pcares(
-        xv.as_ref(), N, D, keel::as<keel::usize>(ndim),
-        keel::MutArrayRef<keel::f64>(res.doubleDataMut(), N * D),
-        keel::MutArrayRef<keel::f64>(recon.doubleDataMut(), N * D),
+        keel::MatRef<keel::f64>(xv.as_ref(), N, D), keel::as<keel::usize>(ndim),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(res.doubleDataMut(), N * D), N, D),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(recon.doubleDataMut(), N * D), N, D),
         scratch.allocator());
     return {keel::move(res), keel::move(recon)};
 }

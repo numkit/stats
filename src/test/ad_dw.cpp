@@ -63,11 +63,11 @@ adtest(const Value &x, keel::f64 alpha, keel::Allocator *mr)
         throw Error("adtest: need at least 4 non-NaN observations",
                     0, 0, "adtest", "", "numkit:adtest:tooFewObs");
 
-    keel::stats::AdTestResult res{};
-    const auto st = keel::stats::adtest(xv.as_ref(), alpha, res, scratch.allocator());
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+    const auto res_r = keel::stats::adtest(xv.as_ref(), alpha, scratch.allocator());
+    if (res_r.is_err() && res_r.error().code == keel::ErrorCode::Singular)
         throw Error("adtest: sample has zero variance",
                     0, 0, "adtest", "", "numkit:adtest:zeroVar");
+    const keel::stats::AdTestResult res = res_r.value_or(keel::stats::AdTestResult{});
 
     return {
         Value::scalar(keel::as<keel::f64>(res.h), mr),
@@ -98,13 +98,14 @@ keel::f64 dwStatAndPLeft(const Value &r, const Value &X, bool exact,
     keel::Array<keel::f64> xv(n * k, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < n * k; ++i) xv[i] = X.elemAsDouble(i);
 
-    keel::stats::DwTestResult res{};
-    const auto st = keel::stats::dwtest(rv.as_ref(), xv.as_ref(), n, k, exact, res,
-                                        scratch.allocator());
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+    const auto res_r = keel::stats::dwtest(
+        keel::MatRef<keel::f64>(xv.as_ref(), n, k), rv.as_ref(), exact,
+        scratch.allocator());
+    if (res_r.is_err() && res_r.error().code == keel::ErrorCode::Singular)
         throw Error("dwtest: design matrix X is rank-deficient (X''X singular)",
                     0, 0, "dwtest", "", "numkit:dwtest:singular");
 
+    const keel::stats::DwTestResult res = res_r.value_or(keel::stats::DwTestResult{});
     dwOut = res.dw;
     return res.p_left;
 }

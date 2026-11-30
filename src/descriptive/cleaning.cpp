@@ -202,12 +202,14 @@ ColStats grubbsColumn(const keel::f64 *x, keel::usize n, keel::f64 alpha,
 {
     ColStats r;
     r.mask.assign(n, 0);
-    keel::stats::OutlierBounds b{};
-    (void)keel::stats::grubbs_outliers(keel::ArrayRef<keel::f64>(x, n), alpha,
-                                       keel::MutArrayRef<keel::u8>(r.mask.data(), n), b, mr);
-    r.center = b.center;
-    r.lo = b.lo;
-    r.hi = b.hi;
+    const auto b_res = keel::stats::grubbs_outliers(
+        keel::ArrayRef<keel::f64>(x, n), alpha,
+        keel::MutArrayRef<keel::u8>(r.mask.data(), n), mr);
+    if (b_res.is_ok()) {
+        r.center = b_res->center;
+        r.lo = b_res->lo;
+        r.hi = b_res->hi;
+    }
     return r;
 }
 
@@ -216,12 +218,14 @@ ColStats gesdColumn(const keel::f64 *x, keel::usize n, keel::f64 alpha,
 {
     ColStats r;
     r.mask.assign(n, 0);
-    keel::stats::OutlierBounds b{};
-    (void)keel::stats::gesd_outliers(keel::ArrayRef<keel::f64>(x, n), alpha, maxOutArg,
-                                     keel::MutArrayRef<keel::u8>(r.mask.data(), n), b, mr);
-    r.center = b.center;
-    r.lo = b.lo;
-    r.hi = b.hi;
+    const auto b_res = keel::stats::gesd_outliers(
+        keel::ArrayRef<keel::f64>(x, n), alpha, maxOutArg,
+        keel::MutArrayRef<keel::u8>(r.mask.data(), n), mr);
+    if (b_res.is_ok()) {
+        r.center = b_res->center;
+        r.lo = b_res->lo;
+        r.hi = b_res->hi;
+    }
     return r;
 }
 

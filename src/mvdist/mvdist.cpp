@@ -198,13 +198,15 @@ Value mvnpdf(const Value &X, const Value &mu, const Value &Sigma, keel::Allocato
 
     if (pages == 1) {
         if (sigmaIsDiag) {
-            (void)keel::stats::mvnpdf_diag(x0.as_ref(), n, d, diagVar.as_ref(),
-                                           keel::MutArrayRef<keel::f64>(od, n));
+            (void)keel::stats::mvnpdf_diag(
+                keel::MatRef<keel::f64>(x0.as_ref(), n, d), diagVar.as_ref(),
+                keel::MutArrayRef<keel::f64>(od, n));
         } else {
-            const auto st = keel::stats::mvnpdf_full(
-                x0.as_ref(), n, d, sigBuf.as_ref(),
+            const keel::Error err = keel::stats::mvnpdf_full(
+                keel::MatRef<keel::f64>(x0.as_ref(), n, d),
+                keel::MatRef<keel::f64>(sigBuf.as_ref(), d, d),
                 keel::MutArrayRef<keel::f64>(od, n), scratch.allocator());
-            if (st == keel::stats::StatsStatus::kSingularMatrix)
+            if (err.code == keel::ErrorCode::Singular)
                 throw Error("mvnpdf: SIGMA must be a square, symmetric, "
                             "positive semi-definite matrix.",
                             0, 0, "mvnpdf", "", "numkit:mvnpdf:badMatrixSigma");
@@ -217,17 +219,19 @@ Value mvnpdf(const Value &X, const Value &mu, const Value &Sigma, keel::Allocato
                 xrow[j] = x0[r + j * n];
                 dv[j] = Sigma.elemAsDouble(j + r * d);
             }
-            (void)keel::stats::mvnpdf_diag(xrow.as_ref(), 1, d, dv.as_ref(),
-                                           keel::MutArrayRef<keel::f64>(od + r, 1));
+            (void)keel::stats::mvnpdf_diag(
+                keel::MatRef<keel::f64>(xrow.as_ref(), 1, d), dv.as_ref(),
+                keel::MutArrayRef<keel::f64>(od + r, 1));
         }
     } else {
         keel::Array<keel::f64> xrow(d, scratch.allocator());
         for (keel::usize r = 0; r < n; ++r) {
             for (keel::usize j = 0; j < d; ++j) xrow[j] = x0[r + j * n];
-            const auto st = keel::stats::mvnpdf_full(
-                xrow.as_ref(), 1, d, pageSig[r].as_ref(),
+            const keel::Error err = keel::stats::mvnpdf_full(
+                keel::MatRef<keel::f64>(xrow.as_ref(), 1, d),
+                keel::MatRef<keel::f64>(pageSig[r].as_ref(), d, d),
                 keel::MutArrayRef<keel::f64>(od + r, 1), scratch.allocator());
-            if (st == keel::stats::StatsStatus::kSingularMatrix)
+            if (err.code == keel::ErrorCode::Singular)
                 throw Error("mvnpdf: SIGMA must be a square, symmetric, "
                             "positive semi-definite matrix.",
                             0, 0, "mvnpdf", "", "numkit:mvnpdf:badMatrixSigmaMultiple");
@@ -276,10 +280,12 @@ Value mvtpdfCompute(const Value &X, const Value &C, const Value &df,
     for (keel::usize i = 0; i < d * d; ++i) cb[i] = C.elemAsDouble(i);
 
     Value out = Value::matrix(n, 1, ValueType::DOUBLE, mr);
-    const auto st = keel::stats::mvtpdf_full(
-        xb.as_ref(), n, d, cb.as_ref(), dfv.as_ref(),
+    if (n == 0) return castDown(out, single, mr);
+    const keel::Error err = keel::stats::mvtpdf_full(
+        keel::MatRef<keel::f64>(xb.as_ref(), n, d),
+        keel::MatRef<keel::f64>(cb.as_ref(), d, d), dfv.as_ref(),
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n), scratch.allocator());
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+    if (err.code == keel::ErrorCode::Singular)
         throw Error("mvtpdf: C must be a symmetric positive "
                     "(semi-)definite matrix.",
                     0, 0, "mvtpdf", "", "numkit:mvtpdf:badCorrelationSymPos");
@@ -366,8 +372,11 @@ Value mnpdf(const Value &X, const Value &P, keel::Allocator *mr)
     for (keel::usize i = 0; i < mm * k; ++i) pb[i] = p.elemAsDouble(i);
 
     Value out = Value::matrix(m, 1, ValueType::DOUBLE, mr);
-    (void)keel::stats::mnpdf_rows(xb.as_ref(), m, k, pb.as_ref(), mm,
-                                  keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m));
+    if (m == 0 || mm == 0) return castDown(out, single, mr);
+    (void)keel::stats::mnpdf_rows(
+        keel::MatRef<keel::f64>(xb.as_ref(), m, k),
+        keel::MatRef<keel::f64>(pb.as_ref(), mm, k),
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m));
     return castDown(out, single, mr);
 }
 

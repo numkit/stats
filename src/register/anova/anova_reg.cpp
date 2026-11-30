@@ -277,7 +277,7 @@ void kruskalwallis_reg(keel::ArrayRef<Value> args, keel::usize nargout,
             mrVec.doubleDataMut()[k] = (n[k] > 0) ? sumR[k] / keel::as<keel::f64>(n[k]) : 0.0;
             // gnames as decimal string of the label (matches MATLAB)
             char buf[64];
-            gnames.cellAt(k) = Value::fromString(keel::format_f64_general_to(buf, uniq[k], 6), mr);
+            gnames.cellAt(k) = Value::fromString(keel::format_f64_general_to(uniq[k], 6, buf), mr);
         }
         Value s = Value::structure(mr);
         s.field("gnames")    = keel::move(gnames);

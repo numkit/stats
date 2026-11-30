@@ -99,9 +99,16 @@ inline keel::f64 genzSovCdf(const keel::f64 *L, keel::usize d,
                          keel::usize maxEvals = 10000,
                          keel::f64 tol = 1e-5)
 {
-    return keel::stats::genz_sov_mvncdf(keel::ArrayRef<keel::f64>(L, d * d), d,
-                                        keel::ArrayRef<keel::f64>(a, d),
-                                        keel::ArrayRef<keel::f64>(b, d), maxEvals, tol);
+    if (d == 0) return keel::Limits<keel::f64>::quiet_nan();
+    keel::Array<keel::f64> l_cm(d * d, 0.0);
+    for (keel::usize r = 0; r < d; ++r)
+        for (keel::usize c = 0; c <= r; ++c)
+            l_cm[c * d + r] = L[r * d + c];
+    return keel::stats::genz_sov_mvncdf(
+        keel::MatRef<keel::f64>(l_cm.as_ref(), d, d),
+        keel::ArrayRef<keel::f64>(a, d),
+        keel::ArrayRef<keel::f64>(b, d), maxEvals, tol)
+        .value_or(keel::Limits<keel::f64>::quiet_nan());
 }
 
 } // namespace

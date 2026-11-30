@@ -69,14 +69,15 @@ keel::stats::Fit2Result run_gamfit(const Value &x, const Value &censoring, const
             throw Error("gamfit: all observations must be positive",
                         0, 0, "gamfit", "", "numkit:gamfit:notPositive");
     }
-    keel::Array<keel::f64> cens, wf;
+    keel::Array<keel::u8> cens;
+    keel::Array<keel::f64> wf;
     if (!censoring.isEmpty()) {
         if (censoring.numel() != n)
             throw Error("gamfit: censoring length mismatch",
                         0, 0, "gamfit", "", "numkit:gamfit:censLen");
         cens.resize(n);
         for (keel::usize i = 0; i < n; ++i)
-            cens[i] = censoring.elemAsDouble(i) ? 1.0 : 0.0;
+            cens[i] = censoring.elemAsDouble(i) != 0.0 ? 1 : 0;
     }
     if (!freq.isEmpty()) {
         if (freq.numel() != n)
@@ -90,13 +91,11 @@ keel::stats::Fit2Result run_gamfit(const Value &x, const Value &censoring, const
                             0, 0, "gamfit", "", "numkit:gamfit:freqNeg");
         }
     }
-    keel::stats::Fit2Result res{};
-    const auto st = keel::stats::gamfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha,
-                                        compute_ci, res);
-    if (st != keel::stats::StatsStatus::kOk)
+    const auto res = keel::stats::gamfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci);
+    if (!res.is_ok())
         throw Error("gamfit: need at least 2 uncensored observations",
                     0, 0, "gamfit", "", "numkit:gamfit:tooFewUncens");
-    return res;
+    return *res;
 }
 
 keel::stats::Fit2Result run_wblfit(const Value &x, const Value &censoring, const Value &freq,
@@ -112,14 +111,15 @@ keel::stats::Fit2Result run_wblfit(const Value &x, const Value &censoring, const
             throw Error("wblfit: all observations must be positive",
                         0, 0, "wblfit", "", "numkit:wblfit:notPositive");
     }
-    keel::Array<keel::f64> cens, wf;
+    keel::Array<keel::u8> cens;
+    keel::Array<keel::f64> wf;
     if (!censoring.isEmpty()) {
         if (censoring.numel() != n)
             throw Error("wblfit: censoring length mismatch",
                         0, 0, "wblfit", "", "numkit:wblfit:censLen");
         cens.resize(n);
         for (keel::usize i = 0; i < n; ++i)
-            cens[i] = censoring.elemAsDouble(i) ? 1.0 : 0.0;
+            cens[i] = censoring.elemAsDouble(i) != 0.0 ? 1 : 0;
     }
     if (!freq.isEmpty()) {
         if (freq.numel() != n)
@@ -133,9 +133,8 @@ keel::stats::Fit2Result run_wblfit(const Value &x, const Value &censoring, const
                             0, 0, "wblfit", "", "numkit:wblfit:freqNeg");
         }
     }
-    keel::stats::Fit2Result res{};
-    (void)keel::stats::wblfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci, res);
-    return res;
+    return keel::stats::wblfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci)
+        .value_or(keel::stats::Fit2Result{});
 }
 
 keel::stats::Fit2Result run_betafit(const Value &x, keel::f64 alpha, bool compute_ci)
@@ -149,9 +148,8 @@ keel::stats::Fit2Result run_betafit(const Value &x, keel::f64 alpha, bool comput
             throw Error("betafit: all observations must be in (0, 1)",
                         0, 0, "betafit", "", "numkit:betafit:outOfRange");
     }
-    keel::stats::Fit2Result res{};
-    (void)keel::stats::betafit(xv.as_ref(), alpha, compute_ci, res);
-    return res;
+    return keel::stats::betafit(xv.as_ref(), alpha, compute_ci)
+        .value_or(keel::stats::Fit2Result{});
 }
 
 keel::stats::Fit2Result run_nbinfit(const Value &x, keel::f64 alpha, bool compute_ci)
@@ -165,13 +163,12 @@ keel::stats::Fit2Result run_nbinfit(const Value &x, keel::f64 alpha, bool comput
             throw Error("nbinfit: observations must be non-negative integers",
                         0, 0, "nbinfit", "", "numkit:nbinfit:notInteger");
     }
-    keel::stats::Fit2Result res{};
-    const auto st = keel::stats::nbinfit(xv.as_ref(), alpha, compute_ci, res);
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+    const auto res = keel::stats::nbinfit(xv.as_ref(), alpha, compute_ci);
+    if (res.is_err() && res.error().code == keel::ErrorCode::Singular)
         throw Error("nbinfit: sample is under-dispersed (var ≤ mean); "
                     "MLE undefined for negative binomial",
                     0, 0, "nbinfit", "", "numkit:nbinfit:underDispersed");
-    return res;
+    return res.value_or(keel::stats::Fit2Result{});
 }
 
 keel::stats::Fit2Result run_evfit(const Value &x, const Value &censoring, const Value &freq,
@@ -187,14 +184,15 @@ keel::stats::Fit2Result run_evfit(const Value &x, const Value &censoring, const 
             throw Error("evfit: observations must be finite",
                         0, 0, "evfit", "", "numkit:evfit:notFinite");
     }
-    keel::Array<keel::f64> cens, wf;
+    keel::Array<keel::u8> cens;
+    keel::Array<keel::f64> wf;
     if (!censoring.isEmpty()) {
         if (censoring.numel() != n)
             throw Error("evfit: censoring must match data length",
                         0, 0, "evfit", "", "numkit:evfit:censLen");
         cens.resize(n);
         for (keel::usize i = 0; i < n; ++i)
-            cens[i] = censoring.elemAsDouble(i) ? 1.0 : 0.0;
+            cens[i] = censoring.elemAsDouble(i) != 0.0 ? 1 : 0;
     }
     if (!freq.isEmpty()) {
         if (freq.numel() != n)
@@ -208,16 +206,15 @@ keel::stats::Fit2Result run_evfit(const Value &x, const Value &censoring, const 
                             0, 0, "evfit", "", "numkit:evfit:freqNeg");
         }
     }
-    keel::stats::Fit2Result res{};
-    const auto st = keel::stats::evfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha,
-                                       compute_ci, res);
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
-        throw Error("evfit: zero variance (data constant)",
-                    0, 0, "evfit", "", "numkit:evfit:zeroVariance");
-    if (st != keel::stats::StatsStatus::kOk)
+    const auto res = keel::stats::evfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci);
+    if (res.is_err()) {
+        if (res.error().code == keel::ErrorCode::Singular)
+            throw Error("evfit: zero variance (data constant)",
+                        0, 0, "evfit", "", "numkit:evfit:zeroVariance");
         throw Error("evfit: need at least 2 uncensored observations",
                     0, 0, "evfit", "", "numkit:evfit:tooFewUncens");
-    return res;
+    }
+    return *res;
 }
 
 keel::stats::Fit2Result run_gpfit(const Value &x, keel::f64 alpha, bool compute_ci)
@@ -232,9 +229,8 @@ keel::stats::Fit2Result run_gpfit(const Value &x, keel::f64 alpha, bool compute_
                         "(threshold θ = 0 assumed)",
                         0, 0, "gpfit", "", "numkit:gpfit:invalidData");
     }
-    keel::stats::Fit2Result res{};
-    (void)keel::stats::gpfit(xv.as_ref(), alpha, compute_ci, res);
-    return res;
+    return keel::stats::gpfit(xv.as_ref(), alpha, compute_ci)
+        .value_or(keel::stats::Fit2Result{});
 }
 
 keel::stats::Fit3Result run_gevfit(const Value &x, keel::f64 alpha, bool compute_ci)
@@ -248,9 +244,8 @@ keel::stats::Fit3Result run_gevfit(const Value &x, keel::f64 alpha, bool compute
             throw Error("gevfit: observations must be finite",
                         0, 0, "gevfit", "", "numkit:gevfit:notFinite");
     }
-    keel::stats::Fit3Result res{};
-    (void)keel::stats::gevfit(xv.as_ref(), alpha, compute_ci, res);
-    return res;
+    return keel::stats::gevfit(xv.as_ref(), alpha, compute_ci)
+        .value_or(keel::stats::Fit3Result{});
 }
 
 } // namespace

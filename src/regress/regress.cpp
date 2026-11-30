@@ -84,18 +84,18 @@ regress_full(const Value &y, const Value &X, keel::f64 alpha, keel::Allocator *m
     Value rintV  = Value::matrix(N, 2, ValueType::DOUBLE, mr);
     Value statsV = Value::matrix(1, 4, ValueType::DOUBLE, mr);
 
-    keel::stats::RegressStats rs{};
-    const auto st = keel::stats::regress(
-        yv.as_ref(), xv.as_ref(), N, p, alpha,
+    const auto rs_res = keel::stats::regress(
+        keel::MatRef<keel::f64>(xv.as_ref(), N, p), yv.as_ref(), alpha,
         keel::MutArrayRef<keel::f64>(bV.doubleDataMut(), p),
-        keel::MutArrayRef<keel::f64>(bintV.doubleDataMut(), 2 * p),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bintV.doubleDataMut(), 2 * p), p, 2),
         keel::MutArrayRef<keel::f64>(rV.doubleDataMut(), N),
-        keel::MutArrayRef<keel::f64>(rintV.doubleDataMut(), 2 * N),
-        rs, scratch.allocator());
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(rintV.doubleDataMut(), 2 * N), N, 2),
+        scratch.allocator());
+    if (rs_res.is_err() && rs_res.error().code == keel::ErrorCode::Singular)
         throw Error("regress: design matrix is rank-deficient",
                     0, 0, "regress", "", "numkit:regress:rank");
 
+    const keel::stats::RegressStats rs = rs_res.value_or(keel::stats::RegressStats{});
     keel::f64 *sd = statsV.doubleDataMut();
     sd[0] = rs.r2;
     sd[1] = rs.f;
@@ -130,22 +130,31 @@ lscov(const Value &A, const Value &b, const Value &w, keel::Allocator *mr)
     Value xV    = Value::matrix(p, 1, ValueType::DOUBLE, mr);
     Value stdxV = Value::matrix(p, 1, ValueType::DOUBLE, mr);
     Value SV    = Value::matrix(p, p, ValueType::DOUBLE, mr);
-    keel::f64 mse = 0.0;
 
-    const auto st = keel::stats::lscov(
-        av.as_ref(), bv.as_ref(), N, p, wv.as_ref(), fullCov,
-        keel::MutArrayRef<keel::f64>(xV.doubleDataMut(), p),
-        keel::MutArrayRef<keel::f64>(stdxV.doubleDataMut(), p),
-        mse,
-        keel::MutArrayRef<keel::f64>(SV.doubleDataMut(), p * p),
-        scratch.allocator());
-    if (st == keel::stats::StatsStatus::kInvalidArgument)
-        throw Error("lscov: covariance matrix V must be symmetric positive definite",
-                    0, 0, "lscov", "", "numkit:lscov:covNotSPD");
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
-        throw Error("lscov: design matrix is rank-deficient",
-                    0, 0, "lscov", "", "numkit:lscov:rank");
+    const keel::MatRef<keel::f64> a_view(av.as_ref(), N, p);
+    const keel::MutArrayRef<keel::f64> x_out(xV.doubleDataMut(), p);
+    const keel::MutArrayRef<keel::f64> stdx_out(stdxV.doubleDataMut(), p);
+    const keel::MutMatRef<keel::f64> s_out(
+        keel::MutArrayRef<keel::f64>(SV.doubleDataMut(), p * p), p, p);
 
+    keel::Result<keel::f64> mse_res = fullCov
+        ? keel::stats::lscov(a_view, bv.as_ref(), keel::MatRef<keel::f64>(wv.as_ref(), N, N),
+                             x_out, stdx_out, s_out, scratch.allocator())
+        : (weighted
+            ? keel::stats::lscov(a_view, bv.as_ref(), wv.as_ref(),
+                                 x_out, stdx_out, s_out, scratch.allocator())
+            : keel::stats::lscov(a_view, bv.as_ref(),
+                                 x_out, stdx_out, s_out, scratch.allocator()));
+    if (mse_res.is_err()) {
+        if (mse_res.error().code == keel::ErrorCode::InvalidArgument)
+            throw Error("lscov: covariance matrix V must be symmetric positive definite",
+                        0, 0, "lscov", "", "numkit:lscov:covNotSPD");
+        if (mse_res.error().code == keel::ErrorCode::Singular)
+            throw Error("lscov: design matrix is rank-deficient",
+                        0, 0, "lscov", "", "numkit:lscov:rank");
+    }
+
+    const keel::f64 mse = mse_res.value_or(0.0);
     return {keel::move(xV), keel::move(stdxV), Value::scalar(mse, mr), keel::move(SV)};
 }
 
@@ -164,11 +173,11 @@ Value ridge(const Value &y, const Value &X, const Value &kVec, bool scaled, keel
 
     const keel::usize outRows = scaled ? p : (p + 1);
     Value B = Value::matrix(outRows, Nk, ValueType::DOUBLE, mr);
-    const auto st = keel::stats::ridge(
-        yv.as_ref(), xv.as_ref(), N, p, kv.as_ref(), scaled,
-        keel::MutArrayRef<keel::f64>(B.doubleDataMut(), outRows * Nk),
+    const keel::Error err = keel::stats::ridge(
+        keel::MatRef<keel::f64>(xv.as_ref(), N, p), yv.as_ref(), kv.as_ref(), scaled,
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(B.doubleDataMut(), outRows * Nk), outRows, Nk),
         scratch.allocator());
-    if (st == keel::stats::StatsStatus::kSingularMatrix)
+    if (err.code == keel::ErrorCode::Singular)
         throw Error("ridge: regularised normal equations not PD",
                     0, 0, "ridge", "", "numkit:ridge:psd");
     return B;

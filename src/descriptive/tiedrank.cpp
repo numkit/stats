@@ -42,10 +42,10 @@ tiedrank(const Value &x, keel::Allocator *mr)
         Value r = Value::matrix(R, C, ValueType::DOUBLE, mr);
         keel::Array<keel::f64> col(N, 0.0, scratch.allocator());
         for (keel::usize i = 0; i < N; ++i) col[i] = x.elemAsDouble(i);
-        keel::f64 tieadj = 0.0;
-        (void)keel::stats::tiedrank(col.as_ref(),
-                                    keel::MutArrayRef<keel::f64>(r.doubleDataMut(), N),
-                                    tieadj, scratch.allocator());
+        const keel::f64 tieadj = keel::stats::tiedrank(
+            col.as_ref(),
+            keel::MutArrayRef<keel::f64>(r.doubleDataMut(), N),
+            scratch.allocator()).value_or(0.0);
         return {keel::move(r), Value::scalar(tieadj, mr)};
     }
 
@@ -57,9 +57,10 @@ tiedrank(const Value &x, keel::Allocator *mr)
     for (keel::usize c = 0; c < C; ++c) {
         for (keel::usize i = 0; i < R; ++i)
             col[i] = x.elemAsDouble(c * R + i);
-        (void)keel::stats::tiedrank(col.as_ref(),
-                                    keel::MutArrayRef<keel::f64>(ro + c * R, R),
-                                    to[c], scratch.allocator());
+        to[c] = keel::stats::tiedrank(
+            col.as_ref(),
+            keel::MutArrayRef<keel::f64>(ro + c * R, R),
+            scratch.allocator()).value_or(0.0);
     }
     return {keel::move(r), keel::move(ta)};
 }

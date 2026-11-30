@@ -22,25 +22,25 @@ namespace {
 keel::stats::GlmDist toKeelDist(GlmDistribution d) noexcept
 {
     switch (d) {
-        case GlmDistribution::Normal:          return keel::stats::GlmDist::kNormal;
-        case GlmDistribution::Binomial:        return keel::stats::GlmDist::kBinomial;
-        case GlmDistribution::Poisson:         return keel::stats::GlmDist::kPoisson;
-        case GlmDistribution::Gamma:           return keel::stats::GlmDist::kGamma;
-        case GlmDistribution::InverseGaussian: return keel::stats::GlmDist::kInverseGaussian;
+        case GlmDistribution::Normal:          return keel::stats::GlmDist::Normal;
+        case GlmDistribution::Binomial:        return keel::stats::GlmDist::Binomial;
+        case GlmDistribution::Poisson:         return keel::stats::GlmDist::Poisson;
+        case GlmDistribution::Gamma:           return keel::stats::GlmDist::Gamma;
+        case GlmDistribution::InverseGaussian: return keel::stats::GlmDist::InverseGaussian;
     }
-    return keel::stats::GlmDist::kNormal;
+    return keel::stats::GlmDist::Normal;
 }
 
 keel::stats::GlmLink toKeelLink(GlmLink l) noexcept
 {
     switch (l) {
-        case GlmLink::Identity:   return keel::stats::GlmLink::kIdentity;
-        case GlmLink::Logit:      return keel::stats::GlmLink::kLogit;
-        case GlmLink::Log:        return keel::stats::GlmLink::kLog;
-        case GlmLink::Reciprocal: return keel::stats::GlmLink::kReciprocal;
-        case GlmLink::Probit:     return keel::stats::GlmLink::kProbit;
+        case GlmLink::Identity:   return keel::stats::GlmLink::Identity;
+        case GlmLink::Logit:      return keel::stats::GlmLink::Logit;
+        case GlmLink::Log:        return keel::stats::GlmLink::Log;
+        case GlmLink::Reciprocal: return keel::stats::GlmLink::Reciprocal;
+        case GlmLink::Probit:     return keel::stats::GlmLink::Probit;
     }
-    return keel::stats::GlmLink::kIdentity;
+    return keel::stats::GlmLink::Identity;
 }
 
 void glmfit_argcheck(const Value &X, keel::usize n, keel::usize p)
@@ -70,10 +70,12 @@ GlmfitResult glmfit(const Value &X, const Value &y,
     keel::Array<keel::f64> yv(n, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < n; ++i) yv[i] = y.elemAsDouble(i);
 
-    keel::stats::GlmFitOut fit(scratch.allocator());
-    (void)keel::stats::glmfit(xv.as_ref(), yv.as_ref(), n, p_in,
-                              toKeelDist(distr), toKeelLink(link),
-                              fit, scratch.allocator());
+    auto fit_res = keel::stats::glmfit(
+        keel::MatRef<keel::f64>(xv.as_ref(), n, p_in), yv.as_ref(),
+        toKeelDist(distr), toKeelLink(link), scratch.allocator());
+    keel::stats::GlmFitOut fit = fit_res.is_ok()
+        ? keel::move(*fit_res)
+        : keel::stats::GlmFitOut(scratch.allocator());
 
     Value bv        = Value::matrix(p, 1, ValueType::DOUBLE, mr);
     Value covb      = Value::matrix(p, p, ValueType::DOUBLE, mr);
@@ -83,13 +85,15 @@ GlmfitResult glmfit(const Value &X, const Value &y,
     Value resid     = Value::matrix(n, 1, ValueType::DOUBLE, mr);
     Value wts       = Value::matrix(n, 1, ValueType::DOUBLE, mr);
 
-    keel::copy_n(bv.doubleDataMut(), fit.beta.data(), p);
-    keel::copy_n(covb.doubleDataMut(), fit.covb.data(), p * p);
-    keel::copy_n(se.doubleDataMut(), fit.se.data(), p);
-    keel::copy_n(coeffcorr.doubleDataMut(), fit.coeffcorr.data(), p * p);
-    keel::copy_n(tStat.doubleDataMut(), fit.t_stat.data(), p);
-    keel::copy_n(resid.doubleDataMut(), fit.resid.data(), n);
-    keel::copy_n(wts.doubleDataMut(), fit.wts.data(), n);
+    if (fit_res.is_ok()) {
+        keel::copy_n(fit.beta.data(), p, bv.doubleDataMut());
+        keel::copy_n(fit.covb.data(), p * p, covb.doubleDataMut());
+        keel::copy_n(fit.se.data(), p, se.doubleDataMut());
+        keel::copy_n(fit.coeffcorr.data(), p * p, coeffcorr.doubleDataMut());
+        keel::copy_n(fit.t_stat.data(), p, tStat.doubleDataMut());
+        keel::copy_n(fit.resid.data(), n, resid.doubleDataMut());
+        keel::copy_n(fit.wts.data(), n, wts.doubleDataMut());
+    }
 
     Value stats = Value::structure(mr);
     stats.field("beta")      = bv;
@@ -116,15 +120,18 @@ Value glmval(const Value &b, const Value &X, GlmLink link, keel::Allocator *mr)
         throw Error("glmval: length(b) must equal cols(X) + 1",
                     0, 0, "glmval", "", "numkit:glmval:shapeMismatch");
 
+    Value out = Value::matrix(m, 1, ValueType::DOUBLE, mr);
+    if (m == 0) return out;
+
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> bv(p, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < p; ++i) bv[i] = b.elemAsDouble(i);
     keel::Array<keel::f64> xv(m * p_in, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < m * p_in; ++i) xv[i] = X.elemAsDouble(i);
 
-    Value out = Value::matrix(m, 1, ValueType::DOUBLE, mr);
-    (void)keel::stats::glmval(bv.as_ref(), xv.as_ref(), m, p_in, toKeelLink(link),
-                              keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m));
+    (void)keel::stats::glmval(
+        bv.as_ref(), keel::MatRef<keel::f64>(xv.as_ref(), m, p_in), toKeelLink(link),
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m));
     return out;
 }
 

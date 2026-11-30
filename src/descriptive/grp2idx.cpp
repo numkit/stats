@@ -40,8 +40,8 @@ keel::String fmtGroupNum(keel::f64 v)
 {
     char buf[64];
     if (keel::is_finite(v) && keel::floor(v) == v && keel::abs(v) < 1e15)
-        return keel::String::from(keel::format_i64_to(buf, keel::as<keel::i64>(v)));
-    return keel::String::from(keel::format_f64_general_to(buf, v, 5));
+        return keel::String::from(keel::format_i64_to(keel::as<keel::i64>(v), buf));
+    return keel::String::from(keel::format_f64_general_to(v, 5, buf));
 }
 
 void grp2idx_argcheck(const Value &s)

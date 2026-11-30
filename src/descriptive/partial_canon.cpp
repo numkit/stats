@@ -61,11 +61,16 @@ Value partialcorri(const Value &Y, const Value &X, const Value &Z,
     const keel::usize pZ = hasZ ? keel::as<keel::usize>(Z.dims().dim(1)) : 0;
 
     auto Rout = Value::matrix(pY, pX, ValueType::DOUBLE, mr);
+    if (n == 0 || pY == 0 || pX == 0) return Rout;
+    const keel::MatRef<keel::f64> z_view = (hasZ && pZ > 0)
+        ? keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(Z.doubleData(), n * pZ), n, pZ)
+        : keel::MatRef<keel::f64>{};
     (void)keel::stats::partialcorri(
-        keel::ArrayRef<keel::f64>(Y.doubleData(), n * pY), n, pY,
-        keel::ArrayRef<keel::f64>(X.doubleData(), n * pX), pX,
-        hasZ ? keel::ArrayRef<keel::f64>(Z.doubleData(), n * pZ) : keel::ArrayRef<keel::f64>{}, pZ,
-        keel::MutArrayRef<keel::f64>(Rout.doubleDataMut(), pY * pX), mr);
+        keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(Y.doubleData(), n * pY), n, pY),
+        keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(X.doubleData(), n * pX), n, pX),
+        z_view,
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(Rout.doubleDataMut(), pY * pX), pY, pX),
+        mr);
     return Rout;
 }
 
@@ -81,11 +86,12 @@ CanoncorrResult canoncorr(const Value &X, const Value &Y,
     auto A = Value::matrix(p, k, ValueType::DOUBLE, mr);
     auto B = Value::matrix(q, k, ValueType::DOUBLE, mr);
     auto r = Value::matrix(k, 1, ValueType::DOUBLE, mr);
+    if (n == 0 || k == 0) return { keel::move(A), keel::move(B), keel::move(r) };
     (void)keel::stats::canoncorr(
-        keel::ArrayRef<keel::f64>(X.doubleData(), n * p), n, p,
-        keel::ArrayRef<keel::f64>(Y.doubleData(), n * q), q,
-        keel::MutArrayRef<keel::f64>(A.doubleDataMut(), p * k),
-        keel::MutArrayRef<keel::f64>(B.doubleDataMut(), q * k),
+        keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(X.doubleData(), n * p), n, p),
+        keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(Y.doubleData(), n * q), n, q),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(A.doubleDataMut(), p * k), p, k),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(B.doubleDataMut(), q * k), q, k),
         keel::MutArrayRef<keel::f64>(r.doubleDataMut(), k), mr);
     return { keel::move(A), keel::move(B), keel::move(r) };
 }

@@ -33,17 +33,17 @@ bool parse_metric(keel::StringRef s, keel::stats::DistanceMetric &out_metric)
     sl.reserve(s.size());
     for (char c : s) sl.push_back(keel::to_ascii_lower(c));
     if (sl == "precomputed") {
-        out_metric = keel::stats::DistanceMetric::kEuclidean;
+        out_metric = keel::stats::DistanceMetric::Euclidean;
         return true;
     }
-    if (sl == "squaredeuclidean" || sl == "sqeuclidean") out_metric = keel::stats::DistanceMetric::kSqEuclidean;
-    else if (sl == "cityblock")  out_metric = keel::stats::DistanceMetric::kCityblock;
-    else if (sl == "chebychev")  out_metric = keel::stats::DistanceMetric::kChebychev;
-    else if (sl == "minkowski")  out_metric = keel::stats::DistanceMetric::kMinkowski;
-    else if (sl == "cosine")     out_metric = keel::stats::DistanceMetric::kCosine;
-    else if (sl == "hamming")    out_metric = keel::stats::DistanceMetric::kHamming;
-    else if (sl == "jaccard")    out_metric = keel::stats::DistanceMetric::kJaccard;
-    else                         out_metric = keel::stats::DistanceMetric::kEuclidean;
+    if (sl == "squaredeuclidean" || sl == "sqeuclidean") out_metric = keel::stats::DistanceMetric::SqEuclidean;
+    else if (sl == "cityblock")  out_metric = keel::stats::DistanceMetric::Cityblock;
+    else if (sl == "chebychev")  out_metric = keel::stats::DistanceMetric::Chebychev;
+    else if (sl == "minkowski")  out_metric = keel::stats::DistanceMetric::Minkowski;
+    else if (sl == "cosine")     out_metric = keel::stats::DistanceMetric::Cosine;
+    else if (sl == "hamming")    out_metric = keel::stats::DistanceMetric::Hamming;
+    else if (sl == "jaccard")    out_metric = keel::stats::DistanceMetric::Jaccard;
+    else                         out_metric = keel::stats::DistanceMetric::Euclidean;
     return false;
 }
 
@@ -72,7 +72,7 @@ kmedoids_full(::numkit::ops::RngContext &rng, const Value &X, keel::i32 K,
     kmedoids_argcheck(X, K);
     if (max_iter <= 0)   max_iter = 100;
     if (replicates <= 0) replicates = 1;
-    keel::stats::DistanceMetric metric = keel::stats::DistanceMetric::kEuclidean;
+    keel::stats::DistanceMetric metric = keel::stats::DistanceMetric::Euclidean;
     (void)parse_metric(metric_name, metric);
 
     const keel::usize N = X.dims().rows();
@@ -101,18 +101,17 @@ kmedoids_full(::numkit::ops::RngContext &rng, const Value &X, keel::i32 K,
         keel::random::shuffle(rng, keel::MutArrayRef<keel::i32>(all.data(), all.size()));
         for (keel::usize k = 0; k < Ku; ++k) init_med[k] = all[k];
 
-        keel::f64 total = 0.0;
-        keel::i32 rep_iters = 0;
-        (void)keel::stats::kmedoids_pam_step(
-            xv.as_ref(), N, D, init_med.as_ref(), max_iter, metric, 2.0,
-            idx.as_mut_ref(), med.as_mut_ref(), sumd.as_mut_ref(),
-            total, rep_iters, scratch.allocator());
+        const auto pam_res = keel::stats::kmedoids_pam_step(
+            keel::MatRef<keel::f64>(xv.as_ref(), N, D), init_med.as_ref(), max_iter, metric, 2.0,
+            idx.as_mut_ref(), med.as_mut_ref(), sumd.as_mut_ref(), scratch.allocator());
+        const keel::f64 total = pam_res.is_ok() ? pam_res->total_dist : keel::Limits<keel::f64>::infinity();
+        const keel::i32 rep_iters = pam_res.is_ok() ? pam_res->iters : 0;
 
         if (total < best_total) {
             best_total = total;
-            keel::copy_n(best_med.data(), med.data(), Ku);
-            keel::copy_n(best_idx.data(), idx.data(), N);
-            keel::copy_n(best_sumd.data(), sumd.data(), Ku);
+            keel::copy_n(med.data(), Ku, best_med.data());
+            keel::copy_n(idx.data(), N, best_idx.data());
+            keel::copy_n(sumd.data(), Ku, best_sumd.data());
             best_iters = rep_iters;
             best_rep = rep + 1;
         }
@@ -133,12 +132,14 @@ kmedoids_full(::numkit::ops::RngContext &rng, const Value &X, keel::i32 K,
             R.C.doubleDataMut()[d * Ku + k] = xv[d * N + keel::as<keel::usize>(best_med[k])];
     }
 
-    (void)keel::stats::pdist2(
-        xv.as_ref(), N,
-        keel::ArrayRef<keel::f64>(R.C.doubleData(), Ku * D), Ku, D,
-        metric, 2.0, {},
-        keel::MutArrayRef<keel::f64>(R.D.doubleDataMut(), N * Ku),
-        scratch.allocator());
+    if (D > 0) {
+        (void)keel::stats::pdist2(
+            keel::MatRef<keel::f64>(xv.as_ref(), N, D),
+            keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(R.C.doubleData(), Ku * D), Ku, D),
+            metric, 2.0, {},
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(R.D.doubleDataMut(), N * Ku), N, Ku),
+            scratch.allocator());
+    }
 
     R.iters = best_iters;
     R.best_rep = best_rep;
@@ -160,7 +161,7 @@ dbscan(const Value &X, keel::f64 eps, keel::i32 minpts,
 {
     dbscan_argcheck(eps);
     if (minpts <= 0) minpts = 1;
-    keel::stats::DistanceMetric metric = keel::stats::DistanceMetric::kEuclidean;
+    keel::stats::DistanceMetric metric = keel::stats::DistanceMetric::Euclidean;
     const bool precomputed = parse_metric(metric_name, metric);
 
     const keel::usize N = X.dims().rows();
@@ -169,22 +170,28 @@ dbscan(const Value &X, keel::f64 eps, keel::i32 minpts,
         throw Error("dbscan: precomputed distance matrix must be N×N",
                     0, 0, "dbscan", "", "numkit:dbscan:badprecomp");
 
+    Value core_v = Value::matrix(N, 1, ValueType::LOGICAL, mr);
+    Value idx = Value::matrix(N, 1, ValueType::DOUBLE, mr);
+    if (N == 0)
+        return keel::make_tuple(keel::move(idx), keel::move(core_v));
+
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> xv(N * D, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < N * D; ++i) xv[i] = X.elemAsDouble(i);
 
-    keel::Array<keel::i32> labels(N, 0, scratch.allocator());
-    Value core_v = Value::matrix(N, 1, ValueType::LOGICAL, mr);
+    keel::Array<keel::i32> labels(N, -1, scratch.allocator());
 
-    (void)keel::stats::dbscan(
-        xv.as_ref(), N, D, eps, minpts, metric, p, precomputed,
-        labels.as_mut_ref(),
-        keel::MutArrayRef<keel::u8>(core_v.logicalDataMut(), N),
-        scratch.allocator());
+    if (D > 0) {
+        (void)keel::stats::dbscan(
+            keel::MatRef<keel::f64>(xv.as_ref(), N, D), eps, minpts, metric, p, precomputed,
+            labels.as_mut_ref(),
+            keel::MutArrayRef<keel::u8>(core_v.logicalDataMut(), N),
+            scratch.allocator());
+    }
 
-    Value idx = Value::matrix(N, 1, ValueType::DOUBLE, mr);
     keel::f64 *ip = idx.doubleDataMut();
-    for (keel::usize i = 0; i < N; ++i) ip[i] = keel::as<keel::f64>(labels[i]);
+    for (keel::usize i = 0; i < N; ++i)
+        ip[i] = keel::as<keel::f64>(labels[i] < 0 ? labels[i] : (labels[i] + 1));
     return keel::make_tuple(keel::move(idx), keel::move(core_v));
 }
 

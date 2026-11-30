@@ -723,7 +723,7 @@ void readMatrix(const Value &x, keel::Array<keel::f64> &out,
         // Column-major source; for a single-column vector either
         // orientation already lays the elements contiguously.
         const keel::f64 *src = x.doubleData();
-        keel::copy_n(out.data(), src, n * p);
+        keel::copy_n(src, n * p, out.data());
         return;
     }
     for (keel::usize i = 0; i < n * p; ++i)

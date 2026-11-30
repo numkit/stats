@@ -24,10 +24,10 @@ namespace {
 keel::stats::GlmFamily toKeelFamily(GlmDistribution d) noexcept
 {
     switch (d) {
-        case GlmDistribution::Normal:   return keel::stats::GlmFamily::kNormal;
-        case GlmDistribution::Binomial: return keel::stats::GlmFamily::kBinomial;
-        case GlmDistribution::Poisson:  return keel::stats::GlmFamily::kPoisson;
-        default:                        return keel::stats::GlmFamily::kNormal;
+        case GlmDistribution::Normal:   return keel::stats::GlmFamily::Normal;
+        case GlmDistribution::Binomial: return keel::stats::GlmFamily::Binomial;
+        case GlmDistribution::Poisson:  return keel::stats::GlmFamily::Poisson;
+        default:                        return keel::stats::GlmFamily::Normal;
     }
 }
 
@@ -57,12 +57,15 @@ LassoResult lasso(const Value &X, const Value &y, const Value &lambdas,
     auto Bout = Value::matrix(p, nL, ValueType::DOUBLE, mr);
     auto intOut = Value::matrix(1, nL, ValueType::DOUBLE, mr);
     auto lambdaOut = Value::matrix(1, nL, ValueType::DOUBLE, mr);
-    keel::copy_n(lambdaOut.doubleDataMut(), lv.data(), nL);
+    keel::copy_n(lv.data(), nL, lambdaOut.doubleDataMut());
 
-    (void)keel::stats::lasso(xv.as_ref(), n, p, yv.as_ref(), lv.as_ref(), alpha,
-                             keel::MutArrayRef<keel::f64>(Bout.doubleDataMut(), p * nL),
-                             keel::MutArrayRef<keel::f64>(intOut.doubleDataMut(), nL),
-                             scratch.allocator());
+    if (n > 0 && p > 0) {
+        (void)keel::stats::lasso(
+            keel::MatRef<keel::f64>(xv.as_ref(), n, p), yv.as_ref(), lv.as_ref(), alpha,
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(Bout.doubleDataMut(), p * nL), p, nL),
+            keel::MutArrayRef<keel::f64>(intOut.doubleDataMut(), nL),
+            scratch.allocator());
+    }
     return {keel::move(Bout), keel::move(intOut), keel::move(lambdaOut)};
 }
 
@@ -90,13 +93,16 @@ LassoResult lassoglm(const Value &X, const Value &y, GlmDistribution distr,
     auto Bout = Value::matrix(p, nL, ValueType::DOUBLE, mr);
     auto intOut = Value::matrix(1, nL, ValueType::DOUBLE, mr);
     auto lambdaOut = Value::matrix(1, nL, ValueType::DOUBLE, mr);
-    keel::copy_n(lambdaOut.doubleDataMut(), lv.data(), nL);
+    keel::copy_n(lv.data(), nL, lambdaOut.doubleDataMut());
 
-    (void)keel::stats::lassoglm(xv.as_ref(), n, p, yv.as_ref(), toKeelFamily(distr), lv.as_ref(),
-                                alpha,
-                                keel::MutArrayRef<keel::f64>(Bout.doubleDataMut(), p * nL),
-                                keel::MutArrayRef<keel::f64>(intOut.doubleDataMut(), nL),
-                                scratch.allocator());
+    if (n > 0 && p > 0) {
+        (void)keel::stats::lassoglm(
+            keel::MatRef<keel::f64>(xv.as_ref(), n, p), yv.as_ref(), toKeelFamily(distr), lv.as_ref(),
+            alpha,
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(Bout.doubleDataMut(), p * nL), p, nL),
+            keel::MutArrayRef<keel::f64>(intOut.doubleDataMut(), nL),
+            scratch.allocator());
+    }
     return {keel::move(Bout), keel::move(intOut), keel::move(lambdaOut)};
 }
 

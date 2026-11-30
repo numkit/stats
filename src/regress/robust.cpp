@@ -18,17 +18,17 @@ namespace {
 keel::stats::RobustWeight toKeelWeight(RobustWeight wt) noexcept
 {
     switch (wt) {
-        case RobustWeight::Andrews:  return keel::stats::RobustWeight::kAndrews;
-        case RobustWeight::Bisquare: return keel::stats::RobustWeight::kBisquare;
-        case RobustWeight::Cauchy:   return keel::stats::RobustWeight::kCauchy;
-        case RobustWeight::Fair:     return keel::stats::RobustWeight::kFair;
-        case RobustWeight::Huber:    return keel::stats::RobustWeight::kHuber;
-        case RobustWeight::Logistic: return keel::stats::RobustWeight::kLogistic;
-        case RobustWeight::Ols:      return keel::stats::RobustWeight::kOls;
-        case RobustWeight::Talwar:   return keel::stats::RobustWeight::kTalwar;
-        case RobustWeight::Welsch:   return keel::stats::RobustWeight::kWelsch;
+        case RobustWeight::Andrews:  return keel::stats::RobustWeight::Andrews;
+        case RobustWeight::Bisquare: return keel::stats::RobustWeight::Bisquare;
+        case RobustWeight::Cauchy:   return keel::stats::RobustWeight::Cauchy;
+        case RobustWeight::Fair:     return keel::stats::RobustWeight::Fair;
+        case RobustWeight::Huber:    return keel::stats::RobustWeight::Huber;
+        case RobustWeight::Logistic: return keel::stats::RobustWeight::Logistic;
+        case RobustWeight::Ols:      return keel::stats::RobustWeight::Ols;
+        case RobustWeight::Talwar:   return keel::stats::RobustWeight::Talwar;
+        case RobustWeight::Welsch:   return keel::stats::RobustWeight::Welsch;
     }
-    return keel::stats::RobustWeight::kBisquare;
+    return keel::stats::RobustWeight::Bisquare;
 }
 
 void robustfit_argcheck(const Value &X, const Value &y, keel::usize n, keel::usize p)
@@ -59,11 +59,11 @@ RobustfitResult robustfit(const Value &X, const Value &y,
     for (keel::usize i = 0; i < n; ++i) yv[i] = y.elemAsDouble(i);
 
     auto bv = Value::matrix(p, 1, ValueType::DOUBLE, mr);
-    keel::f64 s = 1.0;
-    (void)keel::stats::robustfit(Xv.as_ref(), n, p, yv.as_ref(),
-                                 toKeelWeight(weight), tune,
-                                 keel::MutArrayRef<keel::f64>(bv.doubleDataMut(), p), s,
-                                 scratch.allocator());
+    const keel::f64 s = keel::stats::robustfit(
+        keel::MatRef<keel::f64>(Xv.as_ref(), n, p), yv.as_ref(),
+        toKeelWeight(weight), tune,
+        keel::MutArrayRef<keel::f64>(bv.doubleDataMut(), p),
+        scratch.allocator()).value_or(1.0);
     return { keel::move(bv), Value::scalar(s, mr) };
 }
 
@@ -75,16 +75,19 @@ RobustcovResult robustcov(const Value &X, keel::Allocator *mr)
         throw Error("robustcov: need n > d + 1 observations",
                     0, 0, "robustcov", "", "numkit:robustcov:noDOF");
 
+    auto sigma = Value::matrix(d, d, ValueType::DOUBLE, mr);
+    auto muV   = Value::matrix(1, d, ValueType::DOUBLE, mr);
+    if (d == 0) return { keel::move(sigma), keel::move(muV) };
+
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> Xv(n * d, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < n * d; ++i) Xv[i] = X.elemAsDouble(i);
 
-    auto sigma = Value::matrix(d, d, ValueType::DOUBLE, mr);
-    auto muV   = Value::matrix(1, d, ValueType::DOUBLE, mr);
-    (void)keel::stats::robustcov(Xv.as_ref(), n, d,
-                                 keel::MutArrayRef<keel::f64>(sigma.doubleDataMut(), d * d),
-                                 keel::MutArrayRef<keel::f64>(muV.doubleDataMut(), d),
-                                 scratch.allocator());
+    (void)keel::stats::robustcov(
+        keel::MatRef<keel::f64>(Xv.as_ref(), n, d),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(sigma.doubleDataMut(), d * d), d, d),
+        keel::MutArrayRef<keel::f64>(muV.doubleDataMut(), d),
+        scratch.allocator());
     return { keel::move(sigma), keel::move(muV) };
 }
 

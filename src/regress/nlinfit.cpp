@@ -37,7 +37,7 @@ Value flatToMatrix(const keel::f64 *data, keel::usize rows, keel::usize cols,
                     keel::Allocator *mr)
 {
     auto out = Value::matrix(rows, cols, ValueType::DOUBLE, mr);
-    keel::copy_n(out.doubleDataMut(), data, rows * cols);
+    keel::copy_n(data, rows * cols, out.doubleDataMut());
     return out;
 }
 
@@ -105,7 +105,8 @@ keel::Array<keel::f64> lmStep(keel::ArrayRef<keel::f64> J,
         for (keel::usize k = 0; k < n; ++k)
             g[i] += J[i * n + k] * r[k];
     keel::Array<keel::f64> step(p, 0.0);
-    if (!keel::linalg::la_solve(M.data(), p, p, g.data(), 1, step.data()))
+    if (!keel::linalg::solve(keel::MatRef<keel::f64>(M.as_ref(), p, p),
+                             g.as_ref(), step.as_mut_ref()).is_ok())
         return keel::Array<keel::f64>(p, 0.0);
     return step;
 }
@@ -123,7 +124,8 @@ keel::Array<keel::f64> invJtJ(keel::ArrayRef<keel::f64> J,
             M[i + j * p] = s;
         }
     keel::Array<keel::f64> Inv(p * p, 0.0);
-    if (!keel::linalg::matrix_inv(M.data(), p, Inv.data()))
+    if (!keel::linalg::inv(keel::MatRef<keel::f64>(M.as_ref(), p, p),
+                           keel::MutMatRef<keel::f64>(Inv.as_mut_ref(), p, p)).is_ok())
         return keel::Array<keel::f64>(p * p, keel::Limits<keel::f64>::quiet_nan());
     return Inv;
 }

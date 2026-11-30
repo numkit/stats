@@ -132,7 +132,7 @@ if(NOT TARGET keel::stats)
     FetchContent_Declare(
         keel_stats
         GIT_REPOSITORY https://github.com/keelcpp/stats.git
-        GIT_TAG        8b432fb4128d05c8d6eabf97f76f03af5fe2f6ce
+        GIT_TAG        f12c6aa004c5e655e35869d25ef21b4168ec3bd6
     )
     FetchContent_MakeAvailable(keel_stats)
 endif()

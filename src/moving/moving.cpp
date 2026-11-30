@@ -63,6 +63,24 @@ Value movmad(const Value &x, keel::ArrayRef<keel::usize> k, keel::i32 dim, keel:
 // driver cannot align a weighted kernel at truncated edges (its reducer only
 // sees the shrunk window, not the centre position), so this path walks slices
 // directly. Inputs are DOUBLE-backed (mirrors the rest of the moving driver).
+static keel::StridedVecRef<keel::f64>
+makeStridedIn(const keel::f64 *p, keel::usize n, keel::isize step) noexcept
+{
+    if (n == 0) return {};
+    const keel::usize st = keel::as<keel::usize>(step);
+    return keel::StridedVecRef<keel::f64>(
+        keel::ArrayRef<keel::f64>(p, (n - 1) * st + 1), n, st);
+}
+
+static keel::MutStridedVecRef<keel::f64>
+makeStridedOut(keel::f64 *p, keel::usize n, keel::isize step) noexcept
+{
+    if (n == 0) return {};
+    const keel::usize st = keel::as<keel::usize>(step);
+    return keel::MutStridedVecRef<keel::f64>(
+        keel::MutArrayRef<keel::f64>(p, (n - 1) * st + 1), n, st);
+}
+
 static Value smoothGaussianDim(const Value &x, const Window &w, keel::f64 sigma,
                                keel::i32 dim, const MovOpts &opt,
                                keel::Allocator *mr)
@@ -72,7 +90,9 @@ static Value smoothGaussianDim(const Value &x, const Window &w, keel::f64 sigma,
 
     const keel::i64 kb = w.kb, kf = w.kf;
     auto perSlice = [&](const keel::f64 *src, keel::usize n, keel::isize step, keel::f64 *dst) {
-        keel::stats::smooth_gaussian_strided(src, n, step, kb, kf, sigma, opt.omit_nan, dst);
+        (void)keel::stats::smooth_gaussian(
+            makeStridedIn(src, n, step), kb, kf, sigma, opt.omit_nan,
+            makeStridedOut(dst, n, step));
     };
 
     auto out = createLike(x, ValueType::DOUBLE, mr);
@@ -103,13 +123,18 @@ static Value smoothGaussianDim(const Value &x, const Window &w, keel::f64 sigma,
 
 static void buildSGMatrix(keel::i32 F, keel::i32 deg, keel::Array<keel::f64> &B)
 {
-    (void)keel::stats::smooth_sgolay_matrix(F, deg, B);
+    auto res = keel::stats::smooth_sgolay_matrix(F, deg);
+    if (res.is_ok()) B = keel::move(*res);
 }
 
 static void sgolaySlice(const keel::f64 *src, keel::usize n, keel::isize step, keel::f64 *dst,
                         keel::ArrayRef<keel::f64> B, keel::i32 F)
 {
-    keel::stats::smooth_sgolay_strided(src, n, step, B, F, dst);
+    const keel::usize Fu = keel::as<keel::usize>(F);
+    (void)keel::stats::smooth_sgolay(
+        makeStridedIn(src, n, step),
+        keel::MatRef<keel::f64>(B, Fu, Fu),
+        makeStridedOut(dst, n, step));
 }
 
 // Savitzky-Golay smoothing for smoothdata 'sgolay' (degree 2). Walks slices
@@ -166,7 +191,8 @@ static Value smoothSGDim(const Value &x, keel::i32 F, keel::i32 deg, keel::i32 d
 static void localRegressSlice(const keel::f64 *src, keel::usize n, keel::isize step, keel::f64 *dst,
                               keel::i32 F, keel::i32 deg)
 {
-    keel::stats::smooth_local_regress_strided(src, n, step, F, deg, dst);
+    (void)keel::stats::smooth_local_regress(
+        makeStridedIn(src, n, step), F, deg, makeStridedOut(dst, n, step));
 }
 
 // smoothdata 'lowess'/'loess' driver — walks slices along `dim`.

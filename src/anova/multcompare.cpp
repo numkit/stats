@@ -36,11 +36,11 @@ void multcompare_argcheck(const Value &stats, keel::f64 alpha)
 keel::stats::McCorrection toKeelCorrection(McCorrection ctype) noexcept
 {
     switch (ctype) {
-        case McCorrection::TukeyKramer: return keel::stats::McCorrection::kTukeyKramer;
-        case McCorrection::Bonferroni:  return keel::stats::McCorrection::kBonferroni;
-        case McCorrection::LSD:         return keel::stats::McCorrection::kLsd;
+        case McCorrection::TukeyKramer: return keel::stats::McCorrection::TukeyKramer;
+        case McCorrection::Bonferroni:  return keel::stats::McCorrection::Bonferroni;
+        case McCorrection::LSD:         return keel::stats::McCorrection::Lsd;
     }
-    return keel::stats::McCorrection::kTukeyKramer;
+    return keel::stats::McCorrection::TukeyKramer;
 }
 
 } // namespace
@@ -66,9 +66,15 @@ Value multcompare(const Value &stats, keel::f64 alpha, McCorrection ctype,
 
     const keel::usize nPairs = K * (K - 1) / 2;
     auto out = Value::matrix(nPairs, 6, ValueType::DOUBLE, mr);
-    (void)keel::stats::multcompare(m.as_ref(), n.as_ref(), s, df, alpha,
-                                   toKeelCorrection(ctype),
-                                   keel::MutArrayRef<keel::f64>(out.doubleDataMut(), nPairs * 6));
+    keel::f64 *od = out.doubleDataMut();
+    (void)keel::stats::multcompare(
+        m.as_ref(), n.as_ref(), s, df, alpha,
+        toKeelCorrection(ctype),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(od, nPairs * 6), nPairs, 6));
+    for (keel::usize r = 0; r < nPairs; ++r) {
+        od[r] += 1.0;
+        od[nPairs + r] += 1.0;
+    }
     return out;
 }
 

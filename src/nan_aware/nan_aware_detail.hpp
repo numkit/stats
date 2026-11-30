@@ -58,7 +58,7 @@ namespace {
     if (x.type() == ValueType::DOUBLE) {
         // Column-major copy — same layout as Value storage.
         const keel::f64 *src = x.doubleData();
-        keel::copy_n(out.data(), src, n * p);
+        keel::copy_n(src, n * p, out.data());
     } else {
         for (keel::usize k = 0; k < n * p; ++k)
             out[k] = x.elemAsDouble(k);

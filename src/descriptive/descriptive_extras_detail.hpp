@@ -414,7 +414,8 @@ keel::Array<keel::f64> fitPolyLS(const keel::f64 *xidx, keel::usize n, const kee
         }
     }
     keel::Array<keel::f64> a(k, 0.0, scratch_mr);
-    if (!keel::linalg::la_solve(M.data(), k, k, b.data(), 1, a.data(), scratch_mr)) {
+    if (!keel::linalg::solve(keel::MatRef<keel::f64>(M.as_ref(), k, k),
+                             b.as_ref(), a.as_mut_ref(), scratch_mr).is_ok()) {
         a.assign(k, keel::Limits<keel::f64>::quiet_nan());
     }
     return a;
@@ -459,7 +460,8 @@ keel::f64 evalPoly(const keel::Array<keel::f64> &a, keel::f64 x)
         rhs[i] = s;
     }
     keel::Array<keel::f64> coef(k, 0.0, sc.allocator());
-    if (!keel::linalg::la_solve(G.data(), k, k, rhs.data(), 1, coef.data(), sc.allocator())) {
+    if (k == 0 || !keel::linalg::solve(keel::MatRef<keel::f64>(G.as_ref(), k, k),
+                                       rhs.as_ref(), coef.as_mut_ref(), sc.allocator()).is_ok()) {
         for (keel::usize r = 0; r < N; ++r) dst[r] = src[r];
         return;
     }
