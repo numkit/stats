@@ -71,19 +71,8 @@ bool psdFactor(const keel::Array<keel::f64> &Sig, keel::usize d,
     if (outRank) *outRank = r;
     T.assign(d * r, 0.0);
     for (keel::usize col = 0; col < r; ++col) {
-        keel::usize maxIdx = 0;
-        keel::f64 maxAbs = -1.0;
         for (keel::usize i = 0; i < d; ++i) {
-            const keel::f64 v = cc.t[col + i * r];
-            T[i + col * d] = v;
-            if (keel::abs(v) > maxAbs) {
-                maxAbs = keel::abs(v);
-                maxIdx = i;
-            }
-        }
-        if (r < d && T[maxIdx + col * d] < 0.0) {
-            for (keel::usize i = 0; i < d; ++i)
-                T[i + col * d] = -T[i + col * d];
+            T[i + col * d] = cc.t[col + i * r];
         }
     }
     return true;

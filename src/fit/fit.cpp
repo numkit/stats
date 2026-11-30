@@ -310,50 +310,6 @@ keel::f64 lognlike_full(keel::f64 mu, keel::f64 sigma, const Value &x, const Val
             for (keel::usize i = 0; i < 4; ++i) avarOut[i] = res->avar[i];
             return res->nll;
         }
-        // Observed Fisher information can be indefinite (det < 0) at non-MLE params while still invertible.
-        if (res.error().code == keel::ErrorCode::Singular && sigma > 0.0 &&
-            keel::is_finite(sigma) && keel::is_finite(mu) && !xv.empty()) {
-            const keel::f64 inv_s = 1.0 / sigma;
-            const keel::f64 inv_s2 = inv_s * inv_s;
-            const keel::f64 inv_s3 = inv_s2 * inv_s;
-            const keel::f64 inv_s4 = inv_s2 * inv_s2;
-            const bool use_c = !cv.empty();
-            const bool use_f = !fv.empty();
-            keel::f64 i00 = 0.0, i01 = 0.0, i11 = 0.0;
-            bool ok = true;
-            for (keel::usize i = 0; i < xv.size(); ++i) {
-                const keel::f64 w = use_f ? fv[i] : 1.0;
-                if (!(w >= 0.0) || !keel::is_finite(w)) { ok = false; break; }
-                if (w == 0.0) continue;
-                const keel::f64 xi = xv[i];
-                if (!(xi > 0.0) || !keel::is_finite(xi)) { ok = false; break; }
-                const keel::f64 d = keel::log(xi) - mu;
-                const keel::f64 z = d * inv_s;
-                if (!(use_c && cv[i] != 0u)) {
-                    i00 += w * inv_s2;
-                    i11 += w * (-inv_s2 + 3.0 * d * d * inv_s4);
-                    i01 += w * 2.0 * d * inv_s3;
-                } else {
-                    const keel::f64 h = (z > 8.0)
-                        ? (z + 1.0 / z)
-                        : (keel::sqrt(2.0 / keel::kPi) * keel::exp(-0.5 * z * z) /
-                           keel::erfc(z * keel::kInvSqrt2));
-                    const keel::f64 hp = h * (h - z);
-                    i00 += w * hp * inv_s2;
-                    i11 += w * (2.0 * z * h + z * z * hp) * inv_s2;
-                    i01 += w * (z * hp + h) * inv_s2;
-                }
-            }
-            const keel::f64 det = i00 * i11 - i01 * i01;
-            if (ok && det != 0.0 && keel::is_finite(det)) {
-                const keel::f64 inv = 1.0 / det;
-                avarOut[0] =  i11 * inv;
-                avarOut[1] = -i01 * inv;
-                avarOut[2] = -i01 * inv;
-                avarOut[3] =  i00 * inv;
-                return keel::stats::lognlike(mu, sigma, xv.as_ref(), cv.as_ref(), fv.as_ref());
-            }
-        }
         for (keel::usize i = 0; i < 4; ++i) avarOut[i] = nan;
     }
     return keel::stats::lognlike(mu, sigma, xv.as_ref(), cv.as_ref(), fv.as_ref());
