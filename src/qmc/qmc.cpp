@@ -1,10 +1,10 @@
 // toolboxes/stats/src/qmc/qmc.cpp
-// Thin Value wrapper over keel::stats::halton_net.
+// Thin Value wrapper over stem::stats::halton_net.
 
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <keel/string.h>
 #include <numkit/stats/qmc/qmc.hpp>
 
@@ -67,7 +67,7 @@ Value net(const Value &stream, keel::i64 n, keel::Allocator *mr)
     const keel::usize nu = keel::as<keel::usize>(n);
     Value X = Value::matrix(nu, d, ValueType::DOUBLE, mr);
     if (nu == 0 || d == 0) return X;
-    (void)keel::stats::halton_net(
+    (void)stem::stats::halton_net(
         skip, leap, useRR2,
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(X.doubleDataMut(), nu * d), nu, d),
         mr);

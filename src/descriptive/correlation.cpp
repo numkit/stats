@@ -60,7 +60,7 @@
 #include <keel/format.h>
 #include <keel/math.h>
 #include <keel/optional.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <keel/string.h>
 #include <numkit/stats/descriptive/descriptive.hpp>
 #include "descriptive/descriptive_extras_detail.hpp"
@@ -572,20 +572,20 @@ PairwisePearsonOut corrPairwiseKendall(const Value &X, const Value &Y,
 // t-approximation fallback for large n. One-sided forms come straight
 // from the same statistics (probe71b C08/C09/C15).
 
-inline keel::stats::CorrTail toKeelTail(CorrTail tail) noexcept
+inline stem::stats::CorrTail toKeelTail(CorrTail tail) noexcept
 {
     switch (tail) {
-    case CorrTail::Both:  return keel::stats::CorrTail::Both;
-    case CorrTail::Right: return keel::stats::CorrTail::Right;
-    case CorrTail::Left:  return keel::stats::CorrTail::Left;
+    case CorrTail::Both:  return stem::stats::CorrTail::Both;
+    case CorrTail::Right: return stem::stats::CorrTail::Right;
+    case CorrTail::Left:  return stem::stats::CorrTail::Left;
     }
-    return keel::stats::CorrTail::Both;
+    return stem::stats::CorrTail::Both;
 }
 
 keel::f64 corrPearsonTailP(CorrTail tail, keel::f64 r, keel::usize n,
                         keel::Allocator * /*mr*/)
 {
-    return keel::stats::corr_pearson_pval(toKeelTail(tail), r, n);
+    return stem::stats::corr_pearson_pval(toKeelTail(tail), r, n);
 }
 
 keel::f64 rankTailFromLU(CorrTail tail, keel::f64 lower, keel::f64 upper)
@@ -601,7 +601,7 @@ keel::f64 rankTailFromLU(CorrTail tail, keel::f64 lower, keel::f64 upper)
 keel::Pair<keel::f64, keel::f64> corrKendallExactLU(keel::f64 tau, keel::usize n,
                                              keel::Allocator *mr)
 {
-    const auto res = keel::stats::corr_kendall_exact_lu(tau, n, mr);
+    const auto res = stem::stats::corr_kendall_exact_lu(tau, n, mr);
     if (!res.is_ok()) return { kNaN, kNaN };
     return { res->lower, res->upper };
 }
@@ -609,7 +609,7 @@ keel::Pair<keel::f64, keel::f64> corrKendallExactLU(keel::f64 tau, keel::usize n
 keel::f64 corrSpearmanNoTiesTailP(CorrTail tail, keel::f64 rho, keel::usize n,
                                keel::Allocator *mr)
 {
-    return keel::stats::corr_spearman_no_ties_pval(toKeelTail(tail), rho, n, mr).value_or(kNaN);
+    return stem::stats::corr_spearman_no_ties_pval(toKeelTail(tail), rho, n, mr).value_or(kNaN);
 }
 
 keel::Pair<keel::f64, keel::f64> spearmanExactMidrankLU(const keel::f64 *xr,
@@ -617,7 +617,7 @@ keel::Pair<keel::f64, keel::f64> spearmanExactMidrankLU(const keel::f64 *xr,
                                                  keel::usize n, keel::f64 Dobs,
                                                  keel::Allocator *mr)
 {
-    const auto res = keel::stats::corr_spearman_exact_midrank_lu(
+    const auto res = stem::stats::corr_spearman_exact_midrank_lu(
         keel::ArrayRef<keel::f64>(xr, n), keel::ArrayRef<keel::f64>(yr, n), Dobs, mr);
     if (!res.is_ok()) return { kNaN, kNaN };
     return { res->lower, res->upper };
@@ -818,7 +818,7 @@ void corrPairwiseSpearman(const Value &X, const Value &Y, const Value *wts,
 
 keel::f64 corrKendallNormalP(CorrTail tail, keel::f64 tau, keel::usize n)
 {
-    return keel::stats::corr_kendall_normal_pval(toKeelTail(tail), tau, n);
+    return stem::stats::corr_kendall_normal_pval(toKeelTail(tail), tau, n);
 }
 
 // Build the p-value matrix (same shape as r). corrXX → diagonal p is 1

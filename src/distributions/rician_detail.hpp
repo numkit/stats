@@ -11,7 +11,7 @@
 
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/specfun.h>
+#include <stem/specfun.h>
 #include <numkit/value/value.hpp>
 #include <numkit/value/error.hpp>
 
@@ -36,12 +36,12 @@ Value elementwise(const Value &x, Op op, keel::Allocator *mr)
 
 inline keel::f64 besseli_scalar(keel::f64 nu, keel::f64 xx, keel::Allocator * /*mr*/)
 {
-    return keel::specfun::besseli(nu, xx);
+    return stem::specfun::besseli(nu, xx);
 }
 
 inline keel::f64 marcumq_scalar(keel::f64 a, keel::f64 b, keel::Allocator * /*mr*/)
 {
-    return keel::specfun::marcumq(a, b, 1);
+    return stem::specfun::marcumq(a, b, 1);
 }
 
 } // anonymous

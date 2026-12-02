@@ -6,7 +6,7 @@
 #include <keel/core.h>
 #include <keel/tuple.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/hypergeom.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -24,17 +24,17 @@ namespace numkit::stats {
 
 Value hygepdf(const Value &k, keel::f64 M, keel::f64 K, keel::f64 N, keel::Allocator *mr)
 {
-    return elementwise(k, [=](keel::f64 ki) { return keel::stats::hyge_pdf(ki, M, K, N); }, mr);
+    return elementwise(k, [=](keel::f64 ki) { return stem::stats::hyge_pdf(ki, M, K, N); }, mr);
 }
 
 Value hygecdf(const Value &k, keel::f64 M, keel::f64 K, keel::f64 N, keel::Allocator *mr)
 {
-    return elementwise(k, [=](keel::f64 ki) { return keel::stats::hyge_cdf(ki, M, K, N); }, mr);
+    return elementwise(k, [=](keel::f64 ki) { return stem::stats::hyge_cdf(ki, M, K, N); }, mr);
 }
 
 Value hygeinv(const Value &q, keel::f64 M, keel::f64 K, keel::f64 N, keel::Allocator *mr)
 {
-    return elementwise(q, [=](keel::f64 qi) { return keel::stats::hyge_inv(qi, M, K, N); }, mr);
+    return elementwise(q, [=](keel::f64 qi) { return stem::stats::hyge_inv(qi, M, K, N); }, mr);
 }
 
 Value hygernd(::numkit::ops::RngContext &rng, keel::f64 M, keel::f64 K, keel::f64 N, keel::usize rows, keel::usize cols, keel::Allocator *mr)
@@ -51,7 +51,7 @@ Value hygernd(::numkit::ops::RngContext &rng, keel::f64 M, keel::f64 K, keel::f6
 
 keel::Tuple<keel::f64, keel::f64> hygestat(keel::f64 M, keel::f64 K, keel::f64 N)
 {
-    const auto m = keel::stats::hyge_stat(M, K, N);
+    const auto m = stem::stats::hyge_stat(M, K, N);
     return keel::make_tuple(m.mean, m.var);
 }
 

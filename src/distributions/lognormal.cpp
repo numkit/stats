@@ -4,7 +4,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/lognormal.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -31,17 +31,17 @@ inline bool logn_argcheck(keel::f64 sigma) noexcept
 Value lognpdf(const Value &x, keel::f64 mu, keel::f64 sigma, keel::Allocator *mr)
 {
     (void)logn_argcheck(sigma);
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::logn_pdf(xi, mu, sigma); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::logn_pdf(xi, mu, sigma); }, mr);
 }
 
 Value logncdf(const Value &x, keel::f64 mu, keel::f64 sigma, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::logn_cdf(xi, mu, sigma); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::logn_cdf(xi, mu, sigma); }, mr);
 }
 
 Value logninv(const Value &p, keel::f64 mu, keel::f64 sigma, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::logn_inv(pi, mu, sigma); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::logn_inv(pi, mu, sigma); }, mr);
 }
 
 Value lognrnd(::numkit::ops::RngContext &rng, keel::f64 mu, keel::f64 sigma, keel::usize rows, keel::usize cols, keel::Allocator *mr)

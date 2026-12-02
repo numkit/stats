@@ -11,7 +11,7 @@
 
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/specfun.h>
+#include <stem/specfun.h>
 #include <numkit/value/value.hpp>
 #include <numkit/value/error.hpp>
 
@@ -36,12 +36,12 @@ Value elementwise(const Value &x, Op op, keel::Allocator *mr)
 
 inline keel::f64 gammainc_scalar(keel::f64 xx, keel::f64 a, keel::Allocator * /*mr*/)
 {
-    return keel::specfun::gammainc(xx, a);
+    return stem::specfun::gammainc(xx, a);
 }
 
 inline keel::f64 gammaincinv_scalar(keel::f64 p, keel::f64 a, keel::Allocator * /*mr*/)
 {
-    return keel::specfun::gammaincinv(p, a);
+    return stem::specfun::gammaincinv(p, a);
 }
 
 } // anonymous

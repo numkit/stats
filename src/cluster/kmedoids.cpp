@@ -1,7 +1,7 @@
 // toolboxes/stats/src/cluster/kmedoids.cpp
 //
 // Partitioning Around Medoids (kmedoids) and density clustering (dbscan),
-// delegating numerical kernels to keel::stats.
+// delegating numerical kernels to stem::stats.
 
 #include <keel/arena.h>
 #include <keel/tuple.h>
@@ -11,7 +11,7 @@
 #include <keel/memory.h>
 #include <keel/random.h>
 #include <keel/ref.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <keel/string.h>
 #include <keel/utf8.h>
 
@@ -27,23 +27,23 @@ namespace numkit::stats {
 
 namespace {
 
-bool parse_metric(keel::StringRef s, keel::stats::DistanceMetric &out_metric)
+bool parse_metric(keel::StringRef s, stem::stats::DistanceMetric &out_metric)
 {
     keel::String sl;
     sl.reserve(s.size());
     for (char c : s) sl.push_back(keel::to_ascii_lower(c));
     if (sl == "precomputed") {
-        out_metric = keel::stats::DistanceMetric::Euclidean;
+        out_metric = stem::stats::DistanceMetric::Euclidean;
         return true;
     }
-    if (sl == "squaredeuclidean" || sl == "sqeuclidean") out_metric = keel::stats::DistanceMetric::SqEuclidean;
-    else if (sl == "cityblock")  out_metric = keel::stats::DistanceMetric::Cityblock;
-    else if (sl == "chebychev")  out_metric = keel::stats::DistanceMetric::Chebychev;
-    else if (sl == "minkowski")  out_metric = keel::stats::DistanceMetric::Minkowski;
-    else if (sl == "cosine")     out_metric = keel::stats::DistanceMetric::Cosine;
-    else if (sl == "hamming")    out_metric = keel::stats::DistanceMetric::Hamming;
-    else if (sl == "jaccard")    out_metric = keel::stats::DistanceMetric::Jaccard;
-    else                         out_metric = keel::stats::DistanceMetric::Euclidean;
+    if (sl == "squaredeuclidean" || sl == "sqeuclidean") out_metric = stem::stats::DistanceMetric::SqEuclidean;
+    else if (sl == "cityblock")  out_metric = stem::stats::DistanceMetric::Cityblock;
+    else if (sl == "chebychev")  out_metric = stem::stats::DistanceMetric::Chebychev;
+    else if (sl == "minkowski")  out_metric = stem::stats::DistanceMetric::Minkowski;
+    else if (sl == "cosine")     out_metric = stem::stats::DistanceMetric::Cosine;
+    else if (sl == "hamming")    out_metric = stem::stats::DistanceMetric::Hamming;
+    else if (sl == "jaccard")    out_metric = stem::stats::DistanceMetric::Jaccard;
+    else                         out_metric = stem::stats::DistanceMetric::Euclidean;
     return false;
 }
 
@@ -72,7 +72,7 @@ kmedoids_full(::numkit::ops::RngContext &rng, const Value &X, keel::i32 K,
     kmedoids_argcheck(X, K);
     if (max_iter <= 0)   max_iter = 100;
     if (replicates <= 0) replicates = 1;
-    keel::stats::DistanceMetric metric = keel::stats::DistanceMetric::Euclidean;
+    stem::stats::DistanceMetric metric = stem::stats::DistanceMetric::Euclidean;
     (void)parse_metric(metric_name, metric);
 
     const keel::usize N = X.dims().rows();
@@ -101,7 +101,7 @@ kmedoids_full(::numkit::ops::RngContext &rng, const Value &X, keel::i32 K,
         keel::random::shuffle(rng, keel::MutArrayRef<keel::i32>(all.data(), all.size()));
         for (keel::usize k = 0; k < Ku; ++k) init_med[k] = all[k];
 
-        const auto pam_res = keel::stats::kmedoids_pam_step(
+        const auto pam_res = stem::stats::kmedoids_pam_step(
             keel::MatRef<keel::f64>(xv.as_ref(), N, D), init_med.as_ref(), max_iter, metric, 2.0,
             idx.as_mut_ref(), med.as_mut_ref(), sumd.as_mut_ref(), scratch.allocator());
         const keel::f64 total = pam_res.is_ok() ? pam_res->total_dist : keel::Limits<keel::f64>::infinity();
@@ -133,7 +133,7 @@ kmedoids_full(::numkit::ops::RngContext &rng, const Value &X, keel::i32 K,
     }
 
     if (D > 0) {
-        (void)keel::stats::pdist2(
+        (void)stem::stats::pdist2(
             keel::MatRef<keel::f64>(xv.as_ref(), N, D),
             keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(R.C.doubleData(), Ku * D), Ku, D),
             metric, 2.0, {},
@@ -161,7 +161,7 @@ dbscan(const Value &X, keel::f64 eps, keel::i32 minpts,
 {
     dbscan_argcheck(eps);
     if (minpts <= 0) minpts = 1;
-    keel::stats::DistanceMetric metric = keel::stats::DistanceMetric::Euclidean;
+    stem::stats::DistanceMetric metric = stem::stats::DistanceMetric::Euclidean;
     const bool precomputed = parse_metric(metric_name, metric);
 
     const keel::usize N = X.dims().rows();
@@ -182,7 +182,7 @@ dbscan(const Value &X, keel::f64 eps, keel::i32 minpts,
     keel::Array<keel::i32> labels(N, -1, scratch.allocator());
 
     if (D > 0) {
-        (void)keel::stats::dbscan(
+        (void)stem::stats::dbscan(
             keel::MatRef<keel::f64>(xv.as_ref(), N, D), eps, minpts, metric, p, precomputed,
             labels.as_mut_ref(),
             keel::MutArrayRef<keel::u8>(core_v.logicalDataMut(), N),

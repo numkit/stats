@@ -10,7 +10,7 @@
 #include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/mvdist/mvdist.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -198,11 +198,11 @@ Value mvnpdf(const Value &X, const Value &mu, const Value &Sigma, keel::Allocato
 
     if (pages == 1) {
         if (sigmaIsDiag) {
-            (void)keel::stats::mvnpdf_diag(
+            (void)stem::stats::mvnpdf_diag(
                 keel::MatRef<keel::f64>(x0.as_ref(), n, d), diagVar.as_ref(),
                 keel::MutArrayRef<keel::f64>(od, n));
         } else {
-            const keel::Error err = keel::stats::mvnpdf_full(
+            const keel::Error err = stem::stats::mvnpdf_full(
                 keel::MatRef<keel::f64>(x0.as_ref(), n, d),
                 keel::MatRef<keel::f64>(sigBuf.as_ref(), d, d),
                 keel::MutArrayRef<keel::f64>(od, n), scratch.allocator());
@@ -219,7 +219,7 @@ Value mvnpdf(const Value &X, const Value &mu, const Value &Sigma, keel::Allocato
                 xrow[j] = x0[r + j * n];
                 dv[j] = Sigma.elemAsDouble(j + r * d);
             }
-            (void)keel::stats::mvnpdf_diag(
+            (void)stem::stats::mvnpdf_diag(
                 keel::MatRef<keel::f64>(xrow.as_ref(), 1, d), dv.as_ref(),
                 keel::MutArrayRef<keel::f64>(od + r, 1));
         }
@@ -227,7 +227,7 @@ Value mvnpdf(const Value &X, const Value &mu, const Value &Sigma, keel::Allocato
         keel::Array<keel::f64> xrow(d, scratch.allocator());
         for (keel::usize r = 0; r < n; ++r) {
             for (keel::usize j = 0; j < d; ++j) xrow[j] = x0[r + j * n];
-            const keel::Error err = keel::stats::mvnpdf_full(
+            const keel::Error err = stem::stats::mvnpdf_full(
                 keel::MatRef<keel::f64>(xrow.as_ref(), 1, d),
                 keel::MatRef<keel::f64>(pageSig[r].as_ref(), d, d),
                 keel::MutArrayRef<keel::f64>(od + r, 1), scratch.allocator());
@@ -281,7 +281,7 @@ Value mvtpdfCompute(const Value &X, const Value &C, const Value &df,
 
     Value out = Value::matrix(n, 1, ValueType::DOUBLE, mr);
     if (n == 0) return castDown(out, single, mr);
-    const keel::Error err = keel::stats::mvtpdf_full(
+    const keel::Error err = stem::stats::mvtpdf_full(
         keel::MatRef<keel::f64>(xb.as_ref(), n, d),
         keel::MatRef<keel::f64>(cb.as_ref(), d, d), dfv.as_ref(),
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n), scratch.allocator());
@@ -373,7 +373,7 @@ Value mnpdf(const Value &X, const Value &P, keel::Allocator *mr)
 
     Value out = Value::matrix(m, 1, ValueType::DOUBLE, mr);
     if (m == 0 || mm == 0) return castDown(out, single, mr);
-    (void)keel::stats::mnpdf_rows(
+    (void)stem::stats::mnpdf_rows(
         keel::MatRef<keel::f64>(xb.as_ref(), m, k),
         keel::MatRef<keel::f64>(pb.as_ref(), mm, k),
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m));

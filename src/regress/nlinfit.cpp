@@ -11,7 +11,7 @@
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/math.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/regress/regress.hpp>
 
 #include <numkit/value/error.hpp>
@@ -245,7 +245,7 @@ Value nlparci(const Value &beta, const Value &R, const Value &J,
     auto Inv = invJtJ(Jvec.as_ref(), n, p);
 
     // t_{α/2, n-p}.
-    const keel::f64 tcrit = keel::stats::t_inv(1.0 - alpha / 2.0, keel::as<keel::f64>(n - p));
+    const keel::f64 tcrit = stem::stats::t_inv(1.0 - alpha / 2.0, keel::as<keel::f64>(n - p));
 
     auto out = Value::matrix(p, 2, ValueType::DOUBLE, mr);
     keel::f64 *od = out.doubleDataMut();
@@ -309,7 +309,7 @@ nlpredci(FnHandle model, const Value &X, const Value &beta,
     }
 
     // t critical.
-    const keel::f64 tcrit = keel::stats::t_inv(1.0 - alpha / 2.0, keel::as<keel::f64>(n - p));
+    const keel::f64 tcrit = stem::stats::t_inv(1.0 - alpha / 2.0, keel::as<keel::f64>(n - p));
 
     auto ypred = flatToMatrix(ypredFlat.data(), m, 1, mr);
     auto delta = Value::matrix(m, 1, ValueType::DOUBLE, mr);

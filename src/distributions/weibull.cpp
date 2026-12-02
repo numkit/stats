@@ -4,7 +4,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/weibull.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -30,17 +30,17 @@ inline bool wbl_argcheck(keel::f64 a, keel::f64 b) noexcept
 Value wblpdf(const Value &x, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
     (void)wbl_argcheck(a, b);
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::wbl_pdf(xi, a, b); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::wbl_pdf(xi, a, b); }, mr);
 }
 
 Value wblcdf(const Value &x, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::wbl_cdf(xi, a, b); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::wbl_cdf(xi, a, b); }, mr);
 }
 
 Value wblinv(const Value &p, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::wbl_inv(pi, a, b); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::wbl_inv(pi, a, b); }, mr);
 }
 
 Value wblrnd(::numkit::ops::RngContext &rng, keel::f64 a, keel::f64 b, keel::usize rows, keel::usize cols, keel::Allocator *mr)

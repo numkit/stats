@@ -3,7 +3,7 @@
 #include <keel/core.h>
 #include <keel/tuple.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/rician.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -22,17 +22,17 @@ namespace numkit::stats {
 
 Value ricepdf(const Value &x, keel::f64 s, keel::f64 sigma, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::rice_pdf(xi, s, sigma); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::rice_pdf(xi, s, sigma); }, mr);
 }
 
 Value ricecdf(const Value &x, keel::f64 s, keel::f64 sigma, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::rice_cdf(xi, s, sigma); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::rice_cdf(xi, s, sigma); }, mr);
 }
 
 Value riceinv(const Value &p, keel::f64 s, keel::f64 sigma, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::rice_inv(pi, s, sigma); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::rice_inv(pi, s, sigma); }, mr);
 }
 
 Value ricernd(::numkit::ops::RngContext &rng, keel::f64 s, keel::f64 sigma, keel::usize rows, keel::usize cols, keel::Allocator *mr)
@@ -52,7 +52,7 @@ Value ricernd(::numkit::ops::RngContext &rng, keel::f64 s, keel::f64 sigma, keel
 
 keel::Tuple<keel::f64, keel::f64> ricestat(keel::f64 s, keel::f64 sigma, keel::Allocator * /*mr*/)
 {
-    const auto m = keel::stats::rice_stat(s, sigma);
+    const auto m = stem::stats::rice_stat(s, sigma);
     return keel::make_tuple(m.mean, m.var);
 }
 

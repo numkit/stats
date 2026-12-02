@@ -12,7 +12,7 @@
 #include <keel/core.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/value/value.hpp>
 #include <numkit/value/error.hpp>
 
@@ -41,22 +41,22 @@ inline bool params_valid(keel::f64 M, keel::f64 K, keel::f64 N) {
         && K <= M && N <= M;
 }
 inline keel::f64 hyge_pmf(keel::f64 k, keel::f64 M, keel::f64 K, keel::f64 N) {
-    return keel::stats::hyge_pdf(k, M, K, N);
+    return stem::stats::hyge_pdf(k, M, K, N);
 }
 inline keel::f64 hyge_cdf_scalar(keel::f64 k, keel::f64 M, keel::f64 K, keel::f64 N) {
-    return keel::stats::hyge_cdf(k, M, K, N);
+    return stem::stats::hyge_cdf(k, M, K, N);
 }
 inline keel::f64 hyge_inv_scalar(keel::f64 q, keel::f64 M, keel::f64 K, keel::f64 N) {
-    return keel::stats::hyge_inv(q, M, K, N);
+    return stem::stats::hyge_inv(q, M, K, N);
 }
 inline keel::f64 hygepdfK(keel::f64 k, keel::f64 M, keel::f64 K, keel::f64 N) {
-    return keel::stats::hyge_pdf(k, M, K, N);
+    return stem::stats::hyge_pdf(k, M, K, N);
 }
 inline keel::f64 hygecdfK(keel::f64 k, keel::f64 M, keel::f64 K, keel::f64 N) {
-    return keel::stats::hyge_cdf(k, M, K, N);
+    return stem::stats::hyge_cdf(k, M, K, N);
 }
 inline keel::f64 hygeinvK(keel::f64 q, keel::f64 M, keel::f64 K, keel::f64 N) {
-    return keel::stats::hyge_inv(q, M, K, N);
+    return stem::stats::hyge_inv(q, M, K, N);
 }
 
 } // anonymous

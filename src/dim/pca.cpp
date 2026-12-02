@@ -1,14 +1,14 @@
 // toolboxes/stats/src/dim/pca.cpp
 //
 // Principal Component Analysis (pca / pcacov / pcares),
-// delegating numerical kernels to keel::stats.
+// delegating numerical kernels to stem::stats.
 
 #include <keel/arena.h>
 #include <keel/tuple.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 
 #include <numkit/stats/dim/pca.hpp>
 #include <numkit/value/error.hpp>
@@ -49,7 +49,7 @@ pca(const Value &X, keel::Allocator *mr)
     Value explained_v = Value::matrix(D, 1, ValueType::DOUBLE, mr);
     Value mu_v        = Value::matrix(1, D, ValueType::DOUBLE, mr);
 
-    (void)keel::stats::pca(
+    (void)stem::stats::pca(
         keel::MatRef<keel::f64>(xv.as_ref(), N, D),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(coeff_v.doubleDataMut(), D * D), D, D),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(score_v.doubleDataMut(), N * D), N, D),
@@ -84,7 +84,7 @@ pcacov(const Value &C, keel::Allocator *mr)
     keel::Array<keel::f64> cv(D * D, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < D * D; ++i) cv[i] = C.elemAsDouble(i);
 
-    (void)keel::stats::pcacov(
+    (void)stem::stats::pcacov(
         keel::MatRef<keel::f64>(cv.as_ref(), D, D),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(coeff_v.doubleDataMut(), D * D), D, D),
         keel::MutArrayRef<keel::f64>(latent_v.doubleDataMut(), D),
@@ -111,7 +111,7 @@ pcares_full(const Value &X, keel::i32 ndim, keel::Allocator *mr)
 
     Value res   = Value::matrix(N, D, ValueType::DOUBLE, mr);
     Value recon = Value::matrix(N, D, ValueType::DOUBLE, mr);
-    (void)keel::stats::pcares(
+    (void)stem::stats::pcares(
         keel::MatRef<keel::f64>(xv.as_ref(), N, D), keel::as<keel::usize>(ndim),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(res.doubleDataMut(), N * D), N, D),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(recon.doubleDataMut(), N * D), N, D),

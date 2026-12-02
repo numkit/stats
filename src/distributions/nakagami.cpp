@@ -4,7 +4,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/nakagami.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -22,17 +22,17 @@ namespace numkit::stats {
 
 Value nakapdf(const Value &x, keel::f64 mu, keel::f64 omega, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::naka_pdf(xi, mu, omega); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::naka_pdf(xi, mu, omega); }, mr);
 }
 
 Value nakacdf(const Value &x, keel::f64 mu, keel::f64 omega, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::naka_cdf(xi, mu, omega); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::naka_cdf(xi, mu, omega); }, mr);
 }
 
 Value nakainv(const Value &p, keel::f64 mu, keel::f64 omega, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::naka_inv(pi, mu, omega); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::naka_inv(pi, mu, omega); }, mr);
 }
 
 Value nakarnd(::numkit::ops::RngContext &rng, keel::f64 mu, keel::f64 omega, keel::usize rows, keel::usize cols, keel::Allocator *mr)
@@ -49,7 +49,7 @@ Value nakarnd(::numkit::ops::RngContext &rng, keel::f64 mu, keel::f64 omega, kee
 
 keel::Tuple<keel::f64, keel::f64> nakastat(keel::f64 mu, keel::f64 omega)
 {
-    const auto m = keel::stats::naka_stat(mu, omega);
+    const auto m = stem::stats::naka_stat(mu, omega);
     return keel::make_tuple(m.mean, m.var);
 }
 

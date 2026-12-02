@@ -12,7 +12,7 @@
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <keel/math.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/value/value.hpp>
 #include <numkit/value/error.hpp>
 
@@ -80,17 +80,17 @@ Value elementwise(const Value &x, Op op, keel::Allocator *mr)
 
 inline keel::f64 normpdfK(keel::f64 x, keel::f64 mu, keel::f64 sigma)
 {
-    return keel::stats::norm_pdf(x, mu, sigma);
+    return stem::stats::norm_pdf(x, mu, sigma);
 }
 
 inline keel::f64 normcdfK(keel::f64 x, keel::f64 mu, keel::f64 sigma)
 {
-    return keel::stats::norm_cdf(x, mu, sigma);
+    return stem::stats::norm_cdf(x, mu, sigma);
 }
 
 inline keel::f64 norminvK(keel::f64 p, keel::f64 mu, keel::f64 sigma)
 {
-    return keel::stats::norm_inv(p, mu, sigma);
+    return stem::stats::norm_inv(p, mu, sigma);
 }
 
 } // anonymous

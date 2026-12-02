@@ -14,7 +14,7 @@
 #include <keel/array.h>
 #include <keel/format.h>
 #include <keel/math.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <keel/string.h>
 #include <keel/utf8.h>
 #include <numkit/stats/moving/moving.hpp>
@@ -90,7 +90,7 @@ static Value smoothGaussianDim(const Value &x, const Window &w, keel::f64 sigma,
 
     const keel::i64 kb = w.kb, kf = w.kf;
     auto perSlice = [&](const keel::f64 *src, keel::usize n, keel::isize step, keel::f64 *dst) {
-        (void)keel::stats::smooth_gaussian(
+        (void)stem::stats::smooth_gaussian(
             makeStridedIn(src, n, step), kb, kf, sigma, opt.omit_nan,
             makeStridedOut(dst, n, step));
     };
@@ -123,7 +123,7 @@ static Value smoothGaussianDim(const Value &x, const Window &w, keel::f64 sigma,
 
 static void buildSGMatrix(keel::i32 F, keel::i32 deg, keel::Array<keel::f64> &B)
 {
-    auto res = keel::stats::smooth_sgolay_matrix(F, deg);
+    auto res = stem::stats::smooth_sgolay_matrix(F, deg);
     if (res.is_ok()) B = keel::move(*res);
 }
 
@@ -131,7 +131,7 @@ static void sgolaySlice(const keel::f64 *src, keel::usize n, keel::isize step, k
                         keel::ArrayRef<keel::f64> B, keel::i32 F)
 {
     const keel::usize Fu = keel::as<keel::usize>(F);
-    (void)keel::stats::smooth_sgolay(
+    (void)stem::stats::smooth_sgolay(
         makeStridedIn(src, n, step),
         keel::MatRef<keel::f64>(B, Fu, Fu),
         makeStridedOut(dst, n, step));
@@ -191,7 +191,7 @@ static Value smoothSGDim(const Value &x, keel::i32 F, keel::i32 deg, keel::i32 d
 static void localRegressSlice(const keel::f64 *src, keel::usize n, keel::isize step, keel::f64 *dst,
                               keel::i32 F, keel::i32 deg)
 {
-    (void)keel::stats::smooth_local_regress(
+    (void)stem::stats::smooth_local_regress(
         makeStridedIn(src, n, step), F, deg, makeStridedOut(dst, n, step));
 }
 
@@ -328,7 +328,7 @@ void hampelCore(const keel::f64 *src, keel::usize n, keel::i32 k, keel::f64 nsig
                        keel::f64 *dst, keel::u8 *mask, keel::f64 *median,
                        keel::f64 *sigma, keel::Allocator *mr)
 {
-    (void)keel::stats::hampel_1d(
+    (void)stem::stats::hampel_1d(
         keel::ArrayRef<keel::f64>(src, n), k, nsigmas,
         keel::MutArrayRef<keel::f64>(dst, n),
         mask ? keel::MutArrayRef<keel::u8>(mask, n) : keel::MutArrayRef<keel::u8>{},

@@ -3,7 +3,7 @@
 #include <keel/core.h>
 #include <keel/tuple.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/negbin.hpp>
 #include <numkit/stats/distributions/gamma_dist.hpp>
 #include <numkit/stats/distributions/poisson.hpp>
@@ -21,17 +21,17 @@ namespace numkit::stats {
 
 Value nbinpdf(const Value &k, keel::f64 r, keel::f64 p, keel::Allocator *mr)
 {
-    return elementwise(k, [=](keel::f64 ki) { return keel::stats::nbin_pdf(ki, r, p); }, mr);
+    return elementwise(k, [=](keel::f64 ki) { return stem::stats::nbin_pdf(ki, r, p); }, mr);
 }
 
 Value nbincdf(const Value &k, keel::f64 r, keel::f64 p, keel::Allocator *mr)
 {
-    return elementwise(k, [=](keel::f64 ki) { return keel::stats::nbin_cdf(ki, r, p); }, mr);
+    return elementwise(k, [=](keel::f64 ki) { return stem::stats::nbin_cdf(ki, r, p); }, mr);
 }
 
 Value nbininv(const Value &q, keel::f64 r, keel::f64 p, keel::Allocator *mr)
 {
-    return elementwise(q, [=](keel::f64 qi) { return keel::stats::nbin_inv(qi, r, p); }, mr);
+    return elementwise(q, [=](keel::f64 qi) { return stem::stats::nbin_inv(qi, r, p); }, mr);
 }
 
 Value nbinrnd(::numkit::ops::RngContext &rng, keel::f64 r, keel::f64 p, keel::usize rows, keel::usize cols, keel::Allocator *mr)
@@ -57,7 +57,7 @@ Value nbinrnd(::numkit::ops::RngContext &rng, keel::f64 r, keel::f64 p, keel::us
 
 keel::Tuple<keel::f64, keel::f64> nbinstat(keel::f64 r, keel::f64 p)
 {
-    const auto m = keel::stats::nbin_stat(r, p);
+    const auto m = stem::stats::nbin_stat(r, p);
     return keel::make_tuple(m.mean, m.var);
 }
 

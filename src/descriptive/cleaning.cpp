@@ -49,7 +49,7 @@
 #include <keel/complex.h>
 #include <keel/format.h>
 #include <keel/function_ref.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <keel/string.h>
 #include <keel/utf8.h>
 #include <numkit/stats/descriptive/descriptive.hpp>
@@ -202,7 +202,7 @@ ColStats grubbsColumn(const keel::f64 *x, keel::usize n, keel::f64 alpha,
 {
     ColStats r;
     r.mask.assign(n, 0);
-    const auto b_res = keel::stats::grubbs_outliers(
+    const auto b_res = stem::stats::grubbs_outliers(
         keel::ArrayRef<keel::f64>(x, n), alpha,
         keel::MutArrayRef<keel::u8>(r.mask.data(), n), mr);
     if (b_res.is_ok()) {
@@ -218,7 +218,7 @@ ColStats gesdColumn(const keel::f64 *x, keel::usize n, keel::f64 alpha,
 {
     ColStats r;
     r.mask.assign(n, 0);
-    const auto b_res = keel::stats::gesd_outliers(
+    const auto b_res = stem::stats::gesd_outliers(
         keel::ArrayRef<keel::f64>(x, n), alpha, maxOutArg,
         keel::MutArrayRef<keel::u8>(r.mask.data(), n), mr);
     if (b_res.is_ok()) {

@@ -4,7 +4,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/extreme_value.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -20,17 +20,17 @@ namespace numkit::stats {
 
 Value evpdf(const Value &x, keel::f64 mu, keel::f64 sigma, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::ev_pdf(xi, mu, sigma); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::ev_pdf(xi, mu, sigma); }, mr);
 }
 
 Value evcdf(const Value &x, keel::f64 mu, keel::f64 sigma, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::ev_cdf(xi, mu, sigma); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::ev_cdf(xi, mu, sigma); }, mr);
 }
 
 Value evinv(const Value &p, keel::f64 mu, keel::f64 sigma, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::ev_inv(pi, mu, sigma); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::ev_inv(pi, mu, sigma); }, mr);
 }
 
 Value evrnd(::numkit::ops::RngContext &rng, keel::f64 mu, keel::f64 sigma, keel::usize rows, keel::usize cols, keel::Allocator *mr)
@@ -58,7 +58,7 @@ Value evrnd(::numkit::ops::RngContext &rng, keel::f64 mu, keel::f64 sigma, keel:
 
 keel::Tuple<keel::f64, keel::f64> evstat(keel::f64 mu, keel::f64 sigma)
 {
-    const auto m = keel::stats::ev_stat(mu, sigma);
+    const auto m = stem::stats::ev_stat(mu, sigma);
     return keel::make_tuple(m.mean, m.var);
 }
 

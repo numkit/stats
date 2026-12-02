@@ -113,28 +113,28 @@ if(NOT TARGET numkit_ops)
     endif()
 endif()
 
-# Dependency: keel::stats
-if(NOT TARGET keel::stats)
-    find_package(keel_stats QUIET CONFIG)
-    if(TARGET keel::keel_stats AND NOT TARGET keel::stats)
-        add_library(keel::stats ALIAS keel::keel_stats)
+# Dependency: stem::stats
+if(NOT TARGET stem::stats)
+    find_package(stem_stats QUIET CONFIG)
+    if(TARGET stem::stem_stats AND NOT TARGET stem::stats)
+        add_library(stem::stats ALIAS stem::stem_stats)
     endif()
 endif()
-if(NOT TARGET keel::stats)
-    set(KEEL_STATS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-    if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_KEEL_STATS)
-        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../keelcpp/stats/CMakeLists.txt")
-            set(FETCHCONTENT_SOURCE_DIR_KEEL_STATS "${CMAKE_CURRENT_SOURCE_DIR}/../../../keelcpp/stats" CACHE PATH "Local keel_stats checkout")
-        elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../keelcpp/stats/CMakeLists.txt")
-            set(FETCHCONTENT_SOURCE_DIR_KEEL_STATS "${CMAKE_CURRENT_SOURCE_DIR}/../../keelcpp/stats" CACHE PATH "Local keel_stats checkout")
+if(NOT TARGET stem::stats)
+    set(STEM_STATS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_STEM_STATS)
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../stemcpp/stats/CMakeLists.txt")
+            set(FETCHCONTENT_SOURCE_DIR_STEM_STATS "${CMAKE_CURRENT_SOURCE_DIR}/../../../stemcpp/stats" CACHE PATH "Local stem_stats checkout")
+        elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../stemcpp/stats/CMakeLists.txt")
+            set(FETCHCONTENT_SOURCE_DIR_STEM_STATS "${CMAKE_CURRENT_SOURCE_DIR}/../../stemcpp/stats" CACHE PATH "Local stem_stats checkout")
         endif()
     endif()
     FetchContent_Declare(
-        keel_stats
-        GIT_REPOSITORY https://github.com/keelcpp/stats.git
-        GIT_TAG        df8b6cdc10e8bd50cb3c1ad7c68071c50359b2e5
+        stem_stats
+        GIT_REPOSITORY https://github.com/stemcpp/stats.git
+        GIT_TAG        29492f1f9d4f44b2c4ca2c408836d77e7ab410aa
     )
-    FetchContent_MakeAvailable(keel_stats)
+    FetchContent_MakeAvailable(stem_stats)
 endif()
 
 file(GLOB_RECURSE STATS_COMPUTE_SOURCES CONFIGURE_DEPENDS
@@ -182,7 +182,7 @@ target_include_directories(numkit_stats_core
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-target_link_libraries(numkit_stats_core PUBLIC numkit_value numkit_sys numkit_ops keel::stats)
+target_link_libraries(numkit_stats_core PUBLIC numkit_value numkit_sys numkit_ops stem::stats)
 
 if(NUMKIT_WITH_SIMD)
     target_compile_definitions(numkit_stats_core PUBLIC NUMKIT_WITH_SIMD=1)

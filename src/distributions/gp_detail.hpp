@@ -12,7 +12,7 @@
 #include <keel/core.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/value/value.hpp>
 #include <numkit/value/error.hpp>
 
@@ -36,7 +36,7 @@ Value elementwise(const Value &x, Op op, keel::Allocator *mr)
 }
 
 inline keel::f64 gp_inv_one(keel::f64 u, keel::f64 k, keel::f64 sigma, keel::f64 theta) {
-    return keel::stats::gp_inv(u, k, sigma, theta);
+    return stem::stats::gp_inv(u, k, sigma, theta);
 }
 
 } // anonymous

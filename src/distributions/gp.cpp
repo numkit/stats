@@ -4,7 +4,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/gp.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -20,17 +20,17 @@ namespace numkit::stats {
 
 Value gppdf(const Value &x, keel::f64 k, keel::f64 sigma, keel::f64 theta, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::gp_pdf(xi, k, sigma, theta); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::gp_pdf(xi, k, sigma, theta); }, mr);
 }
 
 Value gpcdf(const Value &x, keel::f64 k, keel::f64 sigma, keel::f64 theta, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::gp_cdf(xi, k, sigma, theta); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::gp_cdf(xi, k, sigma, theta); }, mr);
 }
 
 Value gpinv(const Value &p, keel::f64 k, keel::f64 sigma, keel::f64 theta, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::gp_inv(pi, k, sigma, theta); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::gp_inv(pi, k, sigma, theta); }, mr);
 }
 
 Value gprnd(::numkit::ops::RngContext &rng, keel::f64 k, keel::f64 sigma, keel::f64 theta, keel::usize rows, keel::usize cols, keel::Allocator *mr)
@@ -61,7 +61,7 @@ Value gprnd(::numkit::ops::RngContext &rng, keel::f64 k, keel::f64 sigma, keel::
 
 keel::Tuple<keel::f64, keel::f64> gpstat(keel::f64 k, keel::f64 sigma, keel::f64 theta)
 {
-    const auto m = keel::stats::gp_stat(k, sigma, theta);
+    const auto m = stem::stats::gp_stat(k, sigma, theta);
     return keel::make_tuple(m.mean, m.var);
 }
 

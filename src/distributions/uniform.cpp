@@ -3,7 +3,7 @@
 #include <keel/core.h>
 #include <keel/tuple.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/uniform.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -28,17 +28,17 @@ inline bool unif_argcheck(keel::f64 a, keel::f64 b) noexcept
 Value unifpdf(const Value &x, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
     (void)unif_argcheck(a, b);
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::unif_pdf(xi, a, b); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::unif_pdf(xi, a, b); }, mr);
 }
 
 Value unifcdf(const Value &x, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::unif_cdf(xi, a, b); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::unif_cdf(xi, a, b); }, mr);
 }
 
 Value unifinv(const Value &p, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::unif_inv(pi, a, b); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::unif_inv(pi, a, b); }, mr);
 }
 
 Value unifrnd(::numkit::ops::RngContext &rng, keel::f64 a, keel::f64 b, keel::usize rows, keel::usize cols, keel::Allocator *mr)

@@ -1,14 +1,14 @@
 // toolboxes/stats/src/regress/lasso.cpp
 //
 // LASSO / elastic-net (lasso) + regularized GLM (lassoglm) delegating
-// coordinate descent and IRLS kernels to keel::stats.
+// coordinate descent and IRLS kernels to stem::stats.
 
 #include <keel/arena.h>
 #include <keel/algo.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/regress/regress.hpp>
 
 #include <numkit/value/error.hpp>
@@ -21,13 +21,13 @@ namespace numkit::stats {
 
 namespace {
 
-keel::stats::GlmFamily toKeelFamily(GlmDistribution d) noexcept
+stem::stats::GlmFamily toKeelFamily(GlmDistribution d) noexcept
 {
     switch (d) {
-        case GlmDistribution::Normal:   return keel::stats::GlmFamily::Normal;
-        case GlmDistribution::Binomial: return keel::stats::GlmFamily::Binomial;
-        case GlmDistribution::Poisson:  return keel::stats::GlmFamily::Poisson;
-        default:                        return keel::stats::GlmFamily::Normal;
+        case GlmDistribution::Normal:   return stem::stats::GlmFamily::Normal;
+        case GlmDistribution::Binomial: return stem::stats::GlmFamily::Binomial;
+        case GlmDistribution::Poisson:  return stem::stats::GlmFamily::Poisson;
+        default:                        return stem::stats::GlmFamily::Normal;
     }
 }
 
@@ -60,7 +60,7 @@ LassoResult lasso(const Value &X, const Value &y, const Value &lambdas,
     keel::copy_n(lv.data(), nL, lambdaOut.doubleDataMut());
 
     if (n > 0 && p > 0) {
-        (void)keel::stats::lasso(
+        (void)stem::stats::lasso(
             keel::MatRef<keel::f64>(xv.as_ref(), n, p), yv.as_ref(), lv.as_ref(), alpha,
             keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(Bout.doubleDataMut(), p * nL), p, nL),
             keel::MutArrayRef<keel::f64>(intOut.doubleDataMut(), nL),
@@ -96,7 +96,7 @@ LassoResult lassoglm(const Value &X, const Value &y, GlmDistribution distr,
     keel::copy_n(lv.data(), nL, lambdaOut.doubleDataMut());
 
     if (n > 0 && p > 0) {
-        (void)keel::stats::lassoglm(
+        (void)stem::stats::lassoglm(
             keel::MatRef<keel::f64>(xv.as_ref(), n, p), yv.as_ref(), toKeelFamily(distr), lv.as_ref(),
             alpha,
             keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(Bout.doubleDataMut(), p * nL), p, nL),

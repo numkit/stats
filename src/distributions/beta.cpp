@@ -6,7 +6,7 @@
 #include <keel/core.h>
 #include <keel/tuple.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/beta.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -33,17 +33,17 @@ inline bool beta_argcheck(keel::f64 a, keel::f64 b) noexcept
 Value betapdf(const Value &x, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
     (void)beta_argcheck(a, b);
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::beta_pdf(xi, a, b); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::beta_pdf(xi, a, b); }, mr);
 }
 
 Value betacdf(const Value &x, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::beta_cdf(xi, a, b); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::beta_cdf(xi, a, b); }, mr);
 }
 
 Value betainv(const Value &p, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::beta_inv(pi, a, b); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::beta_inv(pi, a, b); }, mr);
 }
 
 Value betarnd(::numkit::ops::RngContext &rng, keel::f64 a, keel::f64 b, keel::usize rows, keel::usize cols, keel::Allocator *mr)

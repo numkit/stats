@@ -5,7 +5,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/binomial.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -32,17 +32,17 @@ inline bool bino_argcheck(keel::f64 n, keel::f64 p) noexcept
 Value binopdf(const Value &k, keel::f64 n, keel::f64 p, keel::Allocator *mr)
 {
     (void)bino_argcheck(n, p);
-    return elementwise(k, [=](keel::f64 ki){ return keel::stats::bino_pdf(ki, n, p); }, mr);
+    return elementwise(k, [=](keel::f64 ki){ return stem::stats::bino_pdf(ki, n, p); }, mr);
 }
 
 Value binocdf(const Value &k, keel::f64 n, keel::f64 p, keel::Allocator *mr)
 {
-    return elementwise(k, [=](keel::f64 ki){ return keel::stats::bino_cdf(ki, n, p); }, mr);
+    return elementwise(k, [=](keel::f64 ki){ return stem::stats::bino_cdf(ki, n, p); }, mr);
 }
 
 Value binoinv(const Value &p_in, keel::f64 n, keel::f64 p, keel::Allocator *mr)
 {
-    return elementwise(p_in, [=](keel::f64 pi) { return keel::stats::bino_inv(pi, n, p); }, mr);
+    return elementwise(p_in, [=](keel::f64 pi) { return stem::stats::bino_inv(pi, n, p); }, mr);
 }
 
 Value binornd(::numkit::ops::RngContext &rng, keel::f64 n, keel::f64 p, keel::usize rows, keel::usize cols, keel::Allocator *mr)

@@ -1,14 +1,14 @@
 // toolboxes/stats/src/regress/glm.cpp
 //
 // Generalized linear model fit + prediction (glmfit / glmval),
-// delegating IRLS numerical kernels to keel::stats.
+// delegating IRLS numerical kernels to stem::stats.
 
 #include <keel/arena.h>
 #include <keel/algo.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 
 #include <numkit/stats/regress/regress.hpp>
 #include <numkit/value/error.hpp>
@@ -19,28 +19,28 @@ namespace numkit::stats {
 
 namespace {
 
-keel::stats::GlmDist toKeelDist(GlmDistribution d) noexcept
+stem::stats::GlmDist toKeelDist(GlmDistribution d) noexcept
 {
     switch (d) {
-        case GlmDistribution::Normal:          return keel::stats::GlmDist::Normal;
-        case GlmDistribution::Binomial:        return keel::stats::GlmDist::Binomial;
-        case GlmDistribution::Poisson:         return keel::stats::GlmDist::Poisson;
-        case GlmDistribution::Gamma:           return keel::stats::GlmDist::Gamma;
-        case GlmDistribution::InverseGaussian: return keel::stats::GlmDist::InverseGaussian;
+        case GlmDistribution::Normal:          return stem::stats::GlmDist::Normal;
+        case GlmDistribution::Binomial:        return stem::stats::GlmDist::Binomial;
+        case GlmDistribution::Poisson:         return stem::stats::GlmDist::Poisson;
+        case GlmDistribution::Gamma:           return stem::stats::GlmDist::Gamma;
+        case GlmDistribution::InverseGaussian: return stem::stats::GlmDist::InverseGaussian;
     }
-    return keel::stats::GlmDist::Normal;
+    return stem::stats::GlmDist::Normal;
 }
 
-keel::stats::GlmLink toKeelLink(GlmLink l) noexcept
+stem::stats::GlmLink toKeelLink(GlmLink l) noexcept
 {
     switch (l) {
-        case GlmLink::Identity:   return keel::stats::GlmLink::Identity;
-        case GlmLink::Logit:      return keel::stats::GlmLink::Logit;
-        case GlmLink::Log:        return keel::stats::GlmLink::Log;
-        case GlmLink::Reciprocal: return keel::stats::GlmLink::Reciprocal;
-        case GlmLink::Probit:     return keel::stats::GlmLink::Probit;
+        case GlmLink::Identity:   return stem::stats::GlmLink::Identity;
+        case GlmLink::Logit:      return stem::stats::GlmLink::Logit;
+        case GlmLink::Log:        return stem::stats::GlmLink::Log;
+        case GlmLink::Reciprocal: return stem::stats::GlmLink::Reciprocal;
+        case GlmLink::Probit:     return stem::stats::GlmLink::Probit;
     }
-    return keel::stats::GlmLink::Identity;
+    return stem::stats::GlmLink::Identity;
 }
 
 void glmfit_argcheck(const Value &X, keel::usize n, keel::usize p)
@@ -70,12 +70,12 @@ GlmfitResult glmfit(const Value &X, const Value &y,
     keel::Array<keel::f64> yv(n, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < n; ++i) yv[i] = y.elemAsDouble(i);
 
-    auto fit_res = keel::stats::glmfit(
+    auto fit_res = stem::stats::glmfit(
         keel::MatRef<keel::f64>(xv.as_ref(), n, p_in), yv.as_ref(),
         toKeelDist(distr), toKeelLink(link), scratch.allocator());
-    keel::stats::GlmFitOut fit = fit_res.is_ok()
+    stem::stats::GlmFitOut fit = fit_res.is_ok()
         ? keel::move(*fit_res)
-        : keel::stats::GlmFitOut(scratch.allocator());
+        : stem::stats::GlmFitOut(scratch.allocator());
 
     Value bv        = Value::matrix(p, 1, ValueType::DOUBLE, mr);
     Value covb      = Value::matrix(p, p, ValueType::DOUBLE, mr);
@@ -129,7 +129,7 @@ Value glmval(const Value &b, const Value &X, GlmLink link, keel::Allocator *mr)
     keel::Array<keel::f64> xv(m * p_in, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < m * p_in; ++i) xv[i] = X.elemAsDouble(i);
 
-    (void)keel::stats::glmval(
+    (void)stem::stats::glmval(
         bv.as_ref(), keel::MatRef<keel::f64>(xv.as_ref(), m, p_in), toKeelLink(link),
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m));
     return out;

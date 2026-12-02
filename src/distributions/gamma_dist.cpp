@@ -9,7 +9,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/gamma_dist.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -64,17 +64,17 @@ inline bool gam_argcheck(keel::f64 a, keel::f64 b) noexcept
 Value gampdf(const Value &x, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
     (void)gam_argcheck(a, b);
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::gam_pdf(xi, a, b); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::gam_pdf(xi, a, b); }, mr);
 }
 
 Value gamcdf(const Value &x, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::gam_cdf(xi, a, b); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::gam_cdf(xi, a, b); }, mr);
 }
 
 Value gaminv(const Value &p, keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::gam_inv(pi, a, b); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::gam_inv(pi, a, b); }, mr);
 }
 
 Value gamrnd(::numkit::ops::RngContext &rng, keel::f64 a, keel::f64 b, keel::usize rows, keel::usize cols, keel::Allocator *mr)

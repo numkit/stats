@@ -1,7 +1,7 @@
 // toolboxes/stats/src/test/ad_dw.cpp
 //
 // Anderson-Darling normality test (adtest) and Durbin-Watson autocorrelation
-// test (dwtest), delegating numerical kernels to keel::stats.
+// test (dwtest), delegating numerical kernels to stem::stats.
 
 #include <keel/arena.h>
 #include <keel/tuple.h>
@@ -9,7 +9,7 @@
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 
 #include <numkit/stats/test/hypothesis.hpp>
 #include <numkit/value/error.hpp>
@@ -63,11 +63,11 @@ adtest(const Value &x, keel::f64 alpha, keel::Allocator *mr)
         throw Error("adtest: need at least 4 non-NaN observations",
                     0, 0, "adtest", "", "numkit:adtest:tooFewObs");
 
-    const auto res_r = keel::stats::adtest(xv.as_ref(), alpha, scratch.allocator());
+    const auto res_r = stem::stats::adtest(xv.as_ref(), alpha, scratch.allocator());
     if (res_r.is_err() && res_r.error().code == keel::ErrorCode::Singular)
         throw Error("adtest: sample has zero variance",
                     0, 0, "adtest", "", "numkit:adtest:zeroVar");
-    const keel::stats::AdTestResult res = res_r.value_or(keel::stats::AdTestResult{});
+    const stem::stats::AdTestResult res = res_r.value_or(stem::stats::AdTestResult{});
 
     return {
         Value::scalar(keel::as<keel::f64>(res.h), mr),
@@ -98,14 +98,14 @@ keel::f64 dwStatAndPLeft(const Value &r, const Value &X, bool exact,
     keel::Array<keel::f64> xv(n * k, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < n * k; ++i) xv[i] = X.elemAsDouble(i);
 
-    const auto res_r = keel::stats::dwtest(
+    const auto res_r = stem::stats::dwtest(
         keel::MatRef<keel::f64>(xv.as_ref(), n, k), rv.as_ref(), exact,
         scratch.allocator());
     if (res_r.is_err() && res_r.error().code == keel::ErrorCode::Singular)
         throw Error("dwtest: design matrix X is rank-deficient (X''X singular)",
                     0, 0, "dwtest", "", "numkit:dwtest:singular");
 
-    const keel::stats::DwTestResult res = res_r.value_or(keel::stats::DwTestResult{});
+    const stem::stats::DwTestResult res = res_r.value_or(stem::stats::DwTestResult{});
     dwOut = res.dw;
     return res.p_left;
 }

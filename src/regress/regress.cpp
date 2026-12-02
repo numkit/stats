@@ -1,14 +1,14 @@
 // toolboxes/stats/src/regress/regress.cpp
 //
 // OLS (regress), weighted/generalized least squares (lscov), and Ridge
-// regression, delegating numerical kernels to keel::stats.
+// regression, delegating numerical kernels to stem::stats.
 
 #include <keel/arena.h>
 #include <keel/tuple.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 
 #include <numkit/stats/regress/regress.hpp>
 #include <numkit/value/error.hpp>
@@ -84,7 +84,7 @@ regress_full(const Value &y, const Value &X, keel::f64 alpha, keel::Allocator *m
     Value rintV  = Value::matrix(N, 2, ValueType::DOUBLE, mr);
     Value statsV = Value::matrix(1, 4, ValueType::DOUBLE, mr);
 
-    const auto rs_res = keel::stats::regress(
+    const auto rs_res = stem::stats::regress(
         keel::MatRef<keel::f64>(xv.as_ref(), N, p), yv.as_ref(), alpha,
         keel::MutArrayRef<keel::f64>(bV.doubleDataMut(), p),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bintV.doubleDataMut(), 2 * p), p, 2),
@@ -95,7 +95,7 @@ regress_full(const Value &y, const Value &X, keel::f64 alpha, keel::Allocator *m
         throw Error("regress: design matrix is rank-deficient",
                     0, 0, "regress", "", "numkit:regress:rank");
 
-    const keel::stats::RegressStats rs = rs_res.value_or(keel::stats::RegressStats{});
+    const stem::stats::RegressStats rs = rs_res.value_or(stem::stats::RegressStats{});
     keel::f64 *sd = statsV.doubleDataMut();
     sd[0] = rs.r2;
     sd[1] = rs.f;
@@ -138,12 +138,12 @@ lscov(const Value &A, const Value &b, const Value &w, keel::Allocator *mr)
         keel::MutArrayRef<keel::f64>(SV.doubleDataMut(), p * p), p, p);
 
     keel::Result<keel::f64> mse_res = fullCov
-        ? keel::stats::lscov(a_view, bv.as_ref(), keel::MatRef<keel::f64>(wv.as_ref(), N, N),
+        ? stem::stats::lscov(a_view, bv.as_ref(), keel::MatRef<keel::f64>(wv.as_ref(), N, N),
                              x_out, stdx_out, s_out, scratch.allocator())
         : (weighted
-            ? keel::stats::lscov(a_view, bv.as_ref(), wv.as_ref(),
+            ? stem::stats::lscov(a_view, bv.as_ref(), wv.as_ref(),
                                  x_out, stdx_out, s_out, scratch.allocator())
-            : keel::stats::lscov(a_view, bv.as_ref(),
+            : stem::stats::lscov(a_view, bv.as_ref(),
                                  x_out, stdx_out, s_out, scratch.allocator()));
     if (mse_res.is_err()) {
         if (mse_res.error().code == keel::ErrorCode::InvalidArgument)
@@ -173,7 +173,7 @@ Value ridge(const Value &y, const Value &X, const Value &kVec, bool scaled, keel
 
     const keel::usize outRows = scaled ? p : (p + 1);
     Value B = Value::matrix(outRows, Nk, ValueType::DOUBLE, mr);
-    const keel::Error err = keel::stats::ridge(
+    const keel::Error err = stem::stats::ridge(
         keel::MatRef<keel::f64>(xv.as_ref(), N, p), yv.as_ref(), kv.as_ref(), scaled,
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(B.doubleDataMut(), outRows * Nk), outRows, Nk),
         scratch.allocator());

@@ -14,7 +14,7 @@
 #include <keel/format.h>
 #include <keel/random.h>
 #include <keel/math.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/value/value.hpp>
 #include <numkit/value/error.hpp>
 
@@ -58,11 +58,11 @@ namespace {
 namespace {
 
 // Standard normal CDF.
-[[maybe_unused]] inline keel::f64 phiCdf(keel::f64 x) { return keel::stats::norm_cdf(x, 0.0, 1.0); }
+[[maybe_unused]] inline keel::f64 phiCdf(keel::f64 x) { return stem::stats::norm_cdf(x, 0.0, 1.0); }
 
 [[maybe_unused]] keel::f64 bivariateCdf(keel::f64 h, keel::f64 k, keel::f64 rho)
 {
-    return keel::stats::bivnorm_cdf(h, k, rho);
+    return stem::stats::bivnorm_cdf(h, k, rho);
 }
 
 // Monte Carlo CDF (d ≥ 3): sample from N(mu, Sigma), count how many
@@ -104,7 +104,7 @@ inline keel::f64 genzSovCdf(const keel::f64 *L, keel::usize d,
     for (keel::usize r = 0; r < d; ++r)
         for (keel::usize c = 0; c <= r; ++c)
             l_cm[c * d + r] = L[r * d + c];
-    return keel::stats::genz_sov_mvncdf(
+    return stem::stats::genz_sov_mvncdf(
         keel::MatRef<keel::f64>(l_cm.as_ref(), d, d),
         keel::ArrayRef<keel::f64>(a, d),
         keel::ArrayRef<keel::f64>(b, d), maxEvals, tol)

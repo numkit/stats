@@ -7,7 +7,7 @@
 #include <keel/core.h>
 #include <keel/tuple.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/fisher_f.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -34,17 +34,17 @@ inline bool fisher_f_argcheck(keel::f64 v1, keel::f64 v2) noexcept
 Value fpdf(const Value &x, keel::f64 v1, keel::f64 v2, keel::Allocator *mr)
 {
     (void)fisher_f_argcheck(v1, v2);
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::f_pdf(xi, v1, v2); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::f_pdf(xi, v1, v2); }, mr);
 }
 
 Value fcdf(const Value &x, keel::f64 v1, keel::f64 v2, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::f_cdf(xi, v1, v2); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::f_cdf(xi, v1, v2); }, mr);
 }
 
 Value finv(const Value &p, keel::f64 v1, keel::f64 v2, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::f_inv(pi, v1, v2); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::f_inv(pi, v1, v2); }, mr);
 }
 
 Value frnd(::numkit::ops::RngContext &rng, keel::f64 v1, keel::f64 v2, keel::usize rows, keel::usize cols, keel::Allocator *mr)

@@ -6,7 +6,7 @@
 #include <keel/core.h>
 #include <keel/tuple.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/chi2.hpp>
 
 #include <numkit/builtin/datafun.hpp>  // RngContext + rand/randn/randi/randperm (session-scoped, no global/mutex)
@@ -34,17 +34,17 @@ inline bool chi2_argcheck(keel::f64 k) noexcept
 Value chi2pdf(const Value &x, keel::f64 k, keel::Allocator *mr)
 {
     (void)chi2_argcheck(k);
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::chi2_pdf(xi, k); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::chi2_pdf(xi, k); }, mr);
 }
 
 Value chi2cdf(const Value &x, keel::f64 k, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::chi2_cdf(xi, k); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::chi2_cdf(xi, k); }, mr);
 }
 
 Value chi2inv(const Value &p, keel::f64 k, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::chi2_inv(pi, k); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::chi2_inv(pi, k); }, mr);
 }
 
 Value chi2rnd(::numkit::ops::RngContext &rng, keel::f64 k, keel::usize rows, keel::usize cols, keel::Allocator *mr)

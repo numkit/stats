@@ -12,7 +12,7 @@
 #include <keel/core.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/value/value.hpp>
 #include <numkit/value/error.hpp>
 
@@ -37,7 +37,7 @@ Value elementwise(const Value &x, Op op, keel::Allocator *mr)
 
 [[maybe_unused]] keel::f64 ncx2cdf_one(keel::f64 x, keel::f64 k, keel::f64 lambda, keel::Allocator * /*mr*/)
 {
-    return keel::stats::ncx2_cdf(x, k, lambda);
+    return stem::stats::ncx2_cdf(x, k, lambda);
 }
 
 } // anonymous

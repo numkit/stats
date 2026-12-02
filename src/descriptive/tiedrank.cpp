@@ -1,11 +1,11 @@
 // toolboxes/stats/src/descriptive/tiedrank.cpp
-// Thin Value wrapper over keel::stats::tiedrank.
+// Thin Value wrapper over stem::stats::tiedrank.
 
 #include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/descriptive/descriptive.hpp>
 
 #include <numkit/value/value.hpp>
@@ -42,7 +42,7 @@ tiedrank(const Value &x, keel::Allocator *mr)
         Value r = Value::matrix(R, C, ValueType::DOUBLE, mr);
         keel::Array<keel::f64> col(N, 0.0, scratch.allocator());
         for (keel::usize i = 0; i < N; ++i) col[i] = x.elemAsDouble(i);
-        const keel::f64 tieadj = keel::stats::tiedrank(
+        const keel::f64 tieadj = stem::stats::tiedrank(
             col.as_ref(),
             keel::MutArrayRef<keel::f64>(r.doubleDataMut(), N),
             scratch.allocator()).value_or(0.0);
@@ -57,7 +57,7 @@ tiedrank(const Value &x, keel::Allocator *mr)
     for (keel::usize c = 0; c < C; ++c) {
         for (keel::usize i = 0; i < R; ++i)
             col[i] = x.elemAsDouble(c * R + i);
-        to[c] = keel::stats::tiedrank(
+        to[c] = stem::stats::tiedrank(
             col.as_ref(),
             keel::MutArrayRef<keel::f64>(ro + c * R, R),
             scratch.allocator()).value_or(0.0);

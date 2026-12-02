@@ -1,6 +1,6 @@
 // toolboxes/stats/src/distributions/dist_fits.cpp
 //
-// MLE / moment fitters for continuous + count distributions (delegated to keel::stats):
+// MLE / moment fitters for continuous + count distributions (delegated to stem::stats):
 //   gamfit  — Gamma(a, b) shape + scale
 //   wblfit  — Weibull(scale, shape)
 //   betafit — Beta(a, b)
@@ -13,7 +13,7 @@
 #include <keel/math.h>
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/beta.hpp>
 #include <numkit/stats/distributions/extreme_value.hpp>
 #include <numkit/stats/distributions/gamma_dist.hpp>
@@ -37,7 +37,7 @@ keel::Array<keel::f64> to_flat(const Value &x)
     return v;
 }
 
-Value make_fit2_params(const keel::stats::Fit2Result &r, keel::Allocator *mr)
+Value make_fit2_params(const stem::stats::Fit2Result &r, keel::Allocator *mr)
 {
     auto out = Value::matrix(1, 2, ValueType::DOUBLE, mr);
     out.doubleDataMut()[0] = r.p1;
@@ -45,7 +45,7 @@ Value make_fit2_params(const keel::stats::Fit2Result &r, keel::Allocator *mr)
     return out;
 }
 
-Value make_fit2_ci(const keel::stats::Fit2Result &r, keel::Allocator *mr)
+Value make_fit2_ci(const stem::stats::Fit2Result &r, keel::Allocator *mr)
 {
     auto out = Value::matrix(2, 2, ValueType::DOUBLE, mr);
     keel::f64 *od = out.doubleDataMut();
@@ -56,7 +56,7 @@ Value make_fit2_ci(const keel::stats::Fit2Result &r, keel::Allocator *mr)
     return out;
 }
 
-keel::stats::Fit2Result run_gamfit(const Value &x, const Value &censoring, const Value &freq,
+stem::stats::Fit2Result run_gamfit(const Value &x, const Value &censoring, const Value &freq,
                                    keel::f64 alpha, bool compute_ci)
 {
     auto xv = to_flat(x);
@@ -91,14 +91,14 @@ keel::stats::Fit2Result run_gamfit(const Value &x, const Value &censoring, const
                             0, 0, "gamfit", "", "numkit:gamfit:freqNeg");
         }
     }
-    const auto res = keel::stats::gamfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci);
+    const auto res = stem::stats::gamfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci);
     if (!res.is_ok())
         throw Error("gamfit: need at least 2 uncensored observations",
                     0, 0, "gamfit", "", "numkit:gamfit:tooFewUncens");
     return *res;
 }
 
-keel::stats::Fit2Result run_wblfit(const Value &x, const Value &censoring, const Value &freq,
+stem::stats::Fit2Result run_wblfit(const Value &x, const Value &censoring, const Value &freq,
                                    keel::f64 alpha, bool compute_ci)
 {
     auto xv = to_flat(x);
@@ -133,11 +133,11 @@ keel::stats::Fit2Result run_wblfit(const Value &x, const Value &censoring, const
                             0, 0, "wblfit", "", "numkit:wblfit:freqNeg");
         }
     }
-    return keel::stats::wblfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci)
-        .value_or(keel::stats::Fit2Result{});
+    return stem::stats::wblfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci)
+        .value_or(stem::stats::Fit2Result{});
 }
 
-keel::stats::Fit2Result run_betafit(const Value &x, keel::f64 alpha, bool compute_ci)
+stem::stats::Fit2Result run_betafit(const Value &x, keel::f64 alpha, bool compute_ci)
 {
     auto xv = to_flat(x);
     if (xv.size() < 2)
@@ -148,11 +148,11 @@ keel::stats::Fit2Result run_betafit(const Value &x, keel::f64 alpha, bool comput
             throw Error("betafit: all observations must be in (0, 1)",
                         0, 0, "betafit", "", "numkit:betafit:outOfRange");
     }
-    return keel::stats::betafit(xv.as_ref(), alpha, compute_ci)
-        .value_or(keel::stats::Fit2Result{});
+    return stem::stats::betafit(xv.as_ref(), alpha, compute_ci)
+        .value_or(stem::stats::Fit2Result{});
 }
 
-keel::stats::Fit2Result run_nbinfit(const Value &x, keel::f64 alpha, bool compute_ci)
+stem::stats::Fit2Result run_nbinfit(const Value &x, keel::f64 alpha, bool compute_ci)
 {
     auto xv = to_flat(x);
     if (xv.size() < 2)
@@ -163,15 +163,15 @@ keel::stats::Fit2Result run_nbinfit(const Value &x, keel::f64 alpha, bool comput
             throw Error("nbinfit: observations must be non-negative integers",
                         0, 0, "nbinfit", "", "numkit:nbinfit:notInteger");
     }
-    const auto res = keel::stats::nbinfit(xv.as_ref(), alpha, compute_ci);
+    const auto res = stem::stats::nbinfit(xv.as_ref(), alpha, compute_ci);
     if (res.is_err() && res.error().code == keel::ErrorCode::Singular)
         throw Error("nbinfit: sample is under-dispersed (var ≤ mean); "
                     "MLE undefined for negative binomial",
                     0, 0, "nbinfit", "", "numkit:nbinfit:underDispersed");
-    return res.value_or(keel::stats::Fit2Result{});
+    return res.value_or(stem::stats::Fit2Result{});
 }
 
-keel::stats::Fit2Result run_evfit(const Value &x, const Value &censoring, const Value &freq,
+stem::stats::Fit2Result run_evfit(const Value &x, const Value &censoring, const Value &freq,
                                   keel::f64 alpha, bool compute_ci)
 {
     auto xv = to_flat(x);
@@ -206,7 +206,7 @@ keel::stats::Fit2Result run_evfit(const Value &x, const Value &censoring, const 
                             0, 0, "evfit", "", "numkit:evfit:freqNeg");
         }
     }
-    const auto res = keel::stats::evfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci);
+    const auto res = stem::stats::evfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci);
     if (res.is_err()) {
         if (res.error().code == keel::ErrorCode::Singular)
             throw Error("evfit: zero variance (data constant)",
@@ -217,7 +217,7 @@ keel::stats::Fit2Result run_evfit(const Value &x, const Value &censoring, const 
     return *res;
 }
 
-keel::stats::Fit2Result run_gpfit(const Value &x, keel::f64 alpha, bool compute_ci)
+stem::stats::Fit2Result run_gpfit(const Value &x, keel::f64 alpha, bool compute_ci)
 {
     auto xv = to_flat(x);
     if (xv.size() < 2)
@@ -229,11 +229,11 @@ keel::stats::Fit2Result run_gpfit(const Value &x, keel::f64 alpha, bool compute_
                         "(threshold θ = 0 assumed)",
                         0, 0, "gpfit", "", "numkit:gpfit:invalidData");
     }
-    return keel::stats::gpfit(xv.as_ref(), alpha, compute_ci)
-        .value_or(keel::stats::Fit2Result{});
+    return stem::stats::gpfit(xv.as_ref(), alpha, compute_ci)
+        .value_or(stem::stats::Fit2Result{});
 }
 
-keel::stats::Fit3Result run_gevfit(const Value &x, keel::f64 alpha, bool compute_ci)
+stem::stats::Fit3Result run_gevfit(const Value &x, keel::f64 alpha, bool compute_ci)
 {
     auto xv = to_flat(x);
     if (xv.size() < 3)
@@ -244,8 +244,8 @@ keel::stats::Fit3Result run_gevfit(const Value &x, keel::f64 alpha, bool compute
             throw Error("gevfit: observations must be finite",
                         0, 0, "gevfit", "", "numkit:gevfit:notFinite");
     }
-    return keel::stats::gevfit(xv.as_ref(), alpha, compute_ci)
-        .value_or(keel::stats::Fit3Result{});
+    return stem::stats::gevfit(xv.as_ref(), alpha, compute_ci)
+        .value_or(stem::stats::Fit3Result{});
 }
 
 } // namespace

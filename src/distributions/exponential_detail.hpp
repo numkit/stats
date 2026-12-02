@@ -11,7 +11,7 @@
 
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/value/value.hpp>
 #include <numkit/value/error.hpp>
 
@@ -42,17 +42,17 @@ Value elementwise(const Value &x, Op op, keel::Allocator *mr)
 
 inline keel::f64 exppdfK(keel::f64 x, keel::f64 mu)
 {
-    return keel::stats::exp_pdf(x, mu);
+    return stem::stats::exp_pdf(x, mu);
 }
 
 inline keel::f64 expcdfK(keel::f64 x, keel::f64 mu)
 {
-    return keel::stats::exp_cdf(x, mu);
+    return stem::stats::exp_cdf(x, mu);
 }
 
 inline keel::f64 expinvK(keel::f64 p, keel::f64 mu)
 {
-    return keel::stats::exp_inv(p, mu);
+    return stem::stats::exp_inv(p, mu);
 }
 
 } // anonymous

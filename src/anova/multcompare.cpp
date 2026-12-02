@@ -1,12 +1,12 @@
 // toolboxes/stats/src/anova/multcompare.cpp
-// Thin Value wrapper over keel::stats::multcompare.
+// Thin Value wrapper over stem::stats::multcompare.
 
 #include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <keel/math.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/anova/anova.hpp>
 
 #include <numkit/value/value.hpp>
@@ -33,14 +33,14 @@ void multcompare_argcheck(const Value &stats, keel::f64 alpha)
                     0, 0, "multcompare", "", "numkit:multcompare:tooFewGroups");
 }
 
-keel::stats::McCorrection toKeelCorrection(McCorrection ctype) noexcept
+stem::stats::McCorrection toKeelCorrection(McCorrection ctype) noexcept
 {
     switch (ctype) {
-        case McCorrection::TukeyKramer: return keel::stats::McCorrection::TukeyKramer;
-        case McCorrection::Bonferroni:  return keel::stats::McCorrection::Bonferroni;
-        case McCorrection::LSD:         return keel::stats::McCorrection::Lsd;
+        case McCorrection::TukeyKramer: return stem::stats::McCorrection::TukeyKramer;
+        case McCorrection::Bonferroni:  return stem::stats::McCorrection::Bonferroni;
+        case McCorrection::LSD:         return stem::stats::McCorrection::Lsd;
     }
-    return keel::stats::McCorrection::TukeyKramer;
+    return stem::stats::McCorrection::TukeyKramer;
 }
 
 } // namespace
@@ -67,7 +67,7 @@ Value multcompare(const Value &stats, keel::f64 alpha, McCorrection ctype,
     const keel::usize nPairs = K * (K - 1) / 2;
     auto out = Value::matrix(nPairs, 6, ValueType::DOUBLE, mr);
     keel::f64 *od = out.doubleDataMut();
-    (void)keel::stats::multcompare(
+    (void)stem::stats::multcompare(
         m.as_ref(), n.as_ref(), s, df, alpha,
         toKeelCorrection(ctype),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(od, nPairs * 6), nPairs, 6));

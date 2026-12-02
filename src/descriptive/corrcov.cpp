@@ -1,11 +1,11 @@
 // toolboxes/stats/src/descriptive/corrcov.cpp
-// Thin Value wrapper over keel::stats::corrcov.
+// Thin Value wrapper over stem::stats::corrcov.
 
 #include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/descriptive/descriptive.hpp>
 
 #include <numkit/value/value.hpp>
@@ -39,7 +39,7 @@ corrcov(const Value &C, keel::Allocator *mr)
 
     Value Rv = Value::matrix(R, R, ValueType::DOUBLE, mr);
     Value Sv = Value::matrix(1, R, ValueType::DOUBLE, mr);
-    const keel::Error err = keel::stats::corrcov(
+    const keel::Error err = stem::stats::corrcov(
         keel::MatRef<keel::f64>(cv.as_ref(), R, R),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(Rv.doubleDataMut(), R * R), R, R),
         keel::MutArrayRef<keel::f64>(Sv.doubleDataMut(), R));

@@ -4,7 +4,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/unid.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -22,17 +22,17 @@ namespace numkit::stats {
 
 Value unidpdf(const Value &k, keel::f64 N, keel::Allocator *mr)
 {
-    return elementwise(k, [=](keel::f64 ki) { return keel::stats::unid_pdf(ki, N); }, mr);
+    return elementwise(k, [=](keel::f64 ki) { return stem::stats::unid_pdf(ki, N); }, mr);
 }
 
 Value unidcdf(const Value &k, keel::f64 N, keel::Allocator *mr)
 {
-    return elementwise(k, [=](keel::f64 ki) { return keel::stats::unid_cdf(ki, N); }, mr);
+    return elementwise(k, [=](keel::f64 ki) { return stem::stats::unid_cdf(ki, N); }, mr);
 }
 
 Value unidinv(const Value &p, keel::f64 N, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::unid_inv(pi, N); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::unid_inv(pi, N); }, mr);
 }
 
 Value unidrnd(::numkit::ops::RngContext &rng, keel::f64 N, keel::usize rows, keel::usize cols, keel::Allocator *mr)
@@ -50,7 +50,7 @@ Value unidrnd(::numkit::ops::RngContext &rng, keel::f64 N, keel::usize rows, kee
 
 keel::Tuple<keel::f64, keel::f64> unidstat(keel::f64 N)
 {
-    const auto m = keel::stats::unid_stat(N);
+    const auto m = stem::stats::unid_stat(N);
     return keel::make_tuple(m.mean, m.var);
 }
 

@@ -4,7 +4,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/poisson.hpp>
 #include <numkit/stats/distributions/gamma_dist.hpp>
 #include <numkit/stats/distributions/binomial.hpp>
@@ -64,17 +64,17 @@ inline bool poiss_argcheck(keel::f64 lambda) noexcept
 Value poisspdf(const Value &k, keel::f64 lambda, keel::Allocator *mr)
 {
     (void)poiss_argcheck(lambda);
-    return elementwise(k, [=](keel::f64 ki){ return keel::stats::poiss_pdf(ki, lambda); }, mr);
+    return elementwise(k, [=](keel::f64 ki){ return stem::stats::poiss_pdf(ki, lambda); }, mr);
 }
 
 Value poisscdf(const Value &k, keel::f64 lambda, keel::Allocator *mr)
 {
-    return elementwise(k, [=](keel::f64 ki){ return keel::stats::poiss_cdf(ki, lambda); }, mr);
+    return elementwise(k, [=](keel::f64 ki){ return stem::stats::poiss_cdf(ki, lambda); }, mr);
 }
 
 Value poissinv(const Value &p, keel::f64 lambda, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi){ return keel::stats::poiss_inv(pi, lambda); }, mr);
+    return elementwise(p, [=](keel::f64 pi){ return stem::stats::poiss_inv(pi, lambda); }, mr);
 }
 
 Value poissrnd(::numkit::ops::RngContext &rng, keel::f64 lambda, keel::usize rows, keel::usize cols, keel::Allocator *mr)

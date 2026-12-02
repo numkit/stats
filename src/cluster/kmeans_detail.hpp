@@ -8,7 +8,7 @@
 #include <keel/memory.h>
 #include <keel/array.h>
 #include <keel/random.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/value/value.hpp>
 #include <numkit/ops/matlab_mt19937.hpp>
 #include <numkit/value/error.hpp>
@@ -106,7 +106,7 @@ struct LloydResult {
         for (keel::usize d = 0; d < D; ++d)
             c_cm[d * Ku + k] = res.C[k * D + d];
 
-    const auto tot_res = keel::stats::kmeans_lloyd(
+    const auto tot_res = stem::stats::kmeans_lloyd(
         keel::MatRef<keel::f64>(x_cm.as_ref(), N, D), max_iter,
         keel::MutMatRef<keel::f64>(c_cm.as_mut_ref(), Ku, D),
         res.idx.as_mut_ref(), res.sumd.as_mut_ref(), scratch_mr);

@@ -1,7 +1,7 @@
 // toolboxes/stats/src/cluster/linkage.cpp
 //
 // Hierarchical clustering (linkage, cluster_from_linkage, clusterdata,
-// cophenet, inconsistent) delegating numerical kernels to keel::stats.
+// cophenet, inconsistent) delegating numerical kernels to stem::stats.
 
 #include <keel/arena.h>
 #include <keel/tuple.h>
@@ -10,7 +10,7 @@
 #include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/cluster/distance.hpp>
 #include <numkit/stats/cluster/linkage.hpp>
 
@@ -23,16 +23,16 @@ namespace numkit::stats {
 
 namespace {
 
-keel::stats::LinkageMethod parseLink(keel::StringRef s) noexcept
+stem::stats::LinkageMethod parseLink(keel::StringRef s) noexcept
 {
-    if (s == "single")   return keel::stats::LinkageMethod::Single;
-    if (s == "complete") return keel::stats::LinkageMethod::Complete;
-    if (s == "average")  return keel::stats::LinkageMethod::Average;
-    if (s == "weighted") return keel::stats::LinkageMethod::Weighted;
-    if (s == "centroid") return keel::stats::LinkageMethod::Centroid;
-    if (s == "median")   return keel::stats::LinkageMethod::Median;
-    if (s == "ward")     return keel::stats::LinkageMethod::Ward;
-    return keel::stats::LinkageMethod::Single;
+    if (s == "single")   return stem::stats::LinkageMethod::Single;
+    if (s == "complete") return stem::stats::LinkageMethod::Complete;
+    if (s == "average")  return stem::stats::LinkageMethod::Average;
+    if (s == "weighted") return stem::stats::LinkageMethod::Weighted;
+    if (s == "centroid") return stem::stats::LinkageMethod::Centroid;
+    if (s == "median")   return stem::stats::LinkageMethod::Median;
+    if (s == "ward")     return stem::stats::LinkageMethod::Ward;
+    return stem::stats::LinkageMethod::Single;
 }
 
 keel::usize solveNFromPdist(keel::usize k) noexcept
@@ -88,7 +88,7 @@ Value linkage(const Value &Y, keel::StringRef method, keel::StringRef metric, ke
     const keel::usize rows = N - 1;
     Value Z = Value::matrix(rows, 3, ValueType::DOUBLE, mr);
     keel::f64 *zd = Z.doubleDataMut();
-    (void)keel::stats::linkage(
+    (void)stem::stats::linkage(
         D.as_ref(), N, parseLink(method),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(zd, rows * 3), rows, 3),
         scratch.allocator());
@@ -123,10 +123,10 @@ Value cluster_from_linkage(const Value &Z, keel::i32 maxclust, keel::f64 cutoff,
     keel::Array<keel::i32> labels(N, 0, scratch.allocator());
 
     if (maxclust > 0 && keel::as<keel::usize>(maxclust) <= N) {
-        (void)keel::stats::cluster_maxclust(z_view, maxclust, labels.as_mut_ref(),
+        (void)stem::stats::cluster_maxclust(z_view, maxclust, labels.as_mut_ref(),
                                             scratch.allocator());
     } else if (cutoff > 0.0) {
-        (void)keel::stats::cluster_cutoff(z_view, cutoff, criterion == "distance", depth,
+        (void)stem::stats::cluster_cutoff(z_view, cutoff, criterion == "distance", depth,
                                           labels.as_mut_ref(), scratch.allocator());
     } else {
         for (keel::usize i = 0; i < N; ++i) labels[i] = keel::as<keel::i32>(i);
@@ -184,7 +184,7 @@ keel::Tuple<Value, Value> cophenet_full(const Value &Z, const Value &Y, keel::Al
     const auto zv = readLinkageZeroBased(Z, M, scratch.allocator());
     const auto yv = readFlat(Y, scratch.allocator());
 
-    const auto corr_res = keel::stats::cophenet(
+    const auto corr_res = stem::stats::cophenet(
         keel::MatRef<keel::f64>(zv.as_ref(), M, 3), yv.as_ref(),
         keel::MutArrayRef<keel::f64>(dv.doubleDataMut(), Yn), scratch.allocator());
     const keel::f64 corr = corr_res.value_or(keel::Limits<keel::f64>::quiet_nan());
@@ -207,7 +207,7 @@ Value inconsistent(const Value &Z, keel::i32 depth, keel::Allocator *mr)
     if (M == 0) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto zv = readLinkageZeroBased(Z, M, scratch.allocator());
-    (void)keel::stats::inconsistent(
+    (void)stem::stats::inconsistent(
         keel::MatRef<keel::f64>(zv.as_ref(), M, 3), depth,
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), M * 4), M, 4),
         scratch.allocator());

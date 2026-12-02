@@ -1,7 +1,7 @@
 // toolboxes/stats/src/descriptive/nearcorr.cpp
 //
 // Nearest correlation matrix (Higham 2002 alternating projections with
-// Dykstra's correction), delegating numerical kernels to keel::stats::nearcorr.
+// Dykstra's correction), delegating numerical kernels to stem::stats::nearcorr.
 
 #include <keel/arena.h>
 #include <keel/algo.h>
@@ -11,7 +11,7 @@
 #include <keel/format.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <keel/string.h>
 #include <keel/utf8.h>
 
@@ -158,7 +158,7 @@ Value nearcorr_full(const Value &A, keel::ArrayRef<Value> nv, keel::Allocator *m
     const keel::MatRef<keel::f64> w_view = wScale.empty()
         ? keel::MatRef<keel::f64>{}
         : keel::MatRef<keel::f64>(wScale.as_ref(), N, N);
-    (void)keel::stats::nearcorr(
+    (void)stem::stats::nearcorr(
         keel::MatRef<keel::f64>(av.as_ref(), N, N), w_view, tol,
         keel::as<keel::i64>(maxIterD),
         keel::MutMatRef<keel::f64>(res.as_mut_ref(), N, N),

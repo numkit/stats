@@ -4,7 +4,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/gev.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -29,17 +29,17 @@ inline bool gev_argcheck(keel::f64 sigma) noexcept
 Value gevpdf(const Value &x, keel::f64 k, keel::f64 sigma, keel::f64 mu, keel::Allocator *mr)
 {
     (void)gev_argcheck(sigma);
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::gev_pdf(xi, k, sigma, mu); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::gev_pdf(xi, k, sigma, mu); }, mr);
 }
 
 Value gevcdf(const Value &x, keel::f64 k, keel::f64 sigma, keel::f64 mu, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::gev_cdf(xi, k, sigma, mu); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::gev_cdf(xi, k, sigma, mu); }, mr);
 }
 
 Value gevinv(const Value &p, keel::f64 k, keel::f64 sigma, keel::f64 mu, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::gev_inv(pi, k, sigma, mu); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::gev_inv(pi, k, sigma, mu); }, mr);
 }
 
 Value gevrnd(::numkit::ops::RngContext &rng, keel::f64 k, keel::f64 sigma, keel::f64 mu, keel::usize rows, keel::usize cols, keel::Allocator *mr)

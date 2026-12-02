@@ -1,6 +1,6 @@
 // toolboxes/stats/src/lda/lda.cpp
 //
-// Discriminant analysis (classify), delegating numerical kernels to keel::stats.
+// Discriminant analysis (classify), delegating numerical kernels to stem::stats.
 
 #include <keel/arena.h>
 #include <keel/tuple.h>
@@ -9,7 +9,7 @@
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <keel/string.h>
 #include <keel/utf8.h>
 
@@ -22,7 +22,7 @@ namespace numkit::stats {
 
 namespace {
 
-keel::stats::DiscrimType classify_argcheck(const Value &sample, const Value &training,
+stem::stats::DiscrimType classify_argcheck(const Value &sample, const Value &training,
                                            const Value &group, keel::StringRef type_in)
 {
     const keel::usize d   = training.dims().cols();
@@ -36,10 +36,10 @@ keel::stats::DiscrimType classify_argcheck(const Value &sample, const Value &tra
 
     keel::String type = keel::String::from(type_in);
     type.to_ascii_lower_in_place();
-    if (type.empty() || type == "linear") return keel::stats::DiscrimType::Linear;
-    if (type == "diaglinear")             return keel::stats::DiscrimType::DiagLinear;
-    if (type == "quadratic")              return keel::stats::DiscrimType::Quadratic;
-    if (type == "diagquadratic")          return keel::stats::DiscrimType::DiagQuadratic;
+    if (type.empty() || type == "linear") return stem::stats::DiscrimType::Linear;
+    if (type == "diaglinear")             return stem::stats::DiscrimType::DiagLinear;
+    if (type == "quadratic")              return stem::stats::DiscrimType::Quadratic;
+    if (type == "diagquadratic")          return stem::stats::DiscrimType::DiagQuadratic;
     throw Error("classify: unsupported type (linear|diaglinear|quadratic|diagquadratic)",
                 0, 0, "classify", "", "numkit:classify:type");
 }
@@ -63,13 +63,13 @@ classify(const Value &sample, const Value &training, const Value &group,
     keel::Array<keel::f64> gv(Ntr, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < Ntr; ++i) gv[i] = group.elemAsDouble(i);
 
-    auto lda_res = keel::stats::lda_classify(
+    auto lda_res = stem::stats::lda_classify(
         keel::MatRef<keel::f64>(tv.as_ref(), Ntr, d), gv.as_ref(),
         keel::MatRef<keel::f64>(sv.as_ref(), Nsamp, d), dtype, scratch.allocator());
     if (Nsamp == 0 && lda_res.is_err() && lda_res.error().code == keel::ErrorCode::InvalidArgument
         && Ntr > 0 && d > 0) {
         keel::Array<keel::f64> dummy(d, 0.0, scratch.allocator());
-        lda_res = keel::stats::lda_classify(
+        lda_res = stem::stats::lda_classify(
             keel::MatRef<keel::f64>(tv.as_ref(), Ntr, d), gv.as_ref(),
             keel::MatRef<keel::f64>(dummy.as_ref(), 1, d), dtype, scratch.allocator());
     }
@@ -77,9 +77,9 @@ classify(const Value &sample, const Value &training, const Value &group,
         throw Error("classify: covariance is not positive definite",
                     0, 0, "classify", "", "numkit:classify:psd");
 
-    keel::stats::LdaResult res = lda_res.is_ok()
+    stem::stats::LdaResult res = lda_res.is_ok()
         ? keel::move(*lda_res)
-        : keel::stats::LdaResult(scratch.allocator());
+        : stem::stats::LdaResult(scratch.allocator());
 
     Value cV    = Value::matrix(Nsamp, 1, ValueType::DOUBLE, mr);
     Value postV = Value::matrix(Nsamp, res.num_classes, ValueType::DOUBLE, mr);

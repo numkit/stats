@@ -12,7 +12,7 @@
 #include <keel/core.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/value/value.hpp>
 #include <numkit/value/error.hpp>
 
@@ -36,13 +36,13 @@ Value elementwise(const Value &x, Op op, keel::Allocator *mr)
 }
 
 inline bool nbin_params_ok(keel::f64 r, keel::f64 p) { return r > 0.0 && p > 0.0 && p <= 1.0; }
-inline keel::f64 nbin_pmf(keel::f64 k, keel::f64 r, keel::f64 p) { return keel::stats::nbin_pdf(k, r, p); }
+inline keel::f64 nbin_pmf(keel::f64 k, keel::f64 r, keel::f64 p) { return stem::stats::nbin_pdf(k, r, p); }
 inline keel::f64 nbin_cdf_scalar(keel::f64 k, keel::f64 r, keel::f64 p, keel::Allocator * /*mr*/) {
-    return keel::stats::nbin_cdf(k, r, p);
+    return stem::stats::nbin_cdf(k, r, p);
 }
-inline keel::f64 nbinpdfK(keel::f64 k, keel::f64 r, keel::f64 p) { return keel::stats::nbin_pdf(k, r, p); }
+inline keel::f64 nbinpdfK(keel::f64 k, keel::f64 r, keel::f64 p) { return stem::stats::nbin_pdf(k, r, p); }
 inline keel::f64 nbin_inv_scalar(keel::f64 qival, keel::f64 r, keel::f64 p) {
-    return keel::stats::nbin_inv(qival, r, p);
+    return stem::stats::nbin_inv(qival, r, p);
 }
 
 } // anonymous

@@ -7,7 +7,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/students_t.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -35,17 +35,17 @@ inline bool t_argcheck(keel::f64 nu) noexcept
 Value tpdf(const Value &x, keel::f64 nu, keel::Allocator *mr)
 {
     (void)t_argcheck(nu);
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::t_pdf(xi, nu); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::t_pdf(xi, nu); }, mr);
 }
 
 Value tcdf(const Value &x, keel::f64 nu, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::t_cdf(xi, nu); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::t_cdf(xi, nu); }, mr);
 }
 
 Value tinv(const Value &p, keel::f64 nu, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::t_inv(pi, nu); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::t_inv(pi, nu); }, mr);
 }
 
 Value trnd(::numkit::ops::RngContext &rng, keel::f64 nu, keel::usize rows, keel::usize cols, keel::Allocator *mr)

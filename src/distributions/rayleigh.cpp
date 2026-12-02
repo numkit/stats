@@ -3,7 +3,7 @@
 #include <keel/core.h>
 #include <keel/tuple.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <keel/math.h>
 #include <numkit/stats/distributions/rayleigh.hpp>
 
@@ -30,17 +30,17 @@ inline bool rayl_argcheck(keel::f64 b) noexcept
 Value raylpdf(const Value &x, keel::f64 b, keel::Allocator *mr)
 {
     (void)rayl_argcheck(b);
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::rayl_pdf(xi, b); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::rayl_pdf(xi, b); }, mr);
 }
 
 Value raylcdf(const Value &x, keel::f64 b, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::rayl_cdf(xi, b); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::rayl_cdf(xi, b); }, mr);
 }
 
 Value raylinv(const Value &p, keel::f64 b, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::rayl_inv(pi, b); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::rayl_inv(pi, b); }, mr);
 }
 
 Value raylrnd(::numkit::ops::RngContext &rng, keel::f64 b, keel::usize rows, keel::usize cols, keel::Allocator *mr)

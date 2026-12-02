@@ -4,7 +4,7 @@
 #include <keel/tuple.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/distributions/ncx2.hpp>
 
 #include <numkit/builtin/datafun.hpp>
@@ -22,17 +22,17 @@ namespace numkit::stats {
 
 Value ncx2pdf(const Value &x, keel::f64 k, keel::f64 lambda, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::ncx2_pdf(xi, k, lambda); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::ncx2_pdf(xi, k, lambda); }, mr);
 }
 
 Value ncx2cdf(const Value &x, keel::f64 k, keel::f64 lambda, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return keel::stats::ncx2_cdf(xi, k, lambda); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::ncx2_cdf(xi, k, lambda); }, mr);
 }
 
 Value ncx2inv(const Value &p, keel::f64 k, keel::f64 lambda, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return keel::stats::ncx2_inv(pi, k, lambda); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::ncx2_inv(pi, k, lambda); }, mr);
 }
 
 Value ncx2rnd(::numkit::ops::RngContext &rng, keel::f64 k, keel::f64 lambda, keel::usize rows, keel::usize cols, keel::Allocator *mr)
@@ -52,7 +52,7 @@ Value ncx2rnd(::numkit::ops::RngContext &rng, keel::f64 k, keel::f64 lambda, kee
 
 keel::Tuple<keel::f64, keel::f64> ncx2stat(keel::f64 k, keel::f64 lambda)
 {
-    const auto m = keel::stats::ncx2_stat(k, lambda);
+    const auto m = stem::stats::ncx2_stat(k, lambda);
     return keel::make_tuple(m.mean, m.var);
 }
 

@@ -1,7 +1,7 @@
 // toolboxes/stats/src/anova/anova.cpp
 //
 // anova1, anova2, kruskalwallis, friedman, dummyvar delegating numerical
-// kernels to keel::stats.
+// kernels to stem::stats.
 
 #include <keel/arena.h>
 #include <keel/algo.h>
@@ -9,7 +9,7 @@
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/anova/anova.hpp>
 
 #include <numkit/value/error.hpp>
@@ -32,8 +32,8 @@ anova1(const Value &y, const Value &group, keel::Allocator *mr)
         for (keel::f64 v : buckets[k].values) vals.push_back(v);
         offsets.push_back(vals.size());
     }
-    const auto res_r = keel::stats::anova1_grouped(vals.as_ref(), offsets.as_ref());
-    const keel::stats::Anova1Result res = res_r.value_or(keel::stats::Anova1Result{});
+    const auto res_r = stem::stats::anova1_grouped(vals.as_ref(), offsets.as_ref());
+    const stem::stats::Anova1Result res = res_r.value_or(stem::stats::Anova1Result{});
     return keel::make_tuple(res.p, res.f, res.df_between, res.df_within, res.ss_between, res.ss_within);
 }
 
@@ -53,9 +53,9 @@ anova2(const Value &Y, keel::Allocator *mr)
     keel::Array<keel::f64> yv(m * n, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < m * n; ++i) yv[i] = Y.elemAsDouble(i);
 
-    const auto res_r = keel::stats::anova2(
+    const auto res_r = stem::stats::anova2(
         keel::MatRef<keel::f64>(yv.as_ref(), m, n), scratch.allocator());
-    const keel::stats::Anova2Result res = res_r.value_or(keel::stats::Anova2Result{});
+    const stem::stats::Anova2Result res = res_r.value_or(stem::stats::Anova2Result{});
     return keel::make_tuple(res.p_cols, res.p_rows, res.f_cols, res.f_rows,
                            res.df_cols, res.df_rows, res.df_err,
                            res.ss_cols, res.ss_rows, res.ss_err);
@@ -73,9 +73,9 @@ kruskalwallis(const Value &y, const Value &group, keel::Allocator *mr)
         for (keel::f64 v : buckets[k].values) vals.push_back(v);
         offsets.push_back(vals.size());
     }
-    const auto res_r = keel::stats::kruskal_wallis(
+    const auto res_r = stem::stats::kruskal_wallis(
         vals.as_ref(), offsets.as_ref(), scratch.allocator());
-    const keel::stats::KruskalResult res = res_r.value_or(keel::stats::KruskalResult{});
+    const stem::stats::KruskalResult res = res_r.value_or(stem::stats::KruskalResult{});
     return keel::make_tuple(Value::scalar(res.p, mr), Value::scalar(res.h, mr),
                            Value::scalar(res.df, mr), Value::scalar(res.sum_r2_n, mr));
 }
@@ -92,9 +92,9 @@ friedman(const Value &x, keel::i32 reps, keel::Allocator *mr)
     keel::Array<keel::f64> xv(nrows * ncols, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < nrows * ncols; ++i) xv[i] = x.elemAsDouble(i);
 
-    const auto res_r = keel::stats::friedman(
+    const auto res_r = stem::stats::friedman(
         keel::MatRef<keel::f64>(xv.as_ref(), nrows, ncols), reps, scratch.allocator());
-    const keel::stats::FriedmanResult res = res_r.value_or(keel::stats::FriedmanResult{});
+    const stem::stats::FriedmanResult res = res_r.value_or(stem::stats::FriedmanResult{});
     return keel::make_tuple(Value::scalar(res.p, mr), Value::scalar(res.q, mr),
                            Value::scalar(res.df, mr));
 }

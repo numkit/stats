@@ -1,9 +1,9 @@
 // toolboxes/stats/src/descriptive/partial_canon.cpp
-// Thin Value wrappers over keel::stats::partialcorri and keel::stats::canoncorr.
+// Thin Value wrappers over stem::stats::partialcorri and stem::stats::canoncorr.
 
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <numkit/stats/descriptive/descriptive.hpp>
 
 #include <numkit/value/value.hpp>
@@ -65,7 +65,7 @@ Value partialcorri(const Value &Y, const Value &X, const Value &Z,
     const keel::MatRef<keel::f64> z_view = (hasZ && pZ > 0)
         ? keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(Z.doubleData(), n * pZ), n, pZ)
         : keel::MatRef<keel::f64>{};
-    (void)keel::stats::partialcorri(
+    (void)stem::stats::partialcorri(
         keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(Y.doubleData(), n * pY), n, pY),
         keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(X.doubleData(), n * pX), n, pX),
         z_view,
@@ -87,7 +87,7 @@ CanoncorrResult canoncorr(const Value &X, const Value &Y,
     auto B = Value::matrix(q, k, ValueType::DOUBLE, mr);
     auto r = Value::matrix(k, 1, ValueType::DOUBLE, mr);
     if (n == 0 || k == 0) return { keel::move(A), keel::move(B), keel::move(r) };
-    (void)keel::stats::canoncorr(
+    (void)stem::stats::canoncorr(
         keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(X.doubleData(), n * p), n, p),
         keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(Y.doubleData(), n * q), n, q),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(A.doubleDataMut(), p * k), p, k),

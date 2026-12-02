@@ -17,7 +17,7 @@
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/math.h>
-#include <keel/stats.h>
+#include <stem/stats.h>
 #include <keel/string.h>
 #include <keel/utf8.h>
 #include <numkit/stats/distributions/multivariate.hpp>
@@ -48,7 +48,7 @@ bool isSymmetric(const keel::Array<keel::f64> &M, keel::usize d)
     return true;
 }
 
-// Factor Sigma = L·L' with L d×r (r = rank of Sigma) via keel::stats::cholcov.
+// Factor Sigma = L·L' with L d×r (r = rank of Sigma) via stem::stats::cholcov.
 // Returns false when Sigma has any negative eigenvalue beyond tol.
 bool psdFactor(const keel::Array<keel::f64> &Sig, keel::usize d,
                keel::Array<keel::f64> &T, keel::Array<keel::f64> &eval,
@@ -62,7 +62,7 @@ bool psdFactor(const keel::Array<keel::f64> &Sig, keel::usize d,
         T.clear();
         return true;
     }
-    const auto cc_res = keel::stats::cholcov(keel::MatRef<keel::f64>(Sig.as_ref(), d, d), mr);
+    const auto cc_res = stem::stats::cholcov(keel::MatRef<keel::f64>(Sig.as_ref(), d, d), mr);
     if (!cc_res.is_ok() || cc_res->non_pd_count > 0) {
         return false;
     }
