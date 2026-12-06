@@ -47,63 +47,27 @@ namespace {
                 out.push_back(keel::as<keel::i32>(rpd[i]) - 1);
         }
     } else {
-        auto &gen = rng.engine();
-        // Weighted sampling.
+        if (K <= 0) return out;
+        keel::ArenaTemp scratch = keel::get_scratch();
+        keel::MutArrayRef<keel::usize> tmp = scratch.alloc_slice<keel::usize>(keel::as<keel::usize>(K));
         if (with_replacement) {
-            const keel::usize nw = weights.size();
-            keel::Array<keel::f64> cdf(nw);
-            keel::f64 *cp = cdf.data();
-            const keel::f64 *wp = weights.data();
-            keel::f64 acc = 0.0;
-            keel::usize lastPos = 0u;
-            for (keel::usize j = 0u; j < nw; ++j) {
-                const keel::f64 wj = wp[j];
-                if (wj > 0.0)
-                    lastPos = j;
-                acc += wj;
-                cp[j] = acc;
-            }
-            if (!(acc > 0.0) || nw == 0u) {
+            const keel::Error err = keel::random::discrete_sample_n(rng, weights, tmp, scratch.allocator());
+            if (err.is_err()) {
                 for (keel::i32 i = 0; i < K; ++i)
                     out.push_back(0);
             } else {
-                for (keel::i32 i = 0; i < K; ++i) {
-                    const keel::f64 t = rng.nextUniform() * acc;
-                    if (t >= cp[lastPos]) {
-                        out.push_back(keel::as<keel::i32>(lastPos));
-                        continue;
-                    }
-                    keel::usize lo = 0u;
-                    keel::usize hi = lastPos;
-                    while (lo < hi) {
-                        const keel::usize mid = lo + (hi - lo) / 2u;
-                        if (cp[mid] <= t)
-                            lo = mid + 1u;
-                        else
-                            hi = mid;
-                    }
-                    out.push_back(keel::as<keel::i32>(lo));
-                }
+                for (keel::i32 i = 0; i < K; ++i)
+                    out.push_back(keel::as<keel::i32>(tmp[keel::as<keel::usize>(i)]));
             }
         } else {
-            // Without replacement: Efraimidis-Spirakis (2006) wswor algorithm.
-            // Each positive-weight item i receives key k_i = u_i^(1/w_i), or
-            // equivalently log(u_i)/w_i = -Exp(1)/w_i; the top K keys are drawn
-            // in descending key order. Exact O(N log N) with zero rejection risk.
-            keel::Array<keel::Pair<keel::f64, keel::i32>> keyed;
-            keyed.reserve(N);
-            for (keel::i32 i = 0; i < N; ++i) {
-                const keel::f64 w = weights[keel::as<keel::usize>(i)];
-                if (w > 0.0) {
-                    const keel::f64 e = keel::max(keel::random::exponential_f64(gen, 1.0), 1e-300);
-                    keyed.emplace_back(-e / w, i);
-                }
+            auto &gen = rng.engine();
+            const keel::Result<keel::usize> res =
+                keel::random::discrete_sample_without_replacement(gen, weights, tmp, scratch.allocator());
+            if (res.is_ok()) {
+                const keel::usize take = *res;
+                for (keel::usize k = 0u; k < take; ++k)
+                    out.push_back(keel::as<keel::i32>(tmp[k]));
             }
-            const keel::usize take = keel::min(keel::as<keel::usize>(K), keyed.size());
-            keel::partial_sort(keyed.begin(), keyed.begin() + take, keyed.end(),
-                              [](const auto &a, const auto &b) { return a.first > b.first; });
-            for (keel::usize k = 0; k < take; ++k)
-                out.push_back(keyed[k].second);
         }
     }
     return out;
