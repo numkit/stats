@@ -17,7 +17,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include "descriptive/descriptive_extras_detail.hpp"
-#include "support/reduce_vecdim.hpp"
+#include <numkit/ops/vecdim.hpp>
 #include <numkit/ops/helpers.hpp>
 #include <numkit/ops/reductions.hpp>
 #include <numkit/value/error.hpp>
@@ -186,7 +186,7 @@ void bounds_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayR
     argcheck::checkNargin(args.size(), 1, 3, "bounds");
     keel::i32 dim = 0;
     bool flatten = false;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (args.size() >= 2 && !args[1].isEmpty()) {
         const Value &a = args[1];
         if (a.isChar() || a.isString()) {
@@ -200,7 +200,7 @@ void bounds_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayR
         } else {
             // vecdim: full coverage reduces like 'all'; a partial set
             // collapses the listed dims into one trailing dim below.
-            keel::Array<keel::i32> set = vecdim::parseDimSet(a, "bounds");
+            vecdim::DimSet set = vecdim::parseDimSet(a, "bounds");
             if (vecdim::coversAllDims(set, args[0]))
                 flatten = true;
             else
@@ -239,7 +239,7 @@ void iqr_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArray
     argcheck::checkNargin(args.size(), 1, 2, "iqr");
     keel::i32 dim = 0;
     bool flatten = false;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (args.size() >= 2 && !args[1].isEmpty()) {
         const Value &a = args[1];
         if (a.isChar() || a.isString()) {
@@ -253,7 +253,7 @@ void iqr_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArray
         } else {
             // vecdim: full coverage reduces like 'all'; a partial set
             // collapses the listed dims into one trailing dim below.
-            keel::Array<keel::i32> set = vecdim::parseDimSet(a, "iqr");
+            vecdim::DimSet set = vecdim::parseDimSet(a, "iqr");
             if (vecdim::coversAllDims(set, args[0]))
                 flatten = true;
             else
@@ -370,7 +370,7 @@ void mink_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef
 // same result.
 namespace {
 void parseDimOrAll(const Value &x, keel::ArrayRef<Value> args, keel::usize pos,
-                   keel::i32 &dim, bool &flatten, keel::Array<keel::i32> &vecdimSet,
+                   keel::i32 &dim, bool &flatten, vecdim::DimSet &vecdimSet,
                    const char *fn)
 {
     dim = 0; flatten = false; vecdimSet.clear();
@@ -387,7 +387,7 @@ void parseDimOrAll(const Value &x, keel::ArrayRef<Value> args, keel::usize pos,
     if (a.numel() == 1) { dim = argcheck::dimArg(a, fn); return; }
     // vecdim: full coverage reduces like 'all'; a partial set collapses
     // the listed dims into one trailing dim.
-    keel::Array<keel::i32> set = vecdim::parseDimSet(a, fn);
+    vecdim::DimSet set = vecdim::parseDimSet(a, fn);
     if (vecdim::coversAllDims(set, x))
         flatten = true;
     else
@@ -409,7 +409,7 @@ void mape_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArra
               CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, "mape");  // no max: flag/NV tail in the reference
-    keel::i32 dim = 0; bool flatten = false; keel::Array<keel::i32> vecdimSet;
+    keel::i32 dim = 0; bool flatten = false; vecdim::DimSet vecdimSet;
     parseDimOrAll(args[0], args, 2, dim, flatten, vecdimSet, "mape");
     auto *mr = ctx.engine->allocator();
     // Flags + Weights (probe71 contract; classes live in the compute
@@ -445,7 +445,7 @@ void mape_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArra
 void rmse_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, "rmse");  // no max: flag/NV tail in the reference
-    keel::i32 dim = 0; bool flatten = false; keel::Array<keel::i32> vecdimSet;
+    keel::i32 dim = 0; bool flatten = false; vecdim::DimSet vecdimSet;
     parseDimOrAll(args[0], args, 2, dim, flatten, vecdimSet, "rmse");
     auto *mr = ctx.engine->allocator();
     const bool allConsumed =
@@ -749,7 +749,7 @@ void range_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArr
 {
     argcheck::checkNargin(args.size(), 1, 2, "range");
     keel::i32 dim = 0;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (args.size() >= 2)
         vecdim::parseDimSlot(args[0], args[1], "range", dim, vecdimSet);
     auto *mr = ctx.engine->allocator();
@@ -768,7 +768,7 @@ void mad_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArray
     argcheck::checkNargin(args.size(), 1, 3, "mad");
     keel::i32 flag = 0;
     keel::i32 dim  = 0;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (args.size() >= 2 && !args[1].isEmpty()) {
         const keel::f64 fv = argcheck::expectedReal(args[1], 2, "flag", "mad");
         argcheck::expectedFlag01(fv, 2, "flag", "mad");
@@ -810,7 +810,7 @@ void geomean_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
     keel::usize nargs;
     const bool omitnan = parseMeanNanFlag(args, "geomean", nargs);
     keel::i32 dim = 0;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (nargs >= 2)
         vecdim::parseDimSlot(args[0], args[1], "geomean", dim, vecdimSet);
     auto *mr = ctx.engine->allocator();
@@ -830,7 +830,7 @@ void harmmean_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::Mut
     keel::usize nargs;
     const bool omitnan = parseMeanNanFlag(args, "harmmean", nargs);
     keel::i32 dim = 0;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (nargs >= 2)
         vecdim::parseDimSlot(args[0], args[1], "harmmean", dim, vecdimSet);
     auto *mr = ctx.engine->allocator();
@@ -850,7 +850,7 @@ void moment_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
     const keel::i32 order = argcheck::expectedInteger(
         argcheck::expectedReal(args[1], 2, "order", "moment"), 2, "order", "moment");
     keel::i32 dim = 0;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (args.size() >= 3 && !args[2].isEmpty()) {
         // A vecdim (full or partial cover) always collapses — moment has
         // no separate 'all' path, and the collapse handles both.
@@ -881,7 +881,7 @@ void trimmean_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::Mut
     // present the dim may follow it. Distinguish by type before toScalar.
     bool useFloor = false;
     keel::i32 dim = 0;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     keel::usize i = 2;
     if (i < args.size() && (args[i].isChar() || args[i].isString())) {
         keel::String f = args[i].toString();

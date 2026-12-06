@@ -17,7 +17,8 @@
 #include <numkit/ops/reductions.hpp>
 
 
-#include "support/reduce_vecdim.hpp"
+#include <numkit/ops/coercions.hpp>
+#include <numkit/ops/vecdim.hpp>
 
 namespace numkit::stats {
 
@@ -29,28 +30,21 @@ namespace detail {
     {                                                                            \
         argcheck::checkNargin(args.size(), 1, 2, #name);                         \
         keel::i32 dim = 0;                                                             \
-        keel::Array<keel::i32> vecdimSet;                                              \
+        vecdim::DimSet vecdimSet;                                                      \
         if (args.size() >= 2)                                                    \
             vecdim::parseDimSlot(args[0], args[1], #name, dim, vecdimSet);       \
         auto *mr = ctx.engine->allocator();                                       \
         if (!vecdimSet.empty()) {                                                \
-            Value c = vecdim::collapseDims(args[0], vecdimSet.as_ref(), mr);     \
+            Value c = vecdim::collapseDims(args[0], vecdimSet, mr);              \
             outs[0] = vecdim::expandReduced(                                     \
                 fn(c, keel::as<keel::i32>(c.dims().ndim()), mr),                    \
-                args[0], vecdimSet.as_ref(), mr);                                \
+                args[0], vecdimSet, mr);                                         \
         } else {                                                                 \
             outs[0] = fn(args[0], dim, mr);                                      \
         }                                                                        \
         /* single contagion (probed R2025b: nansum(single) -> single) */         \
-        if (args[0].type() == ValueType::SINGLE && !outs[0].isComplex()) {       \
-            Value sg = Value::matrix(outs[0].dims().rows(),                      \
-                                    outs[0].dims().cols(),                       \
-                                    ValueType::SINGLE, mr);                      \
-            for (keel::usize i = 0; i < outs[0].numel(); ++i)                    \
-                sg.singleDataMut()[i] =                                          \
-                    keel::as<keel::f32>(outs[0].elemAsDouble(i));                 \
-            outs[0] = keel::move(sg);                                            \
-        }                                                                        \
+        if (args[0].type() == ValueType::SINGLE && !outs[0].isComplex())         \
+            outs[0] = ::numkit::ops::narrowDoubleToSingle(outs[0], mr);          \
     }
 
 NUMKIT_NAN_REDUCTION_ADAPTER(nansum,    nansum)
@@ -69,17 +63,17 @@ NUMKIT_NAN_REDUCTION_ADAPTER(nanmedian, nanmedian)
     {                                                                             \
         argcheck::checkNargin(args.size(), 1, #name);  /* no max: flag/option tail in the reference */ \
         keel::i32 dim = 0;                                                              \
-        keel::Array<keel::i32> vecdimSet;                                               \
+        vecdim::DimSet vecdimSet;                                                       \
         if (args.size() == 2 && !args[1].isEmpty())                               \
             vecdim::parseDimSlot(args[0], args[1], #name, dim, vecdimSet);        \
         else if (args.size() >= 3 && !args[2].isEmpty())                          \
             vecdim::parseDimSlot(args[0], args[2], #name, dim, vecdimSet);        \
         auto *mr = ctx.engine->allocator();                                        \
         if (!vecdimSet.empty()) {                                                 \
-            Value c = vecdim::collapseDims(args[0], vecdimSet.as_ref(), mr);      \
+            Value c = vecdim::collapseDims(args[0], vecdimSet, mr);               \
             outs[0] = vecdim::expandReduced(                                      \
                 fn(c, keel::as<keel::i32>(c.dims().ndim()), mr),                     \
-                args[0], vecdimSet.as_ref(), mr);                                 \
+                args[0], vecdimSet, mr);                                          \
             return;                                                               \
         }                                                                         \
         outs[0] = fn(args[0], dim, mr);                                           \
@@ -95,7 +89,7 @@ void nanvar_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
 {
     argcheck::checkNargin(args.size(), 1, 3, "nanvar");
     keel::i32 w = 0, dim = 0;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (args.size() >= 2 && !args[1].isEmpty()) {
         const keel::f64 wv = argcheck::expectedReal(args[1], 2, "w", "nanvar");
         argcheck::expectedFlag01(wv, 2, "w", "nanvar");
@@ -105,10 +99,10 @@ void nanvar_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
         vecdim::parseDimSlot(args[0], args[2], "nanvar", dim, vecdimSet);
     auto *mr = ctx.engine->allocator();
     if (!vecdimSet.empty()) {
-        Value c = vecdim::collapseDims(args[0], vecdimSet.as_ref(), mr);
+        Value c = vecdim::collapseDims(args[0], vecdimSet, mr);
         outs[0] = vecdim::expandReduced(
             nanvar(c, w, keel::as<keel::i32>(c.dims().ndim()), mr),
-            args[0], vecdimSet.as_ref(), mr);
+            args[0], vecdimSet, mr);
         return;
     }
     outs[0] = nanvar(args[0], w, dim, mr);
@@ -119,7 +113,7 @@ void nanstd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
 {
     argcheck::checkNargin(args.size(), 1, 3, "nanstd");
     keel::i32 w = 0, dim = 0;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (args.size() >= 2 && !args[1].isEmpty()) {
         const keel::f64 wv = argcheck::expectedReal(args[1], 2, "w", "nanstd");
         argcheck::expectedFlag01(wv, 2, "w", "nanstd");
@@ -129,10 +123,10 @@ void nanstd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
         vecdim::parseDimSlot(args[0], args[2], "nanstd", dim, vecdimSet);
     auto *mr = ctx.engine->allocator();
     if (!vecdimSet.empty()) {
-        Value c = vecdim::collapseDims(args[0], vecdimSet.as_ref(), mr);
+        Value c = vecdim::collapseDims(args[0], vecdimSet, mr);
         outs[0] = vecdim::expandReduced(
             nanstdev(c, w, keel::as<keel::i32>(c.dims().ndim()), mr),
-            args[0], vecdimSet.as_ref(), mr);
+            args[0], vecdimSet, mr);
         return;
     }
     outs[0] = nanstdev(args[0], w, dim, mr);

@@ -23,7 +23,8 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/argcheck.hpp>
 #include "descriptive/descriptive_detail.hpp"
-#include "support/reduce_vecdim.hpp"
+#include <numkit/ops/coercions.hpp>
+#include <numkit/ops/vecdim.hpp>
 #include <numkit/ops/helpers.hpp>
 #include <numkit/builtin/detail/datafun/var_reduction.hpp>
 #include <numkit/ops/reductions.hpp>
@@ -101,7 +102,7 @@ keel::f64 scalarVarFlat(const keel::f64 *x, keel::usize n, keel::i32 normFlag,
 keel::Array<keel::f64> flatten(const Value &x)
 {
     keel::Array<keel::f64> out(x.numel());
-    for (keel::usize i = 0; i < x.numel(); ++i) out[i] = x.elemAsDouble(i);
+    x.copyAsDouble(out.as_mut_ref());
     return out;
 }
 
@@ -154,7 +155,7 @@ Value varStdDispatch(keel::ArrayRef<Value> args, bool sqrtIt, const char *fn,
 
     keel::i32 dim = 0;
     bool flattenAll = false;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (n >= 3 && !args[2].isEmpty()) {
         const Value &a = args[2];
         if (a.isChar() || a.isString()) {
@@ -168,7 +169,7 @@ Value varStdDispatch(keel::ArrayRef<Value> args, bool sqrtIt, const char *fn,
         } else {
             // vecdim: full coverage reduces like 'all'; a partial set
             // collapses the listed dims into one trailing dim below.
-            keel::Array<keel::i32> set = vecdim::parseDimSet(a, fn);
+            vecdim::DimSet set = vecdim::parseDimSet(a, fn);
             if (vecdim::coversAllDims(set, x))
                 flattenAll = true;
             else {
@@ -369,7 +370,7 @@ void median_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
     keel::usize n = stripNanFlag(args, omitNan, "median");
     keel::i32 dim = 0;
     bool isAll = false;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (n >= 2 && !args[1].isEmpty()) {
         const Value &a = args[1];
         if (a.isChar() || a.isString()) {
@@ -383,7 +384,7 @@ void median_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
         } else {
             // vecdim: full coverage reduces like 'all'; a partial set
             // collapses the listed dims into one trailing dim below.
-            keel::Array<keel::i32> set = vecdim::parseDimSet(a, "median");
+            vecdim::DimSet set = vecdim::parseDimSet(a, "median");
             if (vecdim::coversAllDims(set, args[0]))
                 isAll = true;
             else
@@ -630,7 +631,7 @@ void mode_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef
     argcheck::checkNargin(args.size(), 1, 2, "mode");
     keel::i32 dim = 0;
     bool flatten = false;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (args.size() >= 2 && !args[1].isEmpty()) {
         const Value &a = args[1];
         if (a.isChar() || a.isString()) {
@@ -644,7 +645,7 @@ void mode_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef
         } else {
             // vecdim: full coverage reduces like 'all'; a partial set
             // collapses the listed dims into one trailing dim below.
-            keel::Array<keel::i32> set = vecdim::parseDimSet(a, "mode");
+            vecdim::DimSet set = vecdim::parseDimSet(a, "mode");
             if (vecdim::coversAllDims(set, args[0]))
                 flatten = true;
             else
@@ -756,17 +757,6 @@ void cov_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArray
     outs[0] = cov(args[0], args[1], keel::as<keel::i32>(wv), mr);
 }
 
-// Widen a single matrix to double (stats kernels are double-based; the
-// result narrows back â€” parity predicates cover the fp difference).
-static Value widenSingleToDouble(const Value &v, keel::Allocator *mr)
-{
-    Value d = Value::matrix(v.dims().rows(), v.dims().cols(), ValueType::DOUBLE, mr);
-    const keel::f32 *sv = v.singleData();
-    keel::f64 *dv = d.doubleDataMut();
-    for (keel::usize i = 0; i < v.numel(); ++i)
-        dv[i] = keel::as<keel::f64>(sv[i]);
-    return d;
-}
 void corrcoef_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs,
                   CallContext &ctx)
 {
@@ -805,8 +795,7 @@ void corrcoef_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArra
             n = (x.dims().isVector() || x.isScalar())
                     ? keel::as<keel::f64>(x.numel())          // single variable
                     : keel::as<keel::f64>(x.dims().rows());   // n obs × p vars
-            Value xd = (!x.isComplex() && x.type() == ValueType::SINGLE)
-                ? widenSingleToDouble(x, mr) : Value(x);
+            Value xd = ::numkit::ops::widenSingleToDouble(x, mr);
             Value R = corrcoef(xd, mr);
             if (nargout >= 2) {
                 outs[1] = corrcoefPValues(R, n, mr);
@@ -816,10 +805,8 @@ void corrcoef_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArra
                 outs[0] = narrowToSingle(keel::move(outs[0]), mr);
         } else {
             n = keel::as<keel::f64>(args[0].numel());         // corrcoef(x, y)
-            Value x0 = (!args[0].isComplex() && args[0].type() == ValueType::SINGLE)
-                ? widenSingleToDouble(args[0], mr) : Value(args[0]);
-            Value x1 = (!args[1].isComplex() && args[1].type() == ValueType::SINGLE)
-                ? widenSingleToDouble(args[1], mr) : Value(args[1]);
+            Value x0 = ::numkit::ops::widenSingleToDouble(args[0], mr);
+            Value x1 = ::numkit::ops::widenSingleToDouble(args[1], mr);
             Value R = corrcoef(x0, x1, mr);
             if (nargout >= 2) {
                 outs[1] = corrcoefPValues(R, n, mr);

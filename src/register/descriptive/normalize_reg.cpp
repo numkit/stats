@@ -13,7 +13,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include "descriptive/normalize_detail.hpp"
-#include "support/reduce_vecdim.hpp"
+#include <numkit/ops/vecdim.hpp>
 #include <numkit/value/error.hpp>
 
 
@@ -86,7 +86,7 @@ void zscore_reg(keel::ArrayRef<Value> args, keel::usize nargout,
 {
     argcheck::checkNargin(args.size(), 1, 3, "zscore");
     keel::i32 flag = 0, dim = 0;
-    keel::Array<keel::i32> vecdimSet;
+    vecdim::DimSet vecdimSet;
     if (args.size() >= 2 && !args[1].isEmpty()) {
         const keel::f64 fv = argcheck::expectedReal(args[1], 2, "flag", "zscore");
         argcheck::expectedFlag01(fv, 2, "flag", "zscore");
