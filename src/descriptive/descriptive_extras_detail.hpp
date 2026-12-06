@@ -20,7 +20,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/ops/helpers.hpp>            // createForDims/createMatrix/DimsArg (engine-free)
 #include <numkit/ops/reductions.hpp>  // numkit::builtin::detail dim-infra (engine-free, ops re-export)
-#include <numkit/ops/quantile_select.hpp>   // ops::sliceQuantile (visible via the using-directive below)
+#include <keel/vmath.h>
 #include <numkit/builtin/polyfun.hpp>       // spline / pchip / makima
 
 
@@ -160,10 +160,7 @@ using ::numkit::ops::resolveDim;   // 0 -> first non-singleton, else validate
     return m;
 }
 
-// sliceQuantile (linear-interpolation quantile of a flat buffer, MATLAB type 5)
-// moved to the kernel layer — numkit::ops::sliceQuantile (nk/ops/
-// quantile_select.hpp), reached here through the `using namespace ::numkit::ops`
-// directive above. iqr / mad / median-of-slice call it unqualified, unchanged.
+using ::keel::vmath::slice_quantile;
 
 } // namespace
 namespace {

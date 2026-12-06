@@ -31,7 +31,7 @@
 #include <numkit/builtin/detail/datafun/var_reduction.hpp>
 
 
-#include <numkit/ops/quantile_select.hpp>
+#include <keel/vmath.h>
 
 #include "descriptive_detail.hpp"
 
@@ -142,7 +142,7 @@ Value median(const Value &x, keel::i32 dim, keel::Allocator *mr)
     const keel::i32 d = resolveDim(x, dim, "median");
     if (x.type() == ValueType::DOUBLE && d >= 1 && d <= x.dims().ndim() &&
         x.numel() == x.dims().dim(d - 1)) {
-        return Value::scalar(::numkit::ops::sliceMedianReadOnly(x.doubleData(), x.numel()), mr);
+        return Value::scalar(keel::vmath::median_readonly(x.doubleData(), x.numel()), mr);
     }
     Value r = applyAlongDim(x, d,
         [](keel::usize, keel::f64 *slice, keel::usize n) {

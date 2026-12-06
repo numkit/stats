@@ -113,6 +113,11 @@ if(NOT TARGET numkit_ops)
     endif()
 endif()
 
+# Dependency: numkit/linalg
+if(NOT TARGET numkit_linalg AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../linalg/CMakeLists.txt")
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../linalg" _deps/numkit_linalg)
+endif()
+
 # Dependency: stem::stats
 if(NOT TARGET stem::stats)
     find_package(stem_stats QUIET CONFIG)
@@ -182,7 +187,7 @@ target_include_directories(numkit_stats_core
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-target_link_libraries(numkit_stats_core PUBLIC numkit_value numkit_sys numkit_ops stem::stats)
+target_link_libraries(numkit_stats_core PUBLIC numkit_value numkit_sys numkit_ops numkit_linalg stem::stats)
 
 if(NUMKIT_WITH_SIMD)
     target_compile_definitions(numkit_stats_core PUBLIC NUMKIT_WITH_SIMD=1)

@@ -27,7 +27,7 @@
 #include <numkit/ops/helpers.hpp>
 #include <numkit/builtin/detail/datafun/var_reduction.hpp>
 #include <numkit/ops/reductions.hpp>
-#include <numkit/ops/quantile_select.hpp>
+#include <keel/vmath.h>
 #include <numkit/value/error.hpp>
 
 
@@ -428,7 +428,7 @@ void median_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
         }
         const keel::usize total = args[0].numel();
         if (!omitNan && args[0].type() == ValueType::DOUBLE) {
-            outs[0] = Value::scalar(::numkit::ops::sliceMedianReadOnly(args[0].doubleData(), total),
+            outs[0] = Value::scalar(keel::vmath::median_readonly(args[0].doubleData(), total),
                                     ctx.engine->allocator());
             return;
         }

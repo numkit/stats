@@ -51,8 +51,8 @@ Value iqr(const Value &x, keel::i32 dim, keel::Allocator *mr)
             const keel::usize k = buf.size();
             if (k == 0) return keel::Limits<keel::f64>::quiet_nan();
             keel::Array<keel::f64> buf2 = buf.clone();
-            const keel::f64 q3 = sliceQuantile(buf.data(), k, 0.75);
-            const keel::f64 q1 = sliceQuantile(buf2.data(), k, 0.25);
+            const keel::f64 q3 = slice_quantile(buf.data(), k, 0.75);
+            const keel::f64 q1 = slice_quantile(buf2.data(), k, 0.25);
             return q3 - q1;
         }, mr);
 }
@@ -455,10 +455,10 @@ Value mad_of(const Value &x, keel::i32 flag, keel::i32 dim, keel::Allocator *mr)
                 if (!keel::is_nan(s[i])) buf.push_back(s[i]);
             const keel::usize k = buf.size();
             if (k == 0) return keel::Limits<keel::f64>::quiet_nan();
-            const keel::f64 med = sliceQuantile(buf.data(), k, 0.5);
+            const keel::f64 med = slice_quantile(buf.data(), k, 0.5);
             keel::Array<keel::f64> dev(k);
             for (keel::usize i = 0; i < k; ++i) dev[i] = keel::abs(buf[i] - med);
-            return sliceQuantile(dev.data(), k, 0.5);
+            return slice_quantile(dev.data(), k, 0.5);
         }, mr);
 }
 
