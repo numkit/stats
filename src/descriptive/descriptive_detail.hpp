@@ -19,6 +19,8 @@
 #include <numkit/ops/helpers.hpp>            // createForDims/createMatrix/DimsArg (engine-free)
 #include <numkit/ops/reductions.hpp>  // numkit::builtin::detail dim-infra (engine-free, ops re-export)
 #include <numkit/builtin/detail/datafun/var_reduction.hpp> // varianceTwoPass (engine-free)
+#include <numkit/stats/distributions/students_t.hpp> // tcdf for corrcoef p-values
+#include <numkit/stats/distributions/normal.hpp>     // norminv for corrcoef conf bounds
 
 #include <keel/tuple.h>
 
@@ -45,7 +47,7 @@ namespace {
 // input type without writing parallel single-precision kernels â€”
 // arithmetic happens at double precision (more precise than MATLAB)
 // then narrows at the end.
-Value narrowToSingle(Value d, keel::Allocator *mr)
+[[maybe_unused]] Value narrowToSingle(Value d, keel::Allocator *mr)
 {
     if (d.type() != ValueType::DOUBLE) return d;
     Value r = createForDims(d.dims(), ValueType::SINGLE, mr);

@@ -15,6 +15,7 @@
 #include <keel/string.h>
 #include <keel/utf8.h>
 #include <keel/math.h>
+#include <stem/stats.h>
 #include <numkit/value/value.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/ops/helpers.hpp>            // createForDims/createMatrix/DimsArg (engine-free)
@@ -383,63 +384,6 @@ namespace {
 } // namespace
 namespace {
 
-// Fit polynomial of order `order` to (xidx, y) via normal equations.
-// Returns coefficients [a_order, a_{order-1}, ..., a_0] suitable for
-// evalPoly Horner.
-//
-// PMR HARD RULE: scratch via the supplied scratch arena. The vector
-// types are ScratchVec to preserve the per-call arena lifetime.
-keel::Array<keel::f64> fitPolyLS(const keel::f64 *xidx, keel::usize n, const keel::f64 *y, keel::i32 order, keel::Allocator *scratch_mr)
-{
-    const keel::usize k = keel::as<keel::usize>(order) + 1;
-    keel::Array<keel::f64> M(k * k, 0.0, scratch_mr);
-    keel::Array<keel::f64> b(k, 0.0, scratch_mr);
-    keel::Array<keel::f64> powSums(2 * k - 1, 0.0, scratch_mr);
-    for (keel::usize i = 0; i < n; ++i) {
-        keel::f64 xp = 1.0;
-        for (keel::usize p = 0; p < powSums.size(); ++p) {
-            powSums[p] += xp;
-            xp *= xidx[i];
-        }
-    }
-    for (keel::usize i = 0; i < k; ++i)
-        for (keel::usize j = 0; j < k; ++j)
-            M[i + j * k] = powSums[(order - keel::as<keel::i32>(i)) +
-                                   (order - keel::as<keel::i32>(j))];
-    for (keel::usize i = 0; i < n; ++i) {
-        keel::f64 xp = 1.0;
-        for (keel::i32 p = 0; p < keel::as<keel::i32>(k); ++p) {
-            b[order - p] += y[i] * xp;
-            xp *= xidx[i];
-        }
-    }
-    keel::Array<keel::f64> a(k, 0.0, scratch_mr);
-    if (!keel::linalg::solve(keel::MatRef<keel::f64>(M.as_ref(), k, k),
-                             b.as_ref(), a.as_mut_ref(), scratch_mr).is_ok()) {
-        a.assign(k, keel::Limits<keel::f64>::quiet_nan());
-    }
-    return a;
-}
-
-keel::f64 evalPoly(const keel::Array<keel::f64> &a, keel::f64 x)
-{
-    keel::f64 r = 0.0;
-    for (keel::f64 c : a) r = r * x + c;
-    return r;
-}
-
-[[maybe_unused]] void detrendColumn(const keel::f64 *src, keel::f64 *dst, keel::usize n, keel::i32 order, keel::Allocator *scratch_mr)
-{
-    if (n == 0) return;
-    if (order < 0) order = 1;
-    keel::Array<keel::f64> xidx(n, scratch_mr);
-    for (keel::usize i = 0; i < n; ++i)
-        xidx[i] = keel::as<keel::f64>(i);
-    auto coefs = fitPolyLS(xidx.data(), n, src, order, scratch_mr);
-    for (keel::usize i = 0; i < n; ++i)
-        dst[i] = src[i] - evalPoly(coefs, xidx[i]);
-}
-
 // Detrend one length-N column against a prebuilt design matrix `a`
 // (column-major, N×k): subtract the least-squares fit a·(a\src).
 // Used by the piecewise-linear (breakpoint) detrend path.
@@ -475,15 +419,13 @@ keel::f64 evalPoly(const keel::Array<keel::f64> &a, keel::f64 x)
 } // anonymous namespace
 namespace {
 
-// Forward-declare the per-column fillmissing kernel (defined later in
-// this TU). We need it for the previous/next/nearest/linear fill paths.
 void fill_one_column(keel::f64 *p, keel::usize len, keel::StringRef method,
                      keel::f64 constVal, const keel::f64 *s = nullptr,
                      keel::Allocator *mr = nullptr);
 
 struct FoDetect {
     keel::Array<keel::u8> mask;  // 1 where outlier
-    keel::f64 center, lo, hi;      // threshold center, L, U
+    keel::f64 center, lo, hi;    // threshold center, L, U
 };
 
 [[maybe_unused]] FoDetect detect_one_column(const keel::f64 *x, keel::usize n,
@@ -491,165 +433,47 @@ struct FoDetect {
 {
     FoDetect r;
     r.mask.assign(n, 0);
-    r.center = keel::Limits<keel::f64>::quiet_nan();
-    r.lo = -keel::Limits<keel::f64>::infinity();
-    r.hi =  keel::Limits<keel::f64>::infinity();
-    if (n == 0) return r;
-
+    stem::stats::OutlierMethod om = stem::stats::OutlierMethod::Median;
+    keel::f64 factor = tf;
     if (method == "mean") {
-        keel::f64 s = 0.0, ss = 0.0;
-        keel::usize k = 0;
-        for (keel::usize i = 0; i < n; ++i) {
-            if (keel::is_nan(x[i])) continue;
-            s += x[i]; ss += x[i]*x[i]; ++k;
-        }
-        if (k < 2) return r;
-        const keel::f64 m = s / keel::f64(k);
-        const keel::f64 v = (ss - keel::f64(k) * m * m) / keel::f64(k - 1);
-        const keel::f64 sd = keel::sqrt(keel::max(0.0, v));
-        const keel::f64 t = tf * sd;
-        r.center = m; r.lo = m - t; r.hi = m + t;
+        om = stem::stats::OutlierMethod::Mean;
     } else if (method == "quartiles") {
-        keel::Array<keel::f64> buf;
-        buf.reserve(n);
-        for (keel::usize i = 0; i < n; ++i)
-            if (!keel::is_nan(x[i])) buf.push_back(x[i]);
-        if (buf.size() < 4) return r;
-        keel::sort(buf.begin(), buf.end());
-        // The reference engine uses the linear-interpolation 'lower'
-        // definition for quartiles by default (R-default '7' percentile rule).
-        auto quant = [&](keel::f64 p) {
-            const keel::f64 h = (keel::f64(buf.size()) - 1.0) * p;
-            const keel::usize f = keel::as<keel::usize>(keel::floor(h));
-            const keel::f64 frac = h - keel::f64(f);
-            const keel::usize g = keel::min(f + 1, buf.size() - 1);
-            return buf[f] + frac * (buf[g] - buf[f]);
-        };
-        const keel::f64 q1 = quant(0.25);
-        const keel::f64 q3 = quant(0.75);
-        const keel::f64 iqr = q3 - q1;
-        r.center = 0.5 * (q1 + q3);
-        r.lo = q1 - tf * 0.5 * iqr;   // tf = 3 → 1.5·IQR (default tf=1.5)
-        r.hi = q3 + tf * 0.5 * iqr;
-    } else {  // "median" (default)
-        keel::Array<keel::f64> buf;
-        buf.reserve(n);
-        for (keel::usize i = 0; i < n; ++i)
-            if (!keel::is_nan(x[i])) buf.push_back(x[i]);
-        if (buf.empty()) return r;
-        keel::sort(buf.begin(), buf.end());
-        auto medOf = [](const keel::Array<keel::f64> &v) {
-            const keel::usize k = v.size();
-            return (k % 2 == 1) ? v[k / 2]
-                                 : 0.5 * (v[k / 2 - 1] + v[k / 2]);
-        };
-        const keel::f64 med = medOf(buf);
-        keel::Array<keel::f64> dev;
-        dev.reserve(buf.size());
-        for (keel::f64 v : buf) dev.push_back(keel::abs(v - med));
-        keel::sort(dev.begin(), dev.end());
-        const keel::f64 mad = medOf(dev);
-        // Normal-consistency constant: 1/norminv(0.75)
-        // = -1/(sqrt(2)*erfcinv(3/2)) ≈ 1.4826022185056.
-        constexpr keel::f64 kMADc = 1.4826022185056;
-        const keel::f64 scaled = mad * kMADc;
-        const keel::f64 t = tf * scaled;
-        r.center = med; r.lo = med - t; r.hi = med + t;
+        om = stem::stats::OutlierMethod::Quartiles;
+        // Legacy internal convention passed 2*IQR-multiplier for quartiles.
+        factor = 0.5 * tf;
     }
-    for (keel::usize i = 0; i < n; ++i)
-        r.mask[i] = (keel::is_nan(x[i]) ? 0
-                  : ((x[i] < r.lo || x[i] > r.hi) ? 1 : 0));
+    const auto res = stem::stats::detect_outliers_1d(
+        keel::ArrayRef<keel::f64>(x, n), om, factor, 0.0, 100.0,
+        keel::MutArrayRef<keel::u8>(r.mask.data(), n));
+    if (res.is_ok()) {
+        r.center = res->center;
+        r.lo = res->lo;
+        r.hi = res->hi;
+    } else {
+        r.center = keel::Limits<keel::f64>::quiet_nan();
+        r.lo = -keel::Limits<keel::f64>::infinity();
+        r.hi = keel::Limits<keel::f64>::infinity();
+    }
     return r;
 }
 
-// Moving-window detector for isoutlier 'movmedian' / 'movmean'. For each
-// element a local window [i-hb, i+hf] (truncated at the column ends, NaNs
-// excluded) yields a local center and scale:
-//   * movmedian — center = local median, scale = 1.4826·(local MAD);
-//   * movmean   — center = local mean,   scale = local sample std (n-1).
-// The element is an outlier when |x_i - center| > tf * scale. NaNs are
-// never flagged. Returns the per-column mask (1 == outlier).
-[[maybe_unused]] keel::Array<keel::u8> detect_moving_column(const keel::f64 *x, keel::usize n,
-                                          bool isMedian, keel::i64 hb, keel::i64 hf,
-                                          keel::f64 tf)
-{
-    keel::Array<keel::u8> mask(n, 0);
-    if (n == 0) return mask;
-    auto medOf = [](const keel::Array<keel::f64> &v) {
-        const keel::usize k = v.size();
-        return (k % 2 == 1) ? v[k / 2] : 0.5 * (v[k / 2 - 1] + v[k / 2]);
-    };
-    keel::Array<keel::f64> win;
-    win.reserve(hb + hf + 1);
-    for (keel::usize i = 0; i < n; ++i) {
-        if (keel::is_nan(x[i])) continue;
-        keel::i64 lo = keel::as<keel::i64>(i) - hb; if (lo < 0) lo = 0;
-        keel::i64 hi = keel::as<keel::i64>(i) + hf;
-        if (hi > keel::as<keel::i64>(n) - 1) hi = keel::as<keel::i64>(n) - 1;
-        win.clear();
-        for (keel::i64 j = lo; j <= hi; ++j)
-            if (!keel::is_nan(x[keel::as<keel::usize>(j)]))
-                win.push_back(x[keel::as<keel::usize>(j)]);
-        if (win.empty()) continue;
-        keel::f64 center, scale;
-        if (isMedian) {
-            keel::Array<keel::f64> w = win.clone();
-            keel::sort(w.begin(), w.end());
-            center = medOf(w);
-            keel::Array<keel::f64> dev;
-            dev.reserve(win.size());
-            for (keel::f64 v : win) dev.push_back(keel::abs(v - center));
-            keel::sort(dev.begin(), dev.end());
-            scale = 1.4826022185056 * medOf(dev);
-        } else {
-            keel::f64 s = 0.0;
-            for (keel::f64 v : win) s += v;
-            const keel::f64 m = s / keel::f64(win.size());
-            keel::f64 ss = 0.0;
-            for (keel::f64 v : win) ss += (v - m) * (v - m);
-            center = m;
-            scale = (win.size() >= 2)
-                        ? keel::sqrt(ss / keel::f64(win.size() - 1)) : 0.0;
-        }
-        mask[i] = (keel::abs(x[i] - center) > tf * scale) ? 1 : 0;
-    }
-    return mask;
-}
-
-// Percentiles detector (isoutlier/filloutliers/rmoutliers 'percentiles'
-// method): elements below the loP-th or above the hiP-th percentile are
-// outliers, using the prctile convention (sorted positions at
-// 100*(k-0.5)/n, clamped at the ends, linear interp). center = midpoint
-// of the two percentile bounds.
 [[maybe_unused]] FoDetect detect_percentile_column(const keel::f64 *x, keel::usize n,
                                   keel::f64 loP, keel::f64 hiP)
 {
     FoDetect r;
     r.mask.assign(n, 0);
-    r.center = keel::Limits<keel::f64>::quiet_nan();
-    r.lo = -keel::Limits<keel::f64>::infinity();
-    r.hi =  keel::Limits<keel::f64>::infinity();
-    if (n == 0) return r;
-    keel::Array<keel::f64> buf;
-    buf.reserve(n);
-    for (keel::usize i = 0; i < n; ++i)
-        if (!keel::is_nan(x[i])) buf.push_back(x[i]);
-    if (buf.empty()) return r;
-    keel::sort(buf.begin(), buf.end());
-    auto prc = [&](keel::f64 p) {
-        const keel::f64 q = p / 100.0 * keel::f64(buf.size()) - 0.5;
-        if (q <= 0.0) return buf.front();
-        if (q >= keel::f64(buf.size() - 1)) return buf.back();
-        const keel::usize f = keel::as<keel::usize>(keel::floor(q));
-        const keel::f64 fr = q - keel::f64(f);
-        return buf[f] + fr * (buf[f + 1] - buf[f]);
-    };
-    r.lo = prc(loP);
-    r.hi = prc(hiP);
-    r.center = 0.5 * (r.lo + r.hi);
-    for (keel::usize i = 0; i < n; ++i)
-        r.mask[i] = (keel::is_nan(x[i]) ? 0
-                  : ((x[i] < r.lo || x[i] > r.hi) ? 1 : 0));
+    const auto res = stem::stats::detect_outliers_1d(
+        keel::ArrayRef<keel::f64>(x, n), stem::stats::OutlierMethod::Percentiles,
+        0.0, loP, hiP, keel::MutArrayRef<keel::u8>(r.mask.data(), n));
+    if (res.is_ok()) {
+        r.center = res->center;
+        r.lo = res->lo;
+        r.hi = res->hi;
+    } else {
+        r.center = keel::Limits<keel::f64>::quiet_nan();
+        r.lo = -keel::Limits<keel::f64>::infinity();
+        r.hi = keel::Limits<keel::f64>::infinity();
+    }
     return r;
 }
 
@@ -880,74 +704,6 @@ enum class FmEndMode { Extrap, None, Const, Nearest, PrevEnd, NextEnd };
     for (keel::usize i = last + 1; i < len; ++i) set_end(i, false);   // trailing
 }
 
-} // anonymous
-namespace {
-// Per-kernel pdf K(u) and cdf F(u). All normalized so ∫K = 1 and the
-// kernel is supported on [-1, 1] for finite-support kernels (or all of
-// R for normal). Bandwidth is applied externally.
-enum class KsKernel { Normal, Box, Triangle, Epanechnikov };
-[[maybe_unused]] KsKernel parse_ks_kernel(keel::StringRef raw) {
-    keel::String s;
-    s.reserve(raw.size());
-    for (char c : raw) s.push_back(keel::to_ascii_lower(c));
-    if (s.as_ref() == "normal" || s.as_ref() == "gauss" || s.as_ref() == "gaussian") return KsKernel::Normal;
-    if (s.as_ref() == "box" || s.as_ref() == "rectangular" || s.as_ref() == "rect")   return KsKernel::Box;
-    if (s.as_ref() == "triangle" || s.as_ref() == "triangular")              return KsKernel::Triangle;
-    if (s.as_ref() == "epanechnikov" || s.as_ref() == "epan")                return KsKernel::Epanechnikov;
-    throw Error(keel::format("ksdensity: unknown Kernel '{}'", raw),
-                0, 0, "ksdensity", "", "numkit:ksdensity:kernel");
-}
-inline keel::f64 ks_pdf(keel::f64 u, KsKernel k) {
-    switch (k) {
-        case KsKernel::Normal:
-            return keel::kInvSqrt2Pi * keel::exp(-0.5 * u * u);
-        case KsKernel::Box:
-            return (keel::abs(u) <= 1.0) ? 0.5 : 0.0;
-        case KsKernel::Triangle:
-            return (keel::abs(u) <= 1.0) ? (1.0 - keel::abs(u)) : 0.0;
-        case KsKernel::Epanechnikov:
-            return (keel::abs(u) <= 1.0) ? (0.75 * (1.0 - u * u)) : 0.0;
-    }
-    return 0.0;
-}
-// MATLAB-compat scaling: each kernel's "unit" form has variance σ² which
-// differs across kernel types. MATLAB normalizes the EFFECTIVE bandwidth
-// so that h has the same standard-deviation interpretation as the
-// normal kernel. Result: multiply h by 1/σ_unit for finite-support
-// kernels.
-//   Normal: σ²=1     → factor 1.0000
-//   Box:    σ²=1/3   → factor sqrt(3) ≈ 1.7321
-//   Tri:    σ²=1/6   → factor sqrt(6) ≈ 2.4495
-//   Epan:   σ²=1/5   → factor sqrt(5) ≈ 2.2361
-inline keel::f64 ks_h_factor(KsKernel k) {
-    switch (k) {
-        case KsKernel::Normal:       return 1.0;
-        case KsKernel::Box:          return keel::sqrt(3.0);
-        case KsKernel::Triangle:     return keel::sqrt(6.0);
-        case KsKernel::Epanechnikov: return keel::sqrt(5.0);
-    }
-    return 1.0;
-}
-inline keel::f64 ks_cdf(keel::f64 u, KsKernel k) {
-    switch (k) {
-        case KsKernel::Normal:
-            return 0.5 * (1.0 + keel::erf(u / keel::sqrt(2.0)));
-        case KsKernel::Box:
-            if (u <= -1.0) return 0.0;
-            if (u >=  1.0) return 1.0;
-            return 0.5 * (u + 1.0);
-        case KsKernel::Triangle:
-            if (u <= -1.0) return 0.0;
-            if (u >=  1.0) return 1.0;
-            if (u <= 0.0) return 0.5 * (u + 1.0) * (u + 1.0);
-            return 1.0 - 0.5 * (1.0 - u) * (1.0 - u);
-        case KsKernel::Epanechnikov:
-            if (u <= -1.0) return 0.0;
-            if (u >=  1.0) return 1.0;
-            return 0.5 + 0.75 * u - 0.25 * u * u * u;
-    }
-    return 0.0;
-}
 } // anonymous
 namespace {
 
