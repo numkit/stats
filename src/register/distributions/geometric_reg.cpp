@@ -59,11 +59,11 @@ void geoinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
 
 void geornd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 1, "geornd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
-    const keel::f64 p = args[0].toScalar();
-    keel::usize rows = 1, cols = 1;
-    parse_rng_size(args, 1, rows, cols, "geornd");
-    outs[0] = reshape_rng_nd(geornd(ctx.engine->rng(), p, rows, cols, ctx.engine->allocator()), args, 1, ctx.engine->allocator(), "geornd");
+    argcheck::checkNargin(args.size(), 1, "geornd");
+    emit_rng_1param(args, outs, ctx.engine->rng(), ctx.engine->allocator(), "geornd",
+                    [](ops::RngContext &rng, keel::f64 p, keel::usize r, keel::usize c, keel::Allocator *mr) {
+                        return geornd(rng, p, r, c, mr);
+                    });
 }
 
 void geostat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)

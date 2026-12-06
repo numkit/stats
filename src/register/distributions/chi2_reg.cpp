@@ -92,11 +92,11 @@ void chi2inv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
 
 void chi2rnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 1, "chi2rnd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
-    const keel::f64 k = args[0].toScalar();
-    keel::usize rows, cols;
-    parse_rng_size(args, 1, rows, cols, "chi2rnd");
-    outs[0] = reshape_rng_nd(chi2rnd(ctx.engine->rng(), k, rows, cols, ctx.engine->allocator()), args, 1, ctx.engine->allocator(), "chi2rnd");
+    argcheck::checkNargin(args.size(), 1, "chi2rnd");
+    emit_rng_1param(args, outs, ctx.engine->rng(), ctx.engine->allocator(), "chi2rnd",
+                    [](ops::RngContext &rng, keel::f64 k, keel::usize r, keel::usize c, keel::Allocator *mr) {
+                        return chi2rnd(rng, k, r, c, mr);
+                    });
 }
 
 void chi2stat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)

@@ -110,12 +110,11 @@ void finv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArra
 
 void frnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 2, "frnd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
-    const keel::f64 v1 = args[0].toScalar();
-    const keel::f64 v2 = args[1].toScalar();
-    keel::usize rows, cols;
-    parse_rng_size(args, 2, rows, cols, "frnd");
-    outs[0] = reshape_rng_nd(frnd(ctx.engine->rng(), v1, v2, rows, cols, ctx.engine->allocator()), args, 2, ctx.engine->allocator(), "frnd");
+    argcheck::checkNargin(args.size(), 2, "frnd");
+    emit_rng_2param(args, outs, ctx.engine->rng(), ctx.engine->allocator(), "frnd",
+                    [](ops::RngContext &rng, keel::f64 v1, keel::f64 v2, keel::usize r, keel::usize c, keel::Allocator *mr) {
+                        return frnd(rng, v1, v2, r, c, mr);
+                    });
 }
 
 void fstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)

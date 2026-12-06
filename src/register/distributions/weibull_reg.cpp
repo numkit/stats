@@ -75,12 +75,21 @@ void wblinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
 
 void wblrnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 2, "wblrnd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
-    const keel::f64 a = argA(args, 0);
-    const keel::f64 b = argB(args, 1);
-    keel::usize rows, cols;
-    parse_rng_size(args, 2, rows, cols, "wblrnd");
-    outs[0] = reshape_rng_nd(wblrnd(ctx.engine->rng(), a, b, rows, cols, ctx.engine->allocator()), args, 2, ctx.engine->allocator(), "wblrnd");
+    argcheck::checkNargin(args.size(), 2, "wblrnd");
+    if (args[0].numel() <= 1u && args[1].numel() <= 1u && (!args[0].isEmpty() || !args[1].isEmpty() || args.size() > 2u)) {
+        if (args[0].isEmpty() || args[1].isEmpty()) {
+            const keel::f64 a = argA(args, 0);
+            const keel::f64 b = argB(args, 1);
+            keel::usize rows = 1u, cols = 1u;
+            parse_rng_size(args, 2, rows, cols, "wblrnd");
+            outs[0] = reshape_rng_nd(wblrnd(ctx.engine->rng(), a, b, rows, cols, ctx.engine->allocator()), args, 2, ctx.engine->allocator(), "wblrnd");
+            return;
+        }
+    }
+    emit_rng_2param(args, outs, ctx.engine->rng(), ctx.engine->allocator(), "wblrnd",
+                    [](ops::RngContext &rng, keel::f64 a, keel::f64 b, keel::usize r, keel::usize c, keel::Allocator *mr) {
+                        return wblrnd(rng, a, b, r, c, mr);
+                    });
 }
 
 void wblstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)

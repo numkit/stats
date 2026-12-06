@@ -127,11 +127,11 @@ void tinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArra
 
 void trnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 1, "trnd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
-    const keel::f64 nu = args[0].toScalar();
-    keel::usize rows, cols;
-    parse_rng_size(args, 1, rows, cols, "trnd");
-    outs[0] = reshape_rng_nd(trnd(ctx.engine->rng(), nu, rows, cols, ctx.engine->allocator()), args, 1, ctx.engine->allocator(), "trnd");
+    argcheck::checkNargin(args.size(), 1, "trnd");
+    emit_rng_1param(args, outs, ctx.engine->rng(), ctx.engine->allocator(), "trnd",
+                    [](ops::RngContext &rng, keel::f64 nu, keel::usize r, keel::usize c, keel::Allocator *mr) {
+                        return trnd(rng, nu, r, c, mr);
+                    });
 }
 
 void tstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)

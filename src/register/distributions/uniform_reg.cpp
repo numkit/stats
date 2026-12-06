@@ -56,12 +56,11 @@ void unifinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
 
 void unifrnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 2, "unifrnd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
-    const keel::f64 a = args[0].toScalar();
-    const keel::f64 b = args[1].toScalar();
-    keel::usize rows, cols;
-    parse_rng_size(args, 2, rows, cols, "unifrnd");
-    outs[0] = reshape_rng_nd(unifrnd(ctx.engine->rng(), a, b, rows, cols, ctx.engine->allocator()), args, 2, ctx.engine->allocator(), "unifrnd");
+    argcheck::checkNargin(args.size(), 2, "unifrnd");
+    emit_rng_2param(args, outs, ctx.engine->rng(), ctx.engine->allocator(), "unifrnd",
+                    [](ops::RngContext &rng, keel::f64 a, keel::f64 b, keel::usize r, keel::usize c, keel::Allocator *mr) {
+                        return unifrnd(rng, a, b, r, c, mr);
+                    });
 }
 
 void unifstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)

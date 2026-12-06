@@ -50,9 +50,41 @@ namespace {
         auto &gen = rng.engine();
         // Weighted sampling.
         if (with_replacement) {
-            const keel::ArrayRef<keel::f64> wref(weights.data(), weights.size());
-            for (keel::i32 i = 0; i < K; ++i)
-                out.push_back(keel::as<keel::i32>(keel::random::discrete_index(gen, wref).value_or(0)));
+            const keel::usize nw = weights.size();
+            keel::Array<keel::f64> cdf(nw);
+            keel::f64 *cp = cdf.data();
+            const keel::f64 *wp = weights.data();
+            keel::f64 acc = 0.0;
+            keel::usize lastPos = 0u;
+            for (keel::usize j = 0u; j < nw; ++j) {
+                const keel::f64 wj = wp[j];
+                if (wj > 0.0)
+                    lastPos = j;
+                acc += wj;
+                cp[j] = acc;
+            }
+            if (!(acc > 0.0) || nw == 0u) {
+                for (keel::i32 i = 0; i < K; ++i)
+                    out.push_back(0);
+            } else {
+                for (keel::i32 i = 0; i < K; ++i) {
+                    const keel::f64 t = rng.nextUniform() * acc;
+                    if (t >= cp[lastPos]) {
+                        out.push_back(keel::as<keel::i32>(lastPos));
+                        continue;
+                    }
+                    keel::usize lo = 0u;
+                    keel::usize hi = lastPos;
+                    while (lo < hi) {
+                        const keel::usize mid = lo + (hi - lo) / 2u;
+                        if (cp[mid] <= t)
+                            lo = mid + 1u;
+                        else
+                            hi = mid;
+                    }
+                    out.push_back(keel::as<keel::i32>(lo));
+                }
+            }
         } else {
             // Without replacement: Efraimidis-Spirakis (2006) wswor algorithm.
             // Each positive-weight item i receives key k_i = u_i^(1/w_i), or

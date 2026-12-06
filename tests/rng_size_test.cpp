@@ -64,3 +64,20 @@ VECTOR_SZ_TEST(TrndVecSz,      "trnd(5, [2 3])")
 VECTOR_SZ_TEST(UnidrndVecSz,   "unidrnd(10, [2 3])")
 VECTOR_SZ_TEST(UnifrndVecSz,   "unifrnd(0, 1, [2 3])")
 VECTOR_SZ_TEST(WblrndVecSz,    "wblrnd(1, 1, [2 3])")
+
+TEST_F(RngSizeTest, ParamArrayBroadcastAllDistributions)
+{
+    eval("b1 = betarnd([2 3 4], [5 6 7]);"
+         "b2 = betarnd(2, [5 6 7; 8 9 10]);"
+         "p1 = poissrnd([1 2 3 4]);"
+         "u1 = unifrnd([0 10], [1 20]);"
+         "n1 = binornd([5 10], 0.5);"
+         "e1 = exprnd([1; 2; 3]);");
+    EXPECT_DOUBLE_EQ(evalScalar("numel(b1)"), 3.0);
+    EXPECT_DOUBLE_EQ(evalScalar("size(b2, 1)"), 2.0);
+    EXPECT_DOUBLE_EQ(evalScalar("size(b2, 2)"), 3.0);
+    EXPECT_DOUBLE_EQ(evalScalar("numel(p1)"), 4.0);
+    EXPECT_DOUBLE_EQ(evalScalar("numel(u1)"), 2.0);
+    EXPECT_DOUBLE_EQ(evalScalar("numel(n1)"), 2.0);
+    EXPECT_DOUBLE_EQ(evalScalar("size(e1, 1)"), 3.0);
+}

@@ -58,11 +58,11 @@ void expinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
 
 void exprnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 1, "exprnd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
-    const keel::f64 mu = args[0].toScalar();
-    keel::usize rows, cols;
-    parse_rng_size(args, 1, rows, cols, "exprnd");
-    outs[0] = reshape_rng_nd(exprnd(ctx.engine->rng(), mu, rows, cols, ctx.engine->allocator()), args, 1, ctx.engine->allocator(), "exprnd");
+    argcheck::checkNargin(args.size(), 1, "exprnd");
+    emit_rng_1param(args, outs, ctx.engine->rng(), ctx.engine->allocator(), "exprnd",
+                    [](ops::RngContext &rng, keel::f64 mu, keel::usize r, keel::usize c, keel::Allocator *mr) {
+                        return exprnd(rng, mu, r, c, mr);
+                    });
 }
 
 void expstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)

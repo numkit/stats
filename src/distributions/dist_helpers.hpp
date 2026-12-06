@@ -416,4 +416,121 @@ inline Value reshape_rng_nd(Value v, keel::ArrayRef<Value> args, keel::usize sta
     return builtin::reshape(keel::move(v), keel::ArrayRef<keel::usize>(shape.data(), shape.size()), mr);
 }
 
+// ── *rnd parameter-array broadcast helpers ───────────────────────────
+// Supports MATLAB's vector/matrix/ND parameter forms for 1-param and
+// 2-param random generators (`betarnd(A, B)`, `poissrnd(L)`, etc.),
+// with optional trailing size arguments (`betarnd(A, B, m, n)`).
+// Scalar parameter calls take the existing fast path unchanged.
+
+template <class Rng1>
+inline void emit_rng_1param(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs,
+                            ops::RngContext &rng, keel::Allocator *mr,
+                            const char *fnName, Rng1 rngFn)
+{
+    const Value &a = args[0];
+    if (a.isScalar()) {
+        keel::usize rows = 1u, cols = 1u;
+        parse_rng_size(args, 1, rows, cols, fnName);
+        outs[0] = reshape_rng_nd(rngFn(rng, a.toScalar(), rows, cols, mr), args, 1, mr, fnName);
+        return;
+    }
+    if (!a.isNumeric() && !a.isLogical())
+        throw Error(keel::format("{}: parameter must be numeric", fnName),
+                    0, 0, fnName, "", keel::format("numkit:{}:type", fnName));
+    const keel::usize na = a.numel();
+    keel::usize rows = 0u, cols = 0u;
+    if (args.size() > 1) {
+        parse_rng_size(args, 1, rows, cols, fnName);
+    } else {
+        rows = a.dims().rows();
+        cols = a.dims().cols();
+        for (keel::i32 d = 2; d < a.dims().ndim(); ++d)
+            cols *= a.dims().dim(d);
+    }
+    const keel::usize total = rows * cols;
+    if (na != 1u && na != total)
+        throw Error(keel::format("{}: Non-scalar arguments must match in size.", fnName),
+                    0, 0, fnName, "", keel::format("numkit:{}:size", fnName));
+    Value out = Value::matrix(rows, cols, ValueType::DOUBLE, mr);
+    if (total > 0u) {
+        keel::f64 *od = out.doubleDataMut();
+        for (keel::usize i = 0u; i < total; ++i) {
+            const keel::f64 ai = a.elemAsDouble(na == 1u ? 0u : i);
+            Value sample = rngFn(rng, ai, 1u, 1u, mr);
+            od[i] = (sample.numel() >= 1u) ? sample.elemAsDouble(0u)
+                                           : keel::Limits<keel::f64>::quiet_nan();
+        }
+    }
+    if (args.size() > 1) {
+        outs[0] = reshape_rng_nd(keel::move(out), args, 1, mr, fnName);
+    } else if (a.dims().ndim() > 2) {
+        keel::Array<keel::usize> shape(keel::as<keel::usize>(a.dims().ndim()));
+        for (keel::i32 d = 0; d < a.dims().ndim(); ++d)
+            shape[keel::as<keel::usize>(d)] = a.dims().dim(d);
+        outs[0] = builtin::reshape(keel::move(out), keel::ArrayRef<keel::usize>(shape.data(), shape.size()), mr);
+    } else {
+        outs[0] = keel::move(out);
+    }
+}
+
+template <class Rng2>
+inline void emit_rng_2param(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs,
+                            ops::RngContext &rng, keel::Allocator *mr,
+                            const char *fnName, Rng2 rngFn)
+{
+    const Value &a = args[0];
+    const Value &b = args[1];
+    if (a.isScalar() && b.isScalar()) {
+        keel::usize rows = 1u, cols = 1u;
+        parse_rng_size(args, 2, rows, cols, fnName);
+        outs[0] = reshape_rng_nd(rngFn(rng, a.toScalar(), b.toScalar(), rows, cols, mr), args, 2, mr, fnName);
+        return;
+    }
+    if ((!a.isNumeric() && !a.isLogical()) || (!b.isNumeric() && !b.isLogical()))
+        throw Error(keel::format("{}: parameters must be numeric", fnName),
+                    0, 0, fnName, "", keel::format("numkit:{}:type", fnName));
+    const keel::usize na = a.numel();
+    const keel::usize nb = b.numel();
+    if (args.size() == 2 && (na == 0u || nb == 0u)) {
+        outs[0] = dist_empty_like(na == 0u ? a : b, mr);
+        return;
+    }
+    keel::usize rows = 0u, cols = 0u;
+    const Value &ref = (na >= nb) ? a : b;
+    if (args.size() > 2) {
+        parse_rng_size(args, 2, rows, cols, fnName);
+    } else {
+        (void)dist_match_numel({na, nb}, fnName);
+        rows = ref.dims().rows();
+        cols = ref.dims().cols();
+        for (keel::i32 d = 2; d < ref.dims().ndim(); ++d)
+            cols *= ref.dims().dim(d);
+    }
+    const keel::usize total = rows * cols;
+    if ((na != 1u && na != total) || (nb != 1u && nb != total))
+        throw Error(keel::format("{}: Non-scalar arguments must match in size.", fnName),
+                    0, 0, fnName, "", keel::format("numkit:{}:size", fnName));
+    Value out = Value::matrix(rows, cols, ValueType::DOUBLE, mr);
+    if (total > 0u) {
+        keel::f64 *od = out.doubleDataMut();
+        for (keel::usize i = 0u; i < total; ++i) {
+            const keel::f64 ai = a.elemAsDouble(na == 1u ? 0u : i);
+            const keel::f64 bi = b.elemAsDouble(nb == 1u ? 0u : i);
+            Value sample = rngFn(rng, ai, bi, 1u, 1u, mr);
+            od[i] = (sample.numel() >= 1u) ? sample.elemAsDouble(0u)
+                                           : keel::Limits<keel::f64>::quiet_nan();
+        }
+    }
+    if (args.size() > 2) {
+        outs[0] = reshape_rng_nd(keel::move(out), args, 2, mr, fnName);
+    } else if (ref.dims().ndim() > 2) {
+        keel::Array<keel::usize> shape(keel::as<keel::usize>(ref.dims().ndim()));
+        for (keel::i32 d = 0; d < ref.dims().ndim(); ++d)
+            shape[keel::as<keel::usize>(d)] = ref.dims().dim(d);
+        outs[0] = builtin::reshape(keel::move(out), keel::ArrayRef<keel::usize>(shape.data(), shape.size()), mr);
+    } else {
+        outs[0] = keel::move(out);
+    }
+}
+
 } // namespace numkit::stats::detail

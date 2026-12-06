@@ -105,11 +105,11 @@ void poissinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::Mut
 
 void poissrnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 1, "poissrnd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
-    const keel::f64 lambda = args[0].toScalar();
-    keel::usize rows, cols;
-    parse_rng_size(args, 1, rows, cols, "poissrnd");
-    outs[0] = reshape_rng_nd(poissrnd(ctx.engine->rng(), lambda, rows, cols, ctx.engine->allocator()), args, 1, ctx.engine->allocator(), "poissrnd");
+    argcheck::checkNargin(args.size(), 1, "poissrnd");
+    emit_rng_1param(args, outs, ctx.engine->rng(), ctx.engine->allocator(), "poissrnd",
+                    [](ops::RngContext &rng, keel::f64 lambda, keel::usize r, keel::usize c, keel::Allocator *mr) {
+                        return poissrnd(rng, lambda, r, c, mr);
+                    });
 }
 
 void poisstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)

@@ -91,12 +91,11 @@ void betainv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
 
 void betarnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 2, "betarnd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
-    const keel::f64 a = args[0].toScalar();
-    const keel::f64 b = args[1].toScalar();
-    keel::usize rows, cols;
-    parse_rng_size(args, 2, rows, cols, "betarnd");
-    outs[0] = reshape_rng_nd(betarnd(ctx.engine->rng(), a, b, rows, cols, ctx.engine->allocator()), args, 2, ctx.engine->allocator(), "betarnd");
+    argcheck::checkNargin(args.size(), 2, "betarnd");
+    emit_rng_2param(args, outs, ctx.engine->rng(), ctx.engine->allocator(), "betarnd",
+                    [](ops::RngContext &rng, keel::f64 a, keel::f64 b, keel::usize r, keel::usize c, keel::Allocator *mr) {
+                        return betarnd(rng, a, b, r, c, mr);
+                    });
 }
 
 void betastat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)

@@ -75,12 +75,19 @@ void logninv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
 
 void lognrnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 2, "lognrnd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
-    const keel::f64 mu    = argMu(args, 0);
-    const keel::f64 sigma = argSigma(args, 1);
-    keel::usize rows, cols;
-    parse_rng_size(args, 2, rows, cols, "lognrnd");
-    outs[0] = reshape_rng_nd(lognrnd(ctx.engine->rng(), mu, sigma, rows, cols, ctx.engine->allocator()), args, 2, ctx.engine->allocator(), "lognrnd");
+    argcheck::checkNargin(args.size(), 2, "lognrnd");
+    if (args[0].numel() <= 1u && args[1].numel() <= 1u && (args[0].isEmpty() || args[1].isEmpty())) {
+        const keel::f64 mu    = argMu(args, 0);
+        const keel::f64 sigma = argSigma(args, 1);
+        keel::usize rows = 1u, cols = 1u;
+        parse_rng_size(args, 2, rows, cols, "lognrnd");
+        outs[0] = reshape_rng_nd(lognrnd(ctx.engine->rng(), mu, sigma, rows, cols, ctx.engine->allocator()), args, 2, ctx.engine->allocator(), "lognrnd");
+        return;
+    }
+    emit_rng_2param(args, outs, ctx.engine->rng(), ctx.engine->allocator(), "lognrnd",
+                    [](ops::RngContext &rng, keel::f64 mu, keel::f64 sigma, keel::usize r, keel::usize c, keel::Allocator *mr) {
+                        return lognrnd(rng, mu, sigma, r, c, mr);
+                    });
 }
 
 void lognstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)

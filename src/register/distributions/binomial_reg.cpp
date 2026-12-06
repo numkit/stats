@@ -104,12 +104,11 @@ void binoinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
 
 void binornd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 2, "binornd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
-    const keel::f64 n = args[0].toScalar();
-    const keel::f64 p = args[1].toScalar();
-    keel::usize rows, cols;
-    parse_rng_size(args, 2, rows, cols, "binornd");
-    outs[0] = reshape_rng_nd(binornd(ctx.engine->rng(), n, p, rows, cols, ctx.engine->allocator()), args, 2, ctx.engine->allocator(), "binornd");
+    argcheck::checkNargin(args.size(), 2, "binornd");
+    emit_rng_2param(args, outs, ctx.engine->rng(), ctx.engine->allocator(), "binornd",
+                    [](ops::RngContext &rng, keel::f64 n, keel::f64 p, keel::usize r, keel::usize c, keel::Allocator *mr) {
+                        return binornd(rng, n, p, r, c, mr);
+                    });
 }
 
 void binostat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)
