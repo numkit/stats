@@ -114,8 +114,17 @@ if(NOT TARGET numkit_ops)
 endif()
 
 # Dependency: numkit/linalg
-if(NOT TARGET numkit_linalg AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../linalg/CMakeLists.txt")
-    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../linalg" _deps/numkit_linalg)
+if(NOT TARGET numkit_linalg)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../linalg/CMakeLists.txt")
+        add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../linalg" _deps/numkit_linalg)
+    else()
+        FetchContent_Declare(
+            numkit_linalg
+            GIT_REPOSITORY https://github.com/numkit/linalg.git
+            GIT_TAG main
+        )
+        FetchContent_MakeAvailable(numkit_linalg)
+    endif()
 endif()
 
 # Dependency: stem::stats
