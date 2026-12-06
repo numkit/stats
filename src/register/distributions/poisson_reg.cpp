@@ -1,36 +1,18 @@
-// toolboxes/signal/src/distributions/poisson_reg.cpp
-//
-// CallContext register half of distributions/poisson.cpp (Phase 2b compute/register split).
-// Engine-coupled glue: marshals CallContext args/outs into the engine-free
-// compute API declared in the headers below. See project_layering_refactor.
 #include <keel/core.h>
-#include <keel/math.h>
 #include <keel/ref.h>
-#include <numkit/sys/plugin.hpp>
-#include <numkit/builtin/datafun.hpp>
-#include <numkit/builtin/specfun.hpp>
 #include <numkit/stats/distributions/poisson.hpp>
+#include <numkit/sys/plugin.hpp>
+#include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include "distributions/dist_helpers.hpp"
-#include "distributions/poisson_detail.hpp"
-#include <numkit/value/error.hpp>
-#include <numkit/value/argcheck.hpp>
 
-
-namespace numkit::stats {
-
-namespace detail {
+namespace numkit::stats::detail {
 
 void poisspdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, 2, "poisspdf");
-    auto *mr = ctx.engine->allocator();
-    const Value &lam = args[1];
-    if (lam.isScalar())
-        outs[0] = poisspdf(args[0], lam.toScalar(), mr);
-    else
-        outs[0] = broadcast_dist2(args[0], lam, mr, "poisspdf", poisspdfK);
+    outs[0] = broadcast_dist2(args[0], args[1], ctx.engine->allocator(), "poisspdf", stem::stats::poiss_pdf);
 }
 
 void poisscdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -40,37 +22,7 @@ void poisscdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::Mut
     const keel::ArrayRef<Value> a = args.slice(0, stripUpperFlag(args, upper));
     if (a.size() < 2)
         throw Error("poisscdf: requires (k, lambda[, 'upper'])", 0, 0, "poisscdf", "", "numkit:poisscdf:nargin");
-    auto *mr = ctx.engine->allocator();
-    const Value &lam = a[1];
-    Value v;
-    if (lam.isScalar()) {
-        v = poisscdf(a[0], lam.toScalar(), mr);
-    } else {
-        // F(k; λ) = Q(⌊k⌋+1, λ) = 1 - gammainc(λ, ⌊k⌋+1). gammainc broadcasts
-        // (λ, ⌊k⌋+1); per-element fixup for k<0 / λ<=0.
-        const Value &k = a[0];
-        const keel::usize nk = k.numel(), nl = lam.numel();
-        if (nk == 0 || nl == 0) {
-            v = dist_empty_like(nk == 0 ? k : lam, mr);
-        } else {
-            const keel::usize N = dist_match_numel({nk, nl}, "poisscdf");
-            Value xs = elementwise(k, [](keel::f64 ki) { return ki < 0.0 ? 1.0 : keel::floor(ki) + 1.0; }, mr);
-            Value lower = ::numkit::builtin::gammainc(lam, xs, mr);   // P(⌊k⌋+1, λ)
-            const Value &ref = (nl == N) ? lam : k;
-            v = dist_empty_like(ref, mr);
-            keel::f64 *od = v.doubleDataMut();
-            const keel::usize nlo = lower.numel();
-            const keel::f64 NaN = keel::Limits<keel::f64>::quiet_nan();
-            for (keel::usize i = 0; i < N; ++i) {
-                const keel::f64 li = lam.elemAsDouble(nl == 1 ? 0 : i);
-                const keel::f64 ki = k.elemAsDouble(nk == 1 ? 0 : i);
-                if (li < 0.0) { od[i] = NaN; continue; }
-                if (li == 0.0) { od[i] = (ki >= 0.0) ? 1.0 : 0.0; continue; }
-                if (ki < 0.0) { od[i] = 0.0; continue; }
-                od[i] = 1.0 - lower.elemAsDouble(nlo == 1 ? 0 : i);
-            }
-        }
-    }
+    Value v = broadcast_dist2(a[0], a[1], ctx.engine->allocator(), "poisscdf", stem::stats::poiss_cdf);
     if (upper) applyUpperInPlace(v);
     outs[0] = keel::move(v);
 }
@@ -78,29 +30,7 @@ void poisscdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::Mut
 void poissinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, 2, "poissinv");
-    auto *mr = ctx.engine->allocator();
-    const Value &lam = args[1];
-    if (lam.isScalar()) {
-        outs[0] = poissinv(args[0], lam.toScalar(), mr);
-        return;
-    }
-    const Value &p = args[0];
-    const keel::usize np = p.numel(), nl = lam.numel();
-    if (np == 0 || nl == 0) {
-        outs[0] = dist_empty_like(np == 0 ? p : lam, mr);
-        return;
-    }
-    const keel::usize N = dist_match_numel({np, nl}, "poissinv");
-    const Value &ref = (nl == N) ? lam : p;
-    Value out = dist_empty_like(ref, mr);
-    keel::f64 *od = out.doubleDataMut();
-    const keel::f64 NaN = keel::Limits<keel::f64>::quiet_nan();
-    for (keel::usize i = 0; i < N; ++i) {
-        const keel::f64 li = lam.elemAsDouble(nl == 1 ? 0 : i);
-        const keel::f64 pi = p.elemAsDouble(np == 1 ? 0 : i);
-        od[i] = (li < 0.0) ? NaN : poiss_inv_scalar(pi, li);
-    }
-    outs[0] = keel::move(out);
+    outs[0] = broadcast_dist2(args[0], args[1], ctx.engine->allocator(), "poissinv", stem::stats::poiss_inv);
 }
 
 void poissrnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -119,6 +49,4 @@ void poisstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArra
                        [](keel::f64 lambda) { return poisstat(lambda); });
 }
 
-} // namespace detail
-
-} // namespace numkit::stats
+} // namespace numkit::stats::detail

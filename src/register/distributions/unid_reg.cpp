@@ -1,34 +1,18 @@
-// toolboxes/signal/src/distributions/unid_reg.cpp
-//
-// CallContext register half of distributions/unid.cpp (Phase 2b compute/register split).
-// Engine-coupled glue: marshals CallContext args/outs into the engine-free
-// compute API declared in the headers below. See project_layering_refactor.
 #include <keel/core.h>
 #include <keel/ref.h>
-#include <numkit/sys/plugin.hpp>
-#include <numkit/builtin/datafun.hpp>
 #include <numkit/stats/distributions/unid.hpp>
+#include <numkit/sys/plugin.hpp>
+#include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include "distributions/dist_helpers.hpp"
-#include "distributions/unid_detail.hpp"
-#include <numkit/value/error.hpp>
-#include <numkit/value/argcheck.hpp>
 
-
-namespace numkit::stats {
-
-namespace detail {
+namespace numkit::stats::detail {
 
 void unidpdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, 2, "unidpdf");
-    auto *mr = ctx.engine->allocator();
-    const Value &N = args[1];
-    if (N.isScalar())
-        outs[0] = unidpdf(args[0], N.toScalar(), mr);
-    else
-        outs[0] = broadcast_dist2(args[0], N, mr, "unidpdf", unidpdfK);
+    outs[0] = broadcast_dist2(args[0], args[1], ctx.engine->allocator(), "unidpdf", stem::stats::unid_pdf);
 }
 
 void unidcdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -38,10 +22,7 @@ void unidcdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
     const keel::ArrayRef<Value> a = args.slice(0, stripUpperFlag(args, upper));
     if (a.size() < 2)
         throw Error("unidcdf: requires (k, N[, 'upper'])", 0, 0, "unidcdf", "", "numkit:unidcdf:nargin");
-    auto *mr = ctx.engine->allocator();
-    const Value &N = a[1];
-    Value v = N.isScalar() ? unidcdf(a[0], N.toScalar(), mr)
-                           : broadcast_dist2(a[0], N, mr, "unidcdf", unidcdfK);
+    Value v = broadcast_dist2(a[0], a[1], ctx.engine->allocator(), "unidcdf", stem::stats::unid_cdf);
     if (upper) applyUpperInPlace(v);
     outs[0] = keel::move(v);
 }
@@ -49,12 +30,7 @@ void unidcdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
 void unidinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, 2, "unidinv");
-    auto *mr = ctx.engine->allocator();
-    const Value &N = args[1];
-    if (N.isScalar())
-        outs[0] = unidinv(args[0], N.toScalar(), mr);
-    else
-        outs[0] = broadcast_dist2(args[0], N, mr, "unidinv", unidinvK);
+    outs[0] = broadcast_dist2(args[0], args[1], ctx.engine->allocator(), "unidinv", stem::stats::unid_inv);
 }
 
 void unidrnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -73,6 +49,4 @@ void unidstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArra
                        [](keel::f64 N) { return unidstat(N); });
 }
 
-} // namespace detail
-
-} // namespace numkit::stats
+} // namespace numkit::stats::detail

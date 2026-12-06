@@ -19,8 +19,6 @@
 
 #include <keel/random.h>
 
-#include "beta_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {

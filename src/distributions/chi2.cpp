@@ -19,9 +19,6 @@
 
 #include <keel/random.h>
 
-
-#include "chi2_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {

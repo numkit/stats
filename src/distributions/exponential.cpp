@@ -13,9 +13,6 @@
 
 #include "dist_helpers.hpp"
 
-
-#include "exponential_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {
@@ -27,17 +24,17 @@ inline bool exp_argcheck(keel::f64 mu) noexcept
 
 Value exppdf(const Value &x, keel::f64 mu, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return exppdfK(xi, mu); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::exp_pdf(xi, mu); }, mr);
 }
 
 Value expcdf(const Value &x, keel::f64 mu, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return expcdfK(xi, mu); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::exp_cdf(xi, mu); }, mr);
 }
 
 Value expinv(const Value &p, keel::f64 mu, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return expinvK(pi, mu); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::exp_inv(pi, mu); }, mr);
 }
 
 Value exprnd(::numkit::ops::RngContext &rng, keel::f64 mu, keel::usize rows, keel::usize cols, keel::Allocator *mr)

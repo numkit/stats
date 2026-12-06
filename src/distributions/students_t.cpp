@@ -77,14 +77,14 @@ keel::Tuple<keel::f64, keel::f64> tstat(keel::f64 nu)
 Value nctpdf(const Value &x, keel::f64 nu, keel::f64 delta,
              keel::Allocator *mr)
 {
-    return elementwise(x, [&](keel::f64 xi) { return nctpdf_one(xi, nu, delta, mr); }, mr);
+    return elementwise(x, [&](keel::f64 xi) { return nctpdf_one(xi, nu, delta); }, mr);
 }
 
 Value nctcdf(const Value &x, keel::f64 nu, keel::f64 delta, bool upper,
              keel::Allocator *mr)
 {
     return elementwise(x, [&](keel::f64 xi) {
-        keel::f64 F = nctcdf_one(xi, nu, delta, mr);
+        keel::f64 F = nctcdf_one(xi, nu, delta);
         return upper ? 1.0 - F : F;
     }, mr);
 }
@@ -93,7 +93,7 @@ Value nctcdf(const Value &x, keel::f64 nu, keel::f64 delta, bool upper,
 Value nctinv(const Value &p, keel::f64 nu, keel::f64 delta,
              keel::Allocator *mr)
 {
-    return elementwise(p, [&](keel::f64 pi) { return nctinv_one(pi, nu, delta, mr); }, mr);
+    return elementwise(p, [&](keel::f64 pi) { return nctinv_one(pi, nu, delta); }, mr);
 }
 
 keel::Tuple<keel::f64, keel::f64> nctstat(keel::f64 nu, keel::f64 delta)

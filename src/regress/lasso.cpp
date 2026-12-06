@@ -1,21 +1,16 @@
-// toolboxes/stats/src/regress/lasso.cpp
+// modules/stats/src/regress/lasso.cpp
 //
 // LASSO / elastic-net (lasso) + regularized GLM (lassoglm) delegating
 // coordinate descent and IRLS kernels to stem::stats.
 
-#include <keel/arena.h>
 #include <keel/algo.h>
-#include <keel/array.h>
+#include <keel/arena.h>
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <stem/stats.h>
 #include <numkit/stats/regress/regress.hpp>
-
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
-
-
-#include "lasso_detail.hpp"
+#include <stem/stats.h>
 
 namespace numkit::stats {
 
@@ -47,21 +42,17 @@ LassoResult lasso(const Value &X, const Value &y, const Value &lambdas,
         throw Error("lasso: lambdas must be a non-empty vector", 0, 0, "lasso", "", "numkit:lasso:emptyLambda");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> xv(n * p, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < n * p; ++i) xv[i] = X.elemAsDouble(i);
-    keel::Array<keel::f64> yv(n, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < n; ++i) yv[i] = y.elemAsDouble(i);
-    keel::Array<keel::f64> lv(nL, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < nL; ++i) lv[i] = lambdas.elemAsDouble(i);
+    const auto xv = X.viewMatDouble(scratch);
+    const auto yv = y.viewDouble(scratch);
+    const auto lv = lambdas.viewDouble(scratch);
 
     auto Bout = Value::matrix(p, nL, ValueType::DOUBLE, mr);
     auto intOut = Value::matrix(1, nL, ValueType::DOUBLE, mr);
-    auto lambdaOut = Value::matrix(1, nL, ValueType::DOUBLE, mr);
-    keel::copy_n(lv.data(), nL, lambdaOut.doubleDataMut());
+    auto lambdaOut = Value::fromRow<keel::f64>(lv, mr);
 
     if (n > 0 && p > 0) {
         (void)stem::stats::lasso(
-            keel::MatRef<keel::f64>(xv.as_ref(), n, p), yv.as_ref(), lv.as_ref(), alpha,
+            xv, yv, lv, alpha,
             keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(Bout.doubleDataMut(), p * nL), p, nL),
             keel::MutArrayRef<keel::f64>(intOut.doubleDataMut(), nL),
             scratch.allocator());
@@ -83,22 +74,17 @@ LassoResult lassoglm(const Value &X, const Value &y, GlmDistribution distr,
         throw Error("lassoglm: lambdas must be a non-empty vector", 0, 0, "lassoglm", "", "numkit:lassoglm:emptyLambda");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> xv(n * p, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < n * p; ++i) xv[i] = X.elemAsDouble(i);
-    keel::Array<keel::f64> yv(n, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < n; ++i) yv[i] = y.elemAsDouble(i);
-    keel::Array<keel::f64> lv(nL, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < nL; ++i) lv[i] = lambdas.elemAsDouble(i);
+    const auto xv = X.viewMatDouble(scratch);
+    const auto yv = y.viewDouble(scratch);
+    const auto lv = lambdas.viewDouble(scratch);
 
     auto Bout = Value::matrix(p, nL, ValueType::DOUBLE, mr);
     auto intOut = Value::matrix(1, nL, ValueType::DOUBLE, mr);
-    auto lambdaOut = Value::matrix(1, nL, ValueType::DOUBLE, mr);
-    keel::copy_n(lv.data(), nL, lambdaOut.doubleDataMut());
+    auto lambdaOut = Value::fromRow<keel::f64>(lv, mr);
 
     if (n > 0 && p > 0) {
         (void)stem::stats::lassoglm(
-            keel::MatRef<keel::f64>(xv.as_ref(), n, p), yv.as_ref(), toKeelFamily(distr), lv.as_ref(),
-            alpha,
+            xv, yv, toKeelFamily(distr), lv, alpha,
             keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(Bout.doubleDataMut(), p * nL), p, nL),
             keel::MutArrayRef<keel::f64>(intOut.doubleDataMut(), nL),
             scratch.allocator());

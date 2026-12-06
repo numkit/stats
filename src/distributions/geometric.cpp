@@ -16,8 +16,6 @@
 
 #include <keel/random.h>
 
-#include "geometric_detail.hpp"
-
 namespace numkit::stats {
 
 Value geopdf(const Value &k, keel::f64 p, keel::Allocator *mr)

@@ -17,9 +17,6 @@
 
 #include "dist_helpers.hpp"
 
-
-#include "poisson_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {

@@ -1,36 +1,18 @@
-// toolboxes/signal/src/distributions/binomial_reg.cpp
-//
-// CallContext register half of distributions/binomial.cpp (Phase 2b compute/register split).
-// Engine-coupled glue: marshals CallContext args/outs into the engine-free
-// compute API declared in the headers below. See project_layering_refactor.
 #include <keel/core.h>
 #include <keel/ref.h>
-#include <numkit/sys/plugin.hpp>
-#include <numkit/builtin/datafun.hpp>
-#include <numkit/builtin/specfun.hpp>
 #include <numkit/stats/distributions/binomial.hpp>
+#include <numkit/sys/plugin.hpp>
+#include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
-#include "distributions/binomial_detail.hpp"
 #include "distributions/dist_helpers.hpp"
-#include <numkit/value/error.hpp>
-#include <numkit/value/argcheck.hpp>
 
-
-namespace numkit::stats {
-
-namespace detail {
+namespace numkit::stats::detail {
 
 void binopdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 3, 3, "binopdf");
-    auto *mr = ctx.engine->allocator();
-    const Value &n = args[1];
-    const Value &p = args[2];
-    if (n.isScalar() && p.isScalar())
-        outs[0] = binopdf(args[0], n.toScalar(), p.toScalar(), mr);
-    else
-        outs[0] = broadcast_dist3(args[0], n, p, mr, "binopdf", binopdfK);
+    outs[0] = broadcast_dist3(args[0], args[1], args[2], ctx.engine->allocator(), "binopdf", stem::stats::bino_pdf);
 }
 
 void binocdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -40,34 +22,7 @@ void binocdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
     const keel::ArrayRef<Value> a = args.slice(0, stripUpperFlag(args, upper));
     if (a.size() < 3)
         throw Error("binocdf: requires (k, n, p[, 'upper'])", 0, 0, "binocdf", "", "numkit:binocdf:nargin");
-    auto *mr = ctx.engine->allocator();
-    const Value &n = a[1];
-    const Value &p = a[2];
-    Value v;
-    if (n.isScalar() && p.isScalar()) {
-        v = binocdf(a[0], n.toScalar(), p.toScalar(), mr);
-    } else {
-        // Per-element F(k_i; n_i, p_i) (bino_cdf_scalar handles the k edges +
-        // betainc); invalid (n, p) → NaN. Same per-element-betainc cost as the
-        // existing scalar binocdf over a vector k.
-        const Value &k = a[0];
-        const keel::usize nk = k.numel(), nn = n.numel(), np = p.numel();
-        if (nk == 0 || nn == 0 || np == 0) {
-            v = dist_empty_like(nk == 0 ? k : (nn == 0 ? n : p), mr);
-        } else {
-            const keel::usize N = dist_match_numel({nk, nn, np}, "binocdf");
-            const Value &ref = (nn == N) ? n : (np == N ? p : k);
-            v = dist_empty_like(ref, mr);
-            keel::f64 *od = v.doubleDataMut();
-            const keel::f64 NaN = keel::Limits<keel::f64>::quiet_nan();
-            for (keel::usize i = 0; i < N; ++i) {
-                const keel::f64 ni = n.elemAsDouble(nn == 1 ? 0 : i);
-                const keel::f64 pi = p.elemAsDouble(np == 1 ? 0 : i);
-                const keel::f64 ki = k.elemAsDouble(nk == 1 ? 0 : i);
-                od[i] = bino_params_ok(ni, pi) ? bino_cdf_scalar(ki, ni, pi, mr) : NaN;
-            }
-        }
-    }
+    Value v = broadcast_dist3(a[0], a[1], a[2], ctx.engine->allocator(), "binocdf", stem::stats::bino_cdf);
     if (upper) applyUpperInPlace(v);
     outs[0] = keel::move(v);
 }
@@ -75,31 +30,7 @@ void binocdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
 void binoinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 3, 3, "binoinv");
-    auto *mr = ctx.engine->allocator();
-    const Value &n = args[1];
-    const Value &p = args[2];
-    if (n.isScalar() && p.isScalar()) {
-        outs[0] = binoinv(args[0], n.toScalar(), p.toScalar(), mr);
-        return;
-    }
-    const Value &pin = args[0];
-    const keel::usize nq = pin.numel(), nn = n.numel(), np = p.numel();
-    if (nq == 0 || nn == 0 || np == 0) {
-        outs[0] = dist_empty_like(nq == 0 ? pin : (nn == 0 ? n : p), mr);
-        return;
-    }
-    const keel::usize N = dist_match_numel({nq, nn, np}, "binoinv");
-    const Value &ref = (nn == N) ? n : (np == N ? p : pin);
-    Value out = dist_empty_like(ref, mr);
-    keel::f64 *od = out.doubleDataMut();
-    const keel::f64 NaN = keel::Limits<keel::f64>::quiet_nan();
-    for (keel::usize i = 0; i < N; ++i) {
-        const keel::f64 ni = n.elemAsDouble(nn == 1 ? 0 : i);
-        const keel::f64 pi = p.elemAsDouble(np == 1 ? 0 : i);
-        const keel::f64 qi = pin.elemAsDouble(nq == 1 ? 0 : i);
-        od[i] = bino_params_ok(ni, pi) ? bino_inv_scalar(qi, ni, pi) : NaN;
-    }
-    outs[0] = keel::move(out);
+    outs[0] = broadcast_dist3(args[0], args[1], args[2], ctx.engine->allocator(), "binoinv", stem::stats::bino_inv);
 }
 
 void binornd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -118,6 +49,4 @@ void binostat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArra
                        [](keel::f64 n, keel::f64 p) { return binostat(n, p); });
 }
 
-} // namespace detail
-
-} // namespace numkit::stats
+} // namespace numkit::stats::detail

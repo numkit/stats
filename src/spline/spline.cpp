@@ -1,9 +1,10 @@
-// toolboxes/stats/src/spline/spline.cpp
+// modules/stats/src/spline/spline.cpp
 
+#include <keel/algo.h>
+#include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/format.h>
-#include <stem/interp.h>
 #include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
@@ -11,9 +12,9 @@
 #include <keel/tuple.h>
 #include <keel/utf8.h>
 #include <numkit/stats/spline/spline.hpp>
-
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <stem/interp.h>
 
 namespace numkit::stats {
 
@@ -33,9 +34,9 @@ Value aveknt(const Value &t, keel::i32 k, keel::Allocator *mr)
     const keel::usize M = N - keel::as<keel::usize>(k);
     Value out = Value::matrix(1, M, ValueType::DOUBLE, mr);
     if (M == 0) return out;
-    keel::Array<keel::f64> tv(N, mr);
-    for (keel::usize i = 0; i < N; ++i) tv[i] = t.elemAsDouble(i);
-    (void)stem::interp::aveknt(tv.as_ref(), k, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), M));
+    auto scratch = keel::get_scratch(mr);
+    const auto tv = t.viewDouble(scratch);
+    (void)stem::interp::aveknt(tv, k, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), M));
     return out;
 }
 
@@ -47,9 +48,9 @@ Value augknt(const Value &knots, keel::i32 k, keel::Allocator *mr)
                     0, 0, "augknt", "", "numkit:augknt:k");
     const keel::usize outN = N + 2 * (keel::as<keel::usize>(k) - 1);
     Value out = Value::matrix(1, outN, ValueType::DOUBLE, mr);
-    keel::Array<keel::f64> kv(N, mr);
-    for (keel::usize i = 0; i < N; ++i) kv[i] = knots.elemAsDouble(i);
-    (void)stem::interp::augknt(kv.as_ref(), k, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), outN));
+    auto scratch = keel::get_scratch(mr);
+    const auto kv = knots.viewDouble(scratch);
+    (void)stem::interp::augknt(kv, k, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), outN));
     return out;
 }
 
@@ -59,26 +60,21 @@ Value brk2knt(const Value &breaks, const Value &mults, keel::Allocator *mr)
     if (mults.numel() != N)
         throw Error("brk2knt: breaks and mults must have same length",
                     0, 0, "brk2knt", "", "numkit:brk2knt:size");
-    keel::Array<keel::f64> bv(N, mr);
-    keel::Array<keel::usize> mv(N, mr);
+    auto scratch = keel::get_scratch(mr);
+    const auto bv = breaks.viewDouble(scratch);
+    const auto mraw = mults.viewDouble(scratch);
+    keel::Array<keel::usize> mv(N, scratch.allocator());
     for (keel::usize i = 0; i < N; ++i) {
-        const keel::f64 mi = mults.elemAsDouble(i);
+        const keel::f64 mi = mraw[i];
         if (!(mi >= 0.0))
             throw Error("brk2knt: multiplicities must be non-negative",
                         0, 0, "brk2knt", "", "numkit:brk2knt:m");
-        bv[i] = breaks.elemAsDouble(i);
         mv[i] = keel::as<keel::usize>(mi);
     }
-    auto knots_res = stem::interp::brk2knt(bv.as_ref(), mv.as_ref(), mr);
-    keel::Array<keel::f64> knots = knots_res.is_ok()
-        ? keel::move(*knots_res)
-        : keel::Array<keel::f64>(mr);
-    Value out = Value::matrix(1, knots.size(), ValueType::DOUBLE, mr);
-    if (!knots.empty()) {
-        keel::f64 *od = out.doubleDataMut();
-        for (keel::usize i = 0; i < knots.size(); ++i) od[i] = knots[i];
-    }
-    return out;
+    auto knots_res = stem::interp::brk2knt(bv, mv.as_ref(), scratch.allocator());
+    if (!knots_res.is_ok())
+        return Value::matrix(1, 0, ValueType::DOUBLE, mr);
+    return Value::fromRow<keel::f64>(knots_res->as_ref(), mr);
 }
 
 keel::Tuple<Value, Value>
@@ -86,23 +82,19 @@ knt2brk(const Value &knots, keel::Allocator *mr)
 {
     const keel::usize N = knots.numel();
     if (N == 0) {
-        Value bv = Value::matrix(0, 0, ValueType::DOUBLE, mr);
-        Value mv = Value::matrix(0, 0, ValueType::DOUBLE, mr);
-        return {keel::move(bv), keel::move(mv)};
+        return {Value::matrix(0, 0, ValueType::DOUBLE, mr),
+                Value::matrix(0, 0, ValueType::DOUBLE, mr)};
     }
-    keel::Array<keel::f64> kv(N, mr);
-    for (keel::usize i = 0; i < N; ++i) kv[i] = knots.elemAsDouble(i);
-    const stem::interp::KnotBreaks kb = stem::interp::knt2brk(kv.as_ref(), mr);
+    auto scratch = keel::get_scratch(mr);
+    const auto kv = knots.viewDouble(scratch);
+    const stem::interp::KnotBreaks kb = stem::interp::knt2brk(kv, scratch.allocator());
 
     const keel::usize K = kb.breaks.size();
-    Value bv = Value::matrix(1, K, ValueType::DOUBLE, mr);
+    Value bv = Value::fromRow<keel::f64>(kb.breaks.as_ref(), mr);
     Value mv = Value::matrix(1, K, ValueType::DOUBLE, mr);
-    keel::f64 *bd = bv.doubleDataMut();
     keel::f64 *md = mv.doubleDataMut();
-    for (keel::usize i = 0; i < K; ++i) {
-        bd[i] = kb.breaks[i];
+    for (keel::usize i = 0; i < K; ++i)
         md[i] = keel::as<keel::f64>(kb.mults[i]);
-    }
     return {keel::move(bv), keel::move(mv)};
 }
 
@@ -112,14 +104,13 @@ Value ppmak(const Value &breaks, const Value &coefs, keel::i32 d, keel::Allocato
     if (L1 < 2)
         throw Error("ppmak: breaks must have at least 2 entries",
                     0, 0, "ppmak", "", "numkit:ppmak:breaks");
-    // Breaks must be strictly increasing (the reference rejects
-    // decreasing sequences and repeated extremes, probe78 S04/S05).
+    auto scratch = keel::get_scratch(mr);
+    const auto b_in = breaks.viewDouble(scratch);
     for (keel::usize i = 0; i + 1 < L1; ++i)
-        if (!(breaks.elemAsDouble(i) < breaks.elemAsDouble(i + 1)))
+        if (!(b_in[i] < b_in[i + 1]))
             throw Error(keel::format("ppmak: the breaks sequence must be strictly "
                                      "increasing (breaks({}) = {} is not less than breaks({}) = {}).",
-                                     i + 1, breaks.elemAsDouble(i),
-                                     i + 2, breaks.elemAsDouble(i + 1)),
+                                     i + 1, b_in[i], i + 2, b_in[i + 1]),
                         0, 0, "ppmak", "", "numkit:ppmak:breaks");
     const keel::usize L  = L1 - 1;
     const keel::usize cR = coefs.dims().rows();
@@ -139,27 +130,21 @@ Value ppmak(const Value &breaks, const Value &coefs, keel::i32 d, keel::Allocato
         }
     }
 
-    Value bv = Value::matrix(1, L1, ValueType::DOUBLE, mr);
-    {
-        keel::f64 *bd = bv.doubleDataMut();
-        for (keel::usize i = 0; i < L1; ++i) bd[i] = breaks.elemAsDouble(i);
-    }
+    Value bv = Value::fromRow<keel::f64>(b_in, mr);
     const keel::usize outR = effD * L;
     Value cv = Value::matrix(outR, effK, ValueType::DOUBLE, mr);
-    {
-        keel::f64 *cd = cv.doubleDataMut();
-        if (reshapeDbyLK) {
-            for (keel::usize m = 0; m < effK; ++m) {
-                for (keel::usize j = 0; j < L; ++j) {
-                    const keel::usize srcCol = m * L + j;
-                    for (keel::usize r = 0; r < effD; ++r) {
-                        cd[(r + j * effD) + m * outR] = coefs.elemAsDouble(r + srcCol * cR);
-                    }
-                }
+    keel::f64 *cd = cv.doubleDataMut();
+    if (reshapeDbyLK) {
+        const auto c_in = coefs.viewDouble(scratch);
+        for (keel::usize m = 0; m < effK; ++m) {
+            for (keel::usize j = 0; j < L; ++j) {
+                const keel::usize srcCol = m * L + j;
+                for (keel::usize r = 0; r < effD; ++r)
+                    cd[(r + j * effD) + m * outR] = c_in[r + srcCol * cR];
             }
-        } else {
-            for (keel::usize i = 0; i < cR * cC; ++i) cd[i] = coefs.elemAsDouble(i);
         }
+    } else {
+        coefs.copyAsDouble(cd);
     }
 
     Value s = Value::structure(mr);
@@ -188,25 +173,17 @@ Value fnval(const Value &pp, const Value &xv, keel::Allocator *mr)
                     0, 0, "fnval", "", "numkit:fnval:struct");
 
     const keel::usize Nx = xv.numel();
-    Value out;
-    if (d == 1) {
-        const auto &dx = xv.dims();
-        out = Value::matrix(dx.rows(), dx.cols(), ValueType::DOUBLE, mr);
-    } else {
-        out = Value::matrix(d, Nx, ValueType::DOUBLE, mr);
-    }
+    Value out = (d == 1)
+        ? Value::matrix(xv.dims().rows(), xv.dims().cols(), ValueType::DOUBLE, mr)
+        : Value::matrix(d, Nx, ValueType::DOUBLE, mr);
     if (Nx == 0 || cR == 0 || K == 0 || d == 0) return out;
 
-    keel::Array<keel::f64> bv(L + 1, mr);
-    for (keel::usize i = 0; i <= L; ++i) bv[i] = breaks.elemAsDouble(i);
-    keel::Array<keel::f64> cv(cR * K, mr);
-    for (keel::usize i = 0; i < cR * K; ++i) cv[i] = coefs.elemAsDouble(i);
-    keel::Array<keel::f64> qv(Nx, mr);
-    for (keel::usize i = 0; i < Nx; ++i) qv[i] = xv.elemAsDouble(i);
+    auto scratch = keel::get_scratch(mr);
+    const auto bv = breaks.viewDouble(scratch);
+    const auto cv = coefs.viewMatDouble(scratch);
+    const auto qv = xv.viewDouble(scratch);
     (void)stem::interp::ppval_nd(
-        bv.as_ref(),
-        keel::MatRef<keel::f64>(cv.as_ref(), cR, K),
-        d, qv.as_ref(),
+        bv, cv, d, qv,
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), d * Nx), d, Nx));
     return out;
 }
@@ -233,18 +210,14 @@ PPView readPP(const Value &pp)
     return v;
 }
 
-Value buildPP(const Value &breaks, keel::ArrayRef<keel::f64> coefsCM, keel::usize cR, keel::usize cC, keel::usize L, keel::usize d, keel::Allocator *mr)
+Value buildPP(const Value &breaks, keel::ArrayRef<keel::f64> coefsCM,
+              keel::usize cR, keel::usize cC, keel::usize L, keel::usize d,
+              keel::Allocator *mr)
 {
     Value bv = Value::matrix(1, breaks.numel(), ValueType::DOUBLE, mr);
-    {
-        keel::f64 *bd = bv.doubleDataMut();
-        for (keel::usize i = 0; i < breaks.numel(); ++i) bd[i] = breaks.elemAsDouble(i);
-    }
+    breaks.copyAsDouble(bv.doubleDataMut());
     Value cv = Value::matrix(cR, cC, ValueType::DOUBLE, mr);
-    {
-        keel::f64 *cd = cv.doubleDataMut();
-        for (keel::usize i = 0; i < cR * cC; ++i) cd[i] = coefsCM[i];
-    }
+    if (cR * cC > 0) keel::copy_n(coefsCM.data(), cR * cC, cv.doubleDataMut());
     Value s = Value::structure(mr);
     s.field("form")   = Value::fromString("pp", mr);
     s.field("breaks") = keel::move(bv);
@@ -255,7 +228,7 @@ Value buildPP(const Value &breaks, keel::ArrayRef<keel::f64> coefsCM, keel::usiz
     return s;
 }
 
-} // anonymous
+} // namespace
 
 Value fnder(const Value &pp, keel::i32 order, keel::Allocator *mr)
 {
@@ -268,12 +241,12 @@ Value fnder(const Value &pp, keel::i32 order, keel::Allocator *mr)
         const keel::usize newK = stem::interp::pp_deriv_order(v.K, order);
         return buildPP(v.breaks, {}, cR, newK, v.L, v.d, mr);
     }
-    keel::Array<keel::f64> cv(cR * v.K, mr);
-    for (keel::usize i = 0; i < cv.size(); ++i) cv[i] = v.coefs.elemAsDouble(i);
-    const auto res = stem::interp::pp_deriv(keel::MatRef<keel::f64>(cv.as_ref(), cR, v.K), order, mr);
+    auto scratch = keel::get_scratch(mr);
+    const auto cv = v.coefs.viewMatDouble(scratch);
+    const auto res = stem::interp::pp_deriv(cv, order, scratch.allocator());
     if (!res.is_ok()) {
         const keel::usize newK = stem::interp::pp_deriv_order(v.K, order);
-        keel::Array<keel::f64> zeros(cR * newK, 0.0, mr);
+        keel::Array<keel::f64> zeros(cR * newK, 0.0, scratch.allocator());
         return buildPP(v.breaks, zeros.as_ref(), cR, newK, v.L, v.d, mr);
     }
     return buildPP(v.breaks, res->coefs.as_ref(), cR, res->order, v.L, v.d, mr);
@@ -284,17 +257,13 @@ Value fnint(const Value &pp, keel::Allocator *mr)
     PPView v = readPP(pp);
     const keel::usize cR = v.d * v.L;
     const keel::usize newK = v.K + 1;
-    keel::Array<keel::f64> bv(v.L + 1, mr);
-    for (keel::usize i = 0; i <= v.L; ++i) bv[i] = v.breaks.elemAsDouble(i);
-    keel::Array<keel::f64> cv(cR * v.K, mr);
-    for (keel::usize i = 0; i < cv.size(); ++i) cv[i] = v.coefs.elemAsDouble(i);
-    keel::Array<keel::f64> nc(cR * newK, 0.0, mr);
+    auto scratch = keel::get_scratch(mr);
+    const auto bv = v.breaks.viewDouble(scratch);
+    const auto cv = v.coefs.viewMatDouble(scratch);
+    keel::Array<keel::f64> nc(cR * newK, 0.0, scratch.allocator());
     if (cR > 0 && v.K > 0) {
         (void)stem::interp::pp_integ(
-            bv.as_ref(),
-            keel::MatRef<keel::f64>(cv.as_ref(), cR, v.K),
-            v.d,
-            keel::MutMatRef<keel::f64>(nc.as_mut_ref(), cR, newK));
+            bv, cv, v.d, keel::MutMatRef<keel::f64>(nc.as_mut_ref(), cR, newK));
     }
     return buildPP(v.breaks, nc.as_ref(), cR, newK, v.L, v.d, mr);
 }
@@ -305,11 +274,9 @@ Value csapi(const Value &x, const Value &y, keel::Allocator *mr)
     if (y.numel() != N || N < 2)
         throw Error("csapi: x and y must be vectors of the same length ≥ 2",
                     0, 0, "csapi", "", "numkit:csapi:size");
-    keel::Array<keel::f64> xv(N, mr), yv(N, mr);
-    for (keel::usize i = 0; i < N; ++i) {
-        xv[i] = x.elemAsDouble(i);
-        yv[i] = y.elemAsDouble(i);
-    }
+    auto scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
+    const auto yv = y.viewDouble(scratch);
     for (keel::usize i = 0; i + 1 < N; ++i) {
         if (xv[i + 1] == xv[i])
             throw Error("csapi: singular system (duplicate breaks?)",
@@ -317,16 +284,13 @@ Value csapi(const Value &x, const Value &y, keel::Allocator *mr)
     }
 
     const keel::usize L = N - 1;
-    keel::Array<keel::f64> coefs(L * 4, 0.0, mr);
+    keel::Array<keel::f64> coefs(L * 4, 0.0, scratch.allocator());
     if (!stem::interp::spline_pp_coefs(
-            xv.as_ref(), yv.as_ref(),
-            keel::MutMatRef<keel::f64>(coefs.as_mut_ref(), L, 4), mr).is_ok())
+            xv, yv, keel::MutMatRef<keel::f64>(coefs.as_mut_ref(), L, 4), scratch.allocator()).is_ok())
         throw Error("csapi: singular system (duplicate breaks?)",
                     0, 0, "csapi", "", "numkit:csapi:singular");
 
-    Value bv = Value::matrix(1, N, ValueType::DOUBLE, mr);
-    keel::f64 *bd = bv.doubleDataMut();
-    for (keel::usize i = 0; i < N; ++i) bd[i] = xv[i];
+    Value bv = Value::fromRow<keel::f64>(xv, mr);
     return buildPP(bv, coefs.as_ref(), L, 4, L, 1, mr);
 }
 
@@ -336,10 +300,12 @@ Value fncmb(const Value &pp1, keel::f64 c1, const Value &pp2, keel::f64 c2,
     PPView v1 = readPP(pp1);
     const keel::usize cR = v1.coefs.dims().rows();
     const keel::usize cC = v1.coefs.dims().cols();
-    keel::Array<keel::f64> nc(cR * cC, 0.0);
+    auto scratch = keel::get_scratch(mr);
+    const auto c1v = v1.coefs.viewDouble(scratch);
+    keel::Array<keel::f64> nc(cR * cC, 0.0, scratch.allocator());
     if (pp2.isEmpty()) {
         for (keel::usize i = 0; i < cR * cC; ++i)
-            nc[i] = c1 * v1.coefs.elemAsDouble(i);
+            nc[i] = c1 * c1v[i];
         return buildPP(v1.breaks, nc.as_ref(), cR, cC, v1.L, v1.d, mr);
     }
     PPView v2 = readPP(pp2);
@@ -349,12 +315,15 @@ Value fncmb(const Value &pp1, keel::f64 c1, const Value &pp2, keel::f64 c2,
     if (v1.breaks.numel() != v2.breaks.numel())
         throw Error("fncmb: pp1 and pp2 must have same breaks",
                     0, 0, "fncmb", "", "numkit:fncmb:breaks");
-    for (keel::usize i = 0; i < v1.breaks.numel(); ++i)
-        if (v1.breaks.elemAsDouble(i) != v2.breaks.elemAsDouble(i))
+    const auto b1v = v1.breaks.viewDouble(scratch);
+    const auto b2v = v2.breaks.viewDouble(scratch);
+    for (keel::usize i = 0; i < b1v.size(); ++i)
+        if (b1v[i] != b2v[i])
             throw Error("fncmb: pp1 and pp2 must have same breaks",
                         0, 0, "fncmb", "", "numkit:fncmb:breaks");
+    const auto c2v = v2.coefs.viewDouble(scratch);
     for (keel::usize i = 0; i < cR * cC; ++i)
-        nc[i] = c1 * v1.coefs.elemAsDouble(i) + c2 * v2.coefs.elemAsDouble(i);
+        nc[i] = c1 * c1v[i] + c2 * c2v[i];
     return buildPP(v1.breaks, nc.as_ref(), cR, cC, v1.L, v1.d, mr);
 }
 
@@ -370,12 +339,8 @@ Value fnbrk(const Value &pp, keel::StringRef part_in, keel::Allocator *mr)
             keel::String sv = v.toString();
             return Value::fromString(sv.as_ref(), mr);
         }
-        const auto &d = v.dims();
-        Value out = Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
-        const keel::usize n = v.numel();
-        if (n == 0) return out;
-        keel::f64 *od = out.doubleDataMut();
-        for (keel::usize i = 0; i < n; ++i) od[i] = v.elemAsDouble(i);
+        Value out = Value::forDims(v.dims(), ValueType::DOUBLE, mr);
+        v.copyAsDouble(out.doubleDataMut());
         return out;
     };
     if (part == "form")   return copyV(pp.field("form"));
@@ -387,8 +352,6 @@ Value fnbrk(const Value &pp, keel::StringRef part_in, keel::Allocator *mr)
         return Value::scalar(pp.field("order").toScalar(), mr);
     if (part == "dim"    || part == "d")
         return Value::scalar(pp.field("dim").toScalar(), mr);
-    // Unknown part names fall back to the breaks in the reference
-    // (probe78 S13); keep that acceptance instead of erroring.
     return copyV(pp.field("breaks"));
 }
 

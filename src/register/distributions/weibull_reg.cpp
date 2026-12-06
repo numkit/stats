@@ -1,24 +1,13 @@
-// toolboxes/signal/src/distributions/weibull_reg.cpp
-//
-// CallContext register half of distributions/weibull.cpp (Phase 2b compute/register split).
-// Engine-coupled glue: marshals CallContext args/outs into the engine-free
-// compute API declared in the headers below. See project_layering_refactor.
 #include <keel/core.h>
 #include <keel/ref.h>
-#include <numkit/sys/plugin.hpp>
-#include <numkit/builtin/datafun.hpp>
 #include <numkit/stats/distributions/weibull.hpp>
+#include <numkit/sys/plugin.hpp>
+#include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include "distributions/dist_helpers.hpp"
-#include "distributions/weibull_detail.hpp"
-#include <numkit/value/error.hpp>
-#include <numkit/value/argcheck.hpp>
 
-
-namespace numkit::stats {
-
-namespace detail {
+namespace numkit::stats::detail {
 
 namespace {
 inline keel::f64 argA(keel::ArrayRef<Value> args, keel::usize i) {
@@ -27,7 +16,7 @@ inline keel::f64 argA(keel::ArrayRef<Value> args, keel::usize i) {
 inline keel::f64 argB(keel::ArrayRef<Value> args, keel::usize i) {
     return (args.size() > i && !args[i].isEmpty()) ? args[i].toScalar() : 1.0;
 }
-}
+} // namespace
 
 void wblpdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
@@ -36,10 +25,8 @@ void wblpdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
     Value ha, hb;
     const Value &a = dist_param(args, 1, 1.0, mr, ha);
     const Value &b = dist_param(args, 2, 1.0, mr, hb);
-    if (a.isScalar() && b.isScalar())
-        outs[0] = wblpdf(args[0], a.toScalar(), b.toScalar(), mr);
-    else
-        outs[0] = broadcast_dist3(args[0], a, b, mr, "wblpdf", wblpdfK);
+    outs[0] = broadcast_dist3(args[0], a, b, mr, "wblpdf",
+                              [](keel::f64 x, keel::f64 pa, keel::f64 pb) { return stem::stats::wbl_pdf(x, pa, pb); });
 }
 
 void wblcdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -53,9 +40,8 @@ void wblcdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
     Value ha, hb;
     const Value &a = dist_param(s, 1, 1.0, mr, ha);
     const Value &b = dist_param(s, 2, 1.0, mr, hb);
-    Value v = (a.isScalar() && b.isScalar())
-                  ? wblcdf(s[0], a.toScalar(), b.toScalar(), mr)
-                  : broadcast_dist3(s[0], a, b, mr, "wblcdf", wblcdfK);
+    Value v = broadcast_dist3(s[0], a, b, mr, "wblcdf",
+                              [](keel::f64 x, keel::f64 pa, keel::f64 pb) { return stem::stats::wbl_cdf(x, pa, pb); });
     if (upper) applyUpperInPlace(v);
     outs[0] = keel::move(v);
 }
@@ -67,10 +53,8 @@ void wblinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutAr
     Value ha, hb;
     const Value &a = dist_param(args, 1, 1.0, mr, ha);
     const Value &b = dist_param(args, 2, 1.0, mr, hb);
-    if (a.isScalar() && b.isScalar())
-        outs[0] = wblinv(args[0], a.toScalar(), b.toScalar(), mr);
-    else
-        outs[0] = broadcast_dist3(args[0], a, b, mr, "wblinv", wblinvK);
+    outs[0] = broadcast_dist3(args[0], a, b, mr, "wblinv",
+                              [](keel::f64 p, keel::f64 pa, keel::f64 pb) { return stem::stats::wbl_inv(p, pa, pb); });
 }
 
 void wblrnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -99,6 +83,4 @@ void wblstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArray
                        [](keel::f64 a, keel::f64 b) { return wblstat(a, b); });
 }
 
-} // namespace detail
-
-} // namespace numkit::stats
+} // namespace numkit::stats::detail

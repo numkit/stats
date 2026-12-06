@@ -13,9 +13,6 @@
 
 #include "dist_helpers.hpp"
 
-
-#include "uniform_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {

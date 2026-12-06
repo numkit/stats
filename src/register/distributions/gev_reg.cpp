@@ -11,8 +11,6 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include "distributions/dist_helpers.hpp"
-#include "distributions/gev_detail.hpp"
-#include <numkit/value/error.hpp>
 #include <numkit/value/argcheck.hpp>
 
 

@@ -1,31 +1,22 @@
-// toolboxes/stats/src/regress/regress.cpp
+// modules/stats/src/regress/regress.cpp
 //
 // OLS (regress), weighted/generalized least squares (lscov), and Ridge
 // regression, delegating numerical kernels to stem::stats.
 
 #include <keel/arena.h>
-#include <keel/tuple.h>
-#include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
-#include <stem/stats.h>
-
+#include <keel/tuple.h>
 #include <numkit/stats/regress/regress.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <stem/stats.h>
 
 #include "regress_detail.hpp"
 
 namespace numkit::stats {
 
 namespace {
-
-void copyToF64(const Value &v, keel::Array<keel::f64> &out)
-{
-    const keel::usize n = v.numel();
-    out.resize(n);
-    for (keel::usize i = 0; i < n; ++i) out[i] = v.elemAsDouble(i);
-}
 
 void regress_full_argcheck(const Value &y, const Value &X)
 {
@@ -74,9 +65,8 @@ regress_full(const Value &y, const Value &X, keel::f64 alpha, keel::Allocator *m
     const keel::usize p = X.dims().cols();
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> yv(scratch.allocator()), xv(scratch.allocator());
-    copyToF64(y, yv);
-    copyToF64(X, xv);
+    const auto yv = y.viewDouble(scratch);
+    const auto xv = X.viewMatDouble(scratch);
 
     Value bV     = Value::matrix(p, 1, ValueType::DOUBLE, mr);
     Value bintV  = Value::matrix(p, 2, ValueType::DOUBLE, mr);
@@ -85,7 +75,7 @@ regress_full(const Value &y, const Value &X, keel::f64 alpha, keel::Allocator *m
     Value statsV = Value::matrix(1, 4, ValueType::DOUBLE, mr);
 
     const auto rs_res = stem::stats::regress(
-        keel::MatRef<keel::f64>(xv.as_ref(), N, p), yv.as_ref(), alpha,
+        xv, yv, alpha,
         keel::MutArrayRef<keel::f64>(bV.doubleDataMut(), p),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bintV.doubleDataMut(), 2 * p), p, 2),
         keel::MutArrayRef<keel::f64>(rV.doubleDataMut(), N),
@@ -122,28 +112,26 @@ lscov(const Value &A, const Value &b, const Value &w, keel::Allocator *mr)
     const bool fullCov = weighted && (w.dims().rows() == N && w.dims().cols() == N && N > 1);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> av(scratch.allocator()), bv(scratch.allocator()), wv(scratch.allocator());
-    copyToF64(A, av);
-    copyToF64(b, bv);
-    if (weighted) copyToF64(w, wv);
+    const auto a_view = A.viewMatDouble(scratch);
+    const auto bv = b.viewDouble(scratch);
+    const auto wv = weighted ? w.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
 
     Value xV    = Value::matrix(p, 1, ValueType::DOUBLE, mr);
     Value stdxV = Value::matrix(p, 1, ValueType::DOUBLE, mr);
     Value SV    = Value::matrix(p, p, ValueType::DOUBLE, mr);
 
-    const keel::MatRef<keel::f64> a_view(av.as_ref(), N, p);
     const keel::MutArrayRef<keel::f64> x_out(xV.doubleDataMut(), p);
     const keel::MutArrayRef<keel::f64> stdx_out(stdxV.doubleDataMut(), p);
     const keel::MutMatRef<keel::f64> s_out(
         keel::MutArrayRef<keel::f64>(SV.doubleDataMut(), p * p), p, p);
 
     keel::Result<keel::f64> mse_res = fullCov
-        ? stem::stats::lscov(a_view, bv.as_ref(), keel::MatRef<keel::f64>(wv.as_ref(), N, N),
+        ? stem::stats::lscov(a_view, bv, keel::MatRef<keel::f64>(wv, N, N),
                              x_out, stdx_out, s_out, scratch.allocator())
         : (weighted
-            ? stem::stats::lscov(a_view, bv.as_ref(), wv.as_ref(),
+            ? stem::stats::lscov(a_view, bv, wv,
                                  x_out, stdx_out, s_out, scratch.allocator())
-            : stem::stats::lscov(a_view, bv.as_ref(),
+            : stem::stats::lscov(a_view, bv,
                                  x_out, stdx_out, s_out, scratch.allocator()));
     if (mse_res.is_err()) {
         if (mse_res.error().code == keel::ErrorCode::InvalidArgument)
@@ -161,20 +149,18 @@ lscov(const Value &A, const Value &b, const Value &w, keel::Allocator *mr)
 Value ridge(const Value &y, const Value &X, const Value &kVec, bool scaled, keel::Allocator *mr)
 {
     ridge_argcheck(y, X, kVec);
-    const keel::usize N = y.numel();
     const keel::usize p = X.dims().cols();
     const keel::usize Nk = kVec.numel();
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> yv(scratch.allocator()), xv(scratch.allocator()), kv(scratch.allocator());
-    copyToF64(y, yv);
-    copyToF64(X, xv);
-    copyToF64(kVec, kv);
+    const auto yv = y.viewDouble(scratch);
+    const auto xv = X.viewMatDouble(scratch);
+    const auto kv = kVec.viewDouble(scratch);
 
     const keel::usize outRows = scaled ? p : (p + 1);
     Value B = Value::matrix(outRows, Nk, ValueType::DOUBLE, mr);
     const keel::Error err = stem::stats::ridge(
-        keel::MatRef<keel::f64>(xv.as_ref(), N, p), yv.as_ref(), kv.as_ref(), scaled,
+        xv, yv, kv, scaled,
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(B.doubleDataMut(), outRows * Nk), outRows, Nk),
         scratch.allocator());
     if (err.code == keel::ErrorCode::Singular)

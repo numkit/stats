@@ -1,34 +1,19 @@
-// toolboxes/signal/src/distributions/rayleigh_reg.cpp
-//
-// CallContext register half of distributions/rayleigh.cpp (Phase 2b compute/register split).
-// Engine-coupled glue: marshals CallContext args/outs into the engine-free
-// compute API declared in the headers below. See project_layering_refactor.
 #include <keel/core.h>
 #include <keel/ref.h>
-#include <numkit/sys/plugin.hpp>
-#include <numkit/builtin/datafun.hpp>
 #include <numkit/stats/distributions/rayleigh.hpp>
+#include <numkit/sys/plugin.hpp>
+#include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include "distributions/dist_helpers.hpp"
-#include "distributions/rayleigh_detail.hpp"
-#include <numkit/value/error.hpp>
-#include <numkit/value/argcheck.hpp>
 
-
-namespace numkit::stats {
-
-namespace detail {
+namespace numkit::stats::detail {
 
 void raylpdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, 2, "raylpdf");
-    auto *mr = ctx.engine->allocator();
-    const Value &b = args[1];
-    if (b.isScalar())
-        outs[0] = raylpdf(args[0], b.toScalar(), mr);
-    else
-        outs[0] = broadcast_dist2(args[0], b, mr, "raylpdf", raylpdfK);
+    outs[0] = broadcast_dist2(args[0], args[1], ctx.engine->allocator(), "raylpdf",
+                              [](keel::f64 x, keel::f64 b) { return stem::stats::rayl_pdf(x, b); });
 }
 
 void raylcdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -36,12 +21,10 @@ void raylcdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
     argcheck::checkNargin(args.size(), 1, 3, "raylcdf");
     bool upper = false;
     const keel::ArrayRef<Value> a = args.slice(0, stripUpperFlag(args, upper));
-    if (a.size() < 2 || a.size() > 2)
+    if (a.size() != 2)
         throw Error("raylcdf: requires (x, b[, 'upper'])", 0, 0, "raylcdf", "", "numkit:raylcdf:nargin");
-    auto *mr = ctx.engine->allocator();
-    const Value &b = a[1];
-    Value v = b.isScalar() ? raylcdf(a[0], b.toScalar(), mr)
-                           : broadcast_dist2(a[0], b, mr, "raylcdf", raylcdfK);
+    Value v = broadcast_dist2(a[0], a[1], ctx.engine->allocator(), "raylcdf",
+                              [](keel::f64 x, keel::f64 b) { return stem::stats::rayl_cdf(x, b); });
     if (upper) applyUpperInPlace(v);
     outs[0] = keel::move(v);
 }
@@ -49,12 +32,8 @@ void raylcdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
 void raylinv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, 2, "raylinv");
-    auto *mr = ctx.engine->allocator();
-    const Value &b = args[1];
-    if (b.isScalar())
-        outs[0] = raylinv(args[0], b.toScalar(), mr);
-    else
-        outs[0] = broadcast_dist2(args[0], b, mr, "raylinv", raylinvK);
+    outs[0] = broadcast_dist2(args[0], args[1], ctx.engine->allocator(), "raylinv",
+                              [](keel::f64 p, keel::f64 b) { return stem::stats::rayl_inv(p, b); });
 }
 
 void raylrnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -73,6 +52,4 @@ void raylstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArra
                        [](keel::f64 b) { return raylstat(b); });
 }
 
-} // namespace detail
-
-} // namespace numkit::stats
+} // namespace numkit::stats::detail

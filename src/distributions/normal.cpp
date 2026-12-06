@@ -18,10 +18,6 @@
 
 #include "dist_helpers.hpp"            // stripUpperFlag / applyUpperInPlace
 
-
-
-#include "normal_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {
@@ -33,17 +29,17 @@ inline bool norm_argcheck(keel::f64 sigma) noexcept
 
 Value normpdf(const Value &x, keel::f64 mu, keel::f64 sigma, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return normpdfK(xi, mu, sigma); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::norm_pdf(xi, mu, sigma); }, mr);
 }
 
 Value normcdf(const Value &x, keel::f64 mu, keel::f64 sigma, keel::Allocator *mr)
 {
-    return elementwise(x, [=](keel::f64 xi) { return normcdfK(xi, mu, sigma); }, mr);
+    return elementwise(x, [=](keel::f64 xi) { return stem::stats::norm_cdf(xi, mu, sigma); }, mr);
 }
 
 Value norminv(const Value &p, keel::f64 mu, keel::f64 sigma, keel::Allocator *mr)
 {
-    return elementwise(p, [=](keel::f64 pi) { return norminvK(pi, mu, sigma); }, mr);
+    return elementwise(p, [=](keel::f64 pi) { return stem::stats::norm_inv(pi, mu, sigma); }, mr);
 }
 
 Value normrnd(::numkit::ops::RngContext &rng, keel::f64 mu, keel::f64 sigma, keel::usize rows, keel::usize cols, keel::Allocator *mr)

@@ -16,8 +16,6 @@
 #include <keel/random.h>
 #include <keel/math.h>
 
-#include "rician_detail.hpp"
-
 namespace numkit::stats {
 
 Value ricepdf(const Value &x, keel::f64 s, keel::f64 sigma, keel::Allocator *mr)

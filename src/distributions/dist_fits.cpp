@@ -9,9 +9,11 @@
 //   gpfit   — Generalised Pareto
 //   gevfit  — Generalised Extreme Value
 
+#include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/math.h>
 #include <keel/core.h>
+#include <keel/format.h>
 #include <keel/memory.h>
 #include <stem/stats.h>
 #include <numkit/stats/distributions/beta.hpp>
@@ -30,19 +32,34 @@ namespace numkit::stats {
 
 namespace {
 
-keel::Array<keel::f64> to_flat(const Value &x)
+void extract_cens_freq(const Value &censoring, const Value &freq, keel::usize n,
+                       const char *fn, const char *censMsg, const char *freqMsg,
+                       keel::ArenaTemp &scratch,
+                       keel::Array<keel::u8> &cens, keel::ArrayRef<keel::f64> &wf)
 {
-    keel::Array<keel::f64> v(x.numel());
-    for (keel::usize i = 0; i < v.size(); ++i) v[i] = x.elemAsDouble(i);
-    return v;
+    if (!censoring.isEmpty()) {
+        if (censoring.numel() != n)
+            throw Error(censMsg, 0, 0, fn, "", keel::format("numkit:{}:censLen", fn));
+        cens.resize(n);
+        const auto cv = censoring.viewDouble(scratch);
+        for (keel::usize i = 0; i < n; ++i)
+            cens[i] = cv[i] != 0.0 ? 1 : 0;
+    }
+    if (!freq.isEmpty()) {
+        if (freq.numel() != n)
+            throw Error(freqMsg, 0, 0, fn, "", keel::format("numkit:{}:freqLen", fn));
+        wf = freq.viewDouble(scratch);
+        for (keel::f64 w : wf) {
+            if (!(w >= 0.0))
+                throw Error(keel::format("{}: freq must be non-negative", fn),
+                            0, 0, fn, "", keel::format("numkit:{}:freqNeg", fn));
+        }
+    }
 }
 
 Value make_fit2_params(const stem::stats::Fit2Result &r, keel::Allocator *mr)
 {
-    auto out = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    out.doubleDataMut()[0] = r.p1;
-    out.doubleDataMut()[1] = r.p2;
-    return out;
+    return Value::fromRow<keel::f64>({r.p1, r.p2}, mr);
 }
 
 Value make_fit2_ci(const stem::stats::Fit2Result &r, keel::Allocator *mr)
@@ -59,7 +76,8 @@ Value make_fit2_ci(const stem::stats::Fit2Result &r, keel::Allocator *mr)
 stem::stats::Fit2Result run_gamfit(const Value &x, const Value &censoring, const Value &freq,
                                    keel::f64 alpha, bool compute_ci)
 {
-    auto xv = to_flat(x);
+    auto scratch = keel::get_scratch();
+    const auto xv = x.viewDouble(scratch);
     const keel::usize n = xv.size();
     if (n < 2)
         throw Error("gamfit: need at least 2 observations",
@@ -69,29 +87,12 @@ stem::stats::Fit2Result run_gamfit(const Value &x, const Value &censoring, const
             throw Error("gamfit: all observations must be positive",
                         0, 0, "gamfit", "", "numkit:gamfit:notPositive");
     }
-    keel::Array<keel::u8> cens;
-    keel::Array<keel::f64> wf;
-    if (!censoring.isEmpty()) {
-        if (censoring.numel() != n)
-            throw Error("gamfit: censoring length mismatch",
-                        0, 0, "gamfit", "", "numkit:gamfit:censLen");
-        cens.resize(n);
-        for (keel::usize i = 0; i < n; ++i)
-            cens[i] = censoring.elemAsDouble(i) != 0.0 ? 1 : 0;
-    }
-    if (!freq.isEmpty()) {
-        if (freq.numel() != n)
-            throw Error("gamfit: freq length mismatch",
-                        0, 0, "gamfit", "", "numkit:gamfit:freqLen");
-        wf.resize(n);
-        for (keel::usize i = 0; i < n; ++i) {
-            wf[i] = freq.elemAsDouble(i);
-            if (!(wf[i] >= 0.0))
-                throw Error("gamfit: freq must be non-negative",
-                            0, 0, "gamfit", "", "numkit:gamfit:freqNeg");
-        }
-    }
-    const auto res = stem::stats::gamfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci);
+    keel::Array<keel::u8> cens(scratch.allocator());
+    keel::ArrayRef<keel::f64> wf;
+    extract_cens_freq(censoring, freq, n, "gamfit",
+                      "gamfit: censoring length mismatch", "gamfit: freq length mismatch",
+                      scratch, cens, wf);
+    const auto res = stem::stats::gamfit(xv, cens.as_ref(), wf, alpha, compute_ci);
     if (!res.is_ok())
         throw Error("gamfit: need at least 2 uncensored observations",
                     0, 0, "gamfit", "", "numkit:gamfit:tooFewUncens");
@@ -101,7 +102,8 @@ stem::stats::Fit2Result run_gamfit(const Value &x, const Value &censoring, const
 stem::stats::Fit2Result run_wblfit(const Value &x, const Value &censoring, const Value &freq,
                                    keel::f64 alpha, bool compute_ci)
 {
-    auto xv = to_flat(x);
+    auto scratch = keel::get_scratch();
+    const auto xv = x.viewDouble(scratch);
     const keel::usize n = xv.size();
     if (n < 2)
         throw Error("wblfit: need at least 2 observations",
@@ -111,35 +113,19 @@ stem::stats::Fit2Result run_wblfit(const Value &x, const Value &censoring, const
             throw Error("wblfit: all observations must be positive",
                         0, 0, "wblfit", "", "numkit:wblfit:notPositive");
     }
-    keel::Array<keel::u8> cens;
-    keel::Array<keel::f64> wf;
-    if (!censoring.isEmpty()) {
-        if (censoring.numel() != n)
-            throw Error("wblfit: censoring length mismatch",
-                        0, 0, "wblfit", "", "numkit:wblfit:censLen");
-        cens.resize(n);
-        for (keel::usize i = 0; i < n; ++i)
-            cens[i] = censoring.elemAsDouble(i) != 0.0 ? 1 : 0;
-    }
-    if (!freq.isEmpty()) {
-        if (freq.numel() != n)
-            throw Error("wblfit: freq length mismatch",
-                        0, 0, "wblfit", "", "numkit:wblfit:freqLen");
-        wf.resize(n);
-        for (keel::usize i = 0; i < n; ++i) {
-            wf[i] = freq.elemAsDouble(i);
-            if (!(wf[i] >= 0.0))
-                throw Error("wblfit: freq must be non-negative",
-                            0, 0, "wblfit", "", "numkit:wblfit:freqNeg");
-        }
-    }
-    return stem::stats::wblfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci)
+    keel::Array<keel::u8> cens(scratch.allocator());
+    keel::ArrayRef<keel::f64> wf;
+    extract_cens_freq(censoring, freq, n, "wblfit",
+                      "wblfit: censoring length mismatch", "wblfit: freq length mismatch",
+                      scratch, cens, wf);
+    return stem::stats::wblfit(xv, cens.as_ref(), wf, alpha, compute_ci)
         .value_or(stem::stats::Fit2Result{});
 }
 
 stem::stats::Fit2Result run_betafit(const Value &x, keel::f64 alpha, bool compute_ci)
 {
-    auto xv = to_flat(x);
+    auto scratch = keel::get_scratch();
+    const auto xv = x.viewDouble(scratch);
     if (xv.size() < 2)
         throw Error("betafit: need at least 2 observations",
                     0, 0, "betafit", "", "numkit:betafit:tooFewObs");
@@ -148,13 +134,14 @@ stem::stats::Fit2Result run_betafit(const Value &x, keel::f64 alpha, bool comput
             throw Error("betafit: all observations must be in (0, 1)",
                         0, 0, "betafit", "", "numkit:betafit:outOfRange");
     }
-    return stem::stats::betafit(xv.as_ref(), alpha, compute_ci)
+    return stem::stats::betafit(xv, alpha, compute_ci)
         .value_or(stem::stats::Fit2Result{});
 }
 
 stem::stats::Fit2Result run_nbinfit(const Value &x, keel::f64 alpha, bool compute_ci)
 {
-    auto xv = to_flat(x);
+    auto scratch = keel::get_scratch();
+    const auto xv = x.viewDouble(scratch);
     if (xv.size() < 2)
         throw Error("nbinfit: need at least 2 observations",
                     0, 0, "nbinfit", "", "numkit:nbinfit:tooFewObs");
@@ -163,7 +150,7 @@ stem::stats::Fit2Result run_nbinfit(const Value &x, keel::f64 alpha, bool comput
             throw Error("nbinfit: observations must be non-negative integers",
                         0, 0, "nbinfit", "", "numkit:nbinfit:notInteger");
     }
-    const auto res = stem::stats::nbinfit(xv.as_ref(), alpha, compute_ci);
+    const auto res = stem::stats::nbinfit(xv, alpha, compute_ci);
     if (res.is_err() && res.error().code == keel::ErrorCode::Singular)
         throw Error("nbinfit: sample is under-dispersed (var ≤ mean); "
                     "MLE undefined for negative binomial",
@@ -174,7 +161,8 @@ stem::stats::Fit2Result run_nbinfit(const Value &x, keel::f64 alpha, bool comput
 stem::stats::Fit2Result run_evfit(const Value &x, const Value &censoring, const Value &freq,
                                   keel::f64 alpha, bool compute_ci)
 {
-    auto xv = to_flat(x);
+    auto scratch = keel::get_scratch();
+    const auto xv = x.viewDouble(scratch);
     const keel::usize n = xv.size();
     if (n < 2)
         throw Error("evfit: need at least 2 observations",
@@ -184,29 +172,12 @@ stem::stats::Fit2Result run_evfit(const Value &x, const Value &censoring, const 
             throw Error("evfit: observations must be finite",
                         0, 0, "evfit", "", "numkit:evfit:notFinite");
     }
-    keel::Array<keel::u8> cens;
-    keel::Array<keel::f64> wf;
-    if (!censoring.isEmpty()) {
-        if (censoring.numel() != n)
-            throw Error("evfit: censoring must match data length",
-                        0, 0, "evfit", "", "numkit:evfit:censLen");
-        cens.resize(n);
-        for (keel::usize i = 0; i < n; ++i)
-            cens[i] = censoring.elemAsDouble(i) != 0.0 ? 1 : 0;
-    }
-    if (!freq.isEmpty()) {
-        if (freq.numel() != n)
-            throw Error("evfit: freq must match data length",
-                        0, 0, "evfit", "", "numkit:evfit:freqLen");
-        wf.resize(n);
-        for (keel::usize i = 0; i < n; ++i) {
-            wf[i] = freq.elemAsDouble(i);
-            if (!(wf[i] >= 0.0))
-                throw Error("evfit: freq must be non-negative",
-                            0, 0, "evfit", "", "numkit:evfit:freqNeg");
-        }
-    }
-    const auto res = stem::stats::evfit(xv.as_ref(), cens.as_ref(), wf.as_ref(), alpha, compute_ci);
+    keel::Array<keel::u8> cens(scratch.allocator());
+    keel::ArrayRef<keel::f64> wf;
+    extract_cens_freq(censoring, freq, n, "evfit",
+                      "evfit: censoring must match data length", "evfit: freq must match data length",
+                      scratch, cens, wf);
+    const auto res = stem::stats::evfit(xv, cens.as_ref(), wf, alpha, compute_ci);
     if (res.is_err()) {
         if (res.error().code == keel::ErrorCode::Singular)
             throw Error("evfit: zero variance (data constant)",
@@ -219,7 +190,8 @@ stem::stats::Fit2Result run_evfit(const Value &x, const Value &censoring, const 
 
 stem::stats::Fit2Result run_gpfit(const Value &x, keel::f64 alpha, bool compute_ci)
 {
-    auto xv = to_flat(x);
+    auto scratch = keel::get_scratch();
+    const auto xv = x.viewDouble(scratch);
     if (xv.size() < 2)
         throw Error("gpfit: need at least 2 observations",
                     0, 0, "gpfit", "", "numkit:gpfit:tooFewObs");
@@ -229,13 +201,14 @@ stem::stats::Fit2Result run_gpfit(const Value &x, keel::f64 alpha, bool compute_
                         "(threshold θ = 0 assumed)",
                         0, 0, "gpfit", "", "numkit:gpfit:invalidData");
     }
-    return stem::stats::gpfit(xv.as_ref(), alpha, compute_ci)
+    return stem::stats::gpfit(xv, alpha, compute_ci)
         .value_or(stem::stats::Fit2Result{});
 }
 
 stem::stats::Fit3Result run_gevfit(const Value &x, keel::f64 alpha, bool compute_ci)
 {
-    auto xv = to_flat(x);
+    auto scratch = keel::get_scratch();
+    const auto xv = x.viewDouble(scratch);
     if (xv.size() < 3)
         throw Error("gevfit: need at least 3 observations",
                     0, 0, "gevfit", "", "numkit:gevfit:tooFewObs");
@@ -244,7 +217,7 @@ stem::stats::Fit3Result run_gevfit(const Value &x, keel::f64 alpha, bool compute
             throw Error("gevfit: observations must be finite",
                         0, 0, "gevfit", "", "numkit:gevfit:notFinite");
     }
-    return stem::stats::gevfit(xv.as_ref(), alpha, compute_ci)
+    return stem::stats::gevfit(xv, alpha, compute_ci)
         .value_or(stem::stats::Fit3Result{});
 }
 

@@ -65,14 +65,11 @@ GlmfitResult glmfit(const Value &X, const Value &y,
     glmfit_argcheck(X, n, p);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> xv(n * p_in, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < n * p_in; ++i) xv[i] = X.elemAsDouble(i);
-    keel::Array<keel::f64> yv(n, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < n; ++i) yv[i] = y.elemAsDouble(i);
+    const auto xv = X.viewMatDouble(scratch);
+    const auto yv = y.viewDouble(scratch);
 
     auto fit_res = stem::stats::glmfit(
-        keel::MatRef<keel::f64>(xv.as_ref(), n, p_in), yv.as_ref(),
-        toKeelDist(distr), toKeelLink(link), scratch.allocator());
+        xv, yv, toKeelDist(distr), toKeelLink(link), scratch.allocator());
     stem::stats::GlmFitOut fit = fit_res.is_ok()
         ? keel::move(*fit_res)
         : stem::stats::GlmFitOut(scratch.allocator());
@@ -124,13 +121,11 @@ Value glmval(const Value &b, const Value &X, GlmLink link, keel::Allocator *mr)
     if (m == 0) return out;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> bv(p, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < p; ++i) bv[i] = b.elemAsDouble(i);
-    keel::Array<keel::f64> xv(m * p_in, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < m * p_in; ++i) xv[i] = X.elemAsDouble(i);
+    const auto bv = b.viewDouble(scratch);
+    const auto xv = X.viewMatDouble(scratch);
 
     (void)stem::stats::glmval(
-        bv.as_ref(), keel::MatRef<keel::f64>(xv.as_ref(), m, p_in), toKeelLink(link),
+        bv, xv, toKeelLink(link),
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m));
     return out;
 }

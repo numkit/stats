@@ -14,8 +14,6 @@
 
 #include "dist_helpers.hpp"
 
-#include "gp_detail.hpp"
-
 namespace numkit::stats {
 
 Value gppdf(const Value &x, keel::f64 k, keel::f64 sigma, keel::f64 theta, keel::Allocator *mr)

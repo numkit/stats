@@ -16,8 +16,6 @@
 
 #include <keel/random.h>
 
-#include "nakagami_detail.hpp"
-
 namespace numkit::stats {
 
 Value nakapdf(const Value &x, keel::f64 mu, keel::f64 omega, keel::Allocator *mr)

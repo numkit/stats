@@ -1,20 +1,18 @@
-// toolboxes/stats/src/cluster/distance.cpp
+// modules/stats/src/cluster/distance.cpp
 //
 // Pairwise distances (pdist, pdist2, pdist2_topk, squareform, mahal)
 // delegating pure numerical kernels to stem::stats.
 
-#include <keel/arena.h>
 #include <keel/algo.h>
+#include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/math.h>
 #include <keel/memory.h>
-#include <stem/stats.h>
 #include <numkit/stats/cluster/distance.hpp>
-
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
-
+#include <stem/stats.h>
 
 #include "distance_detail.hpp"
 
@@ -22,71 +20,44 @@ namespace numkit::stats {
 
 namespace {
 
-stem::stats::DistanceMetric toKeelMetric(Metric m) noexcept
+keel::ArrayRef<keel::f64> validateExtraParam(stem::stats::DistanceMetric m, keel::usize D,
+                                             const Value *C_opt, const char *fn,
+                                             keel::ArenaTemp &scratch)
 {
-    switch (m) {
-        case Metric::Euclidean:   return stem::stats::DistanceMetric::Euclidean;
-        case Metric::SqEuclidean: return stem::stats::DistanceMetric::SqEuclidean;
-        case Metric::Cityblock:   return stem::stats::DistanceMetric::Cityblock;
-        case Metric::Chebychev:   return stem::stats::DistanceMetric::Chebychev;
-        case Metric::Minkowski:   return stem::stats::DistanceMetric::Minkowski;
-        case Metric::Cosine:      return stem::stats::DistanceMetric::Cosine;
-        case Metric::Correlation: return stem::stats::DistanceMetric::Correlation;
-        case Metric::Hamming:     return stem::stats::DistanceMetric::Hamming;
-        case Metric::Jaccard:     return stem::stats::DistanceMetric::Jaccard;
-        case Metric::Mahalanobis: return stem::stats::DistanceMetric::Mahalanobis;
-        case Metric::Seuclidean:  return stem::stats::DistanceMetric::Seuclidean;
-        case Metric::Spearman:    return stem::stats::DistanceMetric::Spearman;
-    }
-    return stem::stats::DistanceMetric::Euclidean;
-}
-
-keel::Array<keel::f64> readColMajor(const Value &v, keel::Allocator *alloc)
-{
-    const keel::usize n = v.numel();
-    keel::Array<keel::f64> out(n, 0.0, alloc);
-    for (keel::usize i = 0; i < n; ++i) out[i] = v.elemAsDouble(i);
-    return out;
-}
-
-void validateExtraParam(Metric m, keel::usize D, const Value *C_opt, const char *fn,
-                        keel::Array<keel::f64> &extra)
-{
-    if (!C_opt) return;
-    if (m == Metric::Mahalanobis) {
+    if (!C_opt) return {};
+    if (m == stem::stats::DistanceMetric::Mahalanobis) {
         if (C_opt->dims().rows() != D || C_opt->dims().cols() != D)
             throw Error(keel::format("{}: mahalanobis covariance C must be D×D", fn),
                         0, 0, fn, "", keel::format("numkit:{}:mahal", fn));
-        extra.resize(D * D);
-        for (keel::usize i = 0; i < D * D; ++i) extra[i] = C_opt->elemAsDouble(i);
-    } else if (m == Metric::Seuclidean) {
+        return C_opt->viewDouble(scratch);
+    }
+    if (m == stem::stats::DistanceMetric::Seuclidean) {
         if (C_opt->numel() != D)
             throw Error(keel::format("{}: seuclidean scale must have one element per column", fn),
                         0, 0, fn, "", keel::format("numkit:{}:seuclidean", fn));
-        extra.resize(D);
-        for (keel::usize i = 0; i < D; ++i) extra[i] = C_opt->elemAsDouble(i);
+        return C_opt->viewDouble(scratch);
     }
+    return {};
 }
 
 } // namespace
 
 Value pdist(const Value &X, keel::StringRef metric, keel::f64 p, const Value *C_opt, keel::Allocator *mr)
 {
-    const Metric m = parse_metric(metric);
+    const auto m = parse_distance_metric(metric);
     const keel::usize M = X.dims().rows();
     const keel::usize D = X.dims().cols();
     if (M < 2) return Value::matrix(1, 0, ValueType::DOUBLE, mr);
 
     const keel::usize Npairs = M * (M - 1) / 2;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> extra(scratch.allocator());
-    validateExtraParam(m, D, C_opt, "pdist", extra);
-    const auto xv = readColMajor(X, scratch.allocator());
+    const auto extra = validateExtraParam(m, D, C_opt, "pdist", scratch);
+    const auto xv = X.viewMatDouble(scratch);
 
     Value out = Value::matrix(1, Npairs, ValueType::DOUBLE, mr);
     if (D == 0) return out;
     const keel::Error err = stem::stats::pdist(
-        keel::MatRef<keel::f64>(xv.as_ref(), M, D), toKeelMetric(m), p, extra.as_ref(),
+        xv, m, p, extra,
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), Npairs),
         scratch.allocator());
     if (err.code == keel::ErrorCode::Singular)
@@ -102,7 +73,7 @@ Value pdist(const Value &X, keel::StringRef metric, keel::f64 p, keel::Allocator
 
 Value pdist2(const Value &X, const Value &Y, keel::StringRef metric, keel::f64 p, const Value *C_opt, keel::Allocator *mr)
 {
-    const Metric m = parse_metric(metric);
+    const auto m = parse_distance_metric(metric);
     if (X.dims().cols() != Y.dims().cols())
         throw Error("pdist2: column counts must match", 0, 0, "pdist2", "", "numkit:pdist2:size");
     const keel::usize Mx = X.dims().rows();
@@ -112,15 +83,12 @@ Value pdist2(const Value &X, const Value &Y, keel::StringRef metric, keel::f64 p
     if (Mx == 0 || My == 0 || Dx == 0) return out;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> extra(scratch.allocator());
-    validateExtraParam(m, Dx, C_opt, "pdist2", extra);
-    const auto xv = readColMajor(X, scratch.allocator());
-    const auto yv = readColMajor(Y, scratch.allocator());
+    const auto extra = validateExtraParam(m, Dx, C_opt, "pdist2", scratch);
+    const auto xv = X.viewMatDouble(scratch);
+    const auto yv = Y.viewMatDouble(scratch);
 
     const keel::Error err = stem::stats::pdist2(
-        keel::MatRef<keel::f64>(xv.as_ref(), Mx, Dx),
-        keel::MatRef<keel::f64>(yv.as_ref(), My, Dx),
-        toKeelMetric(m), p, extra.as_ref(),
+        xv, yv, m, p, extra,
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), Mx * My), Mx, My),
         scratch.allocator());
     if (err.code == keel::ErrorCode::Singular)
@@ -187,22 +155,20 @@ Value squareform(const Value &d, keel::Allocator *mr)
         if (N * (N - 1) / 2 != n)
             throw Error("squareform: vector length must be triangular number",
                         0, 0, "squareform", "", "numkit:squareform:size");
-        const auto dv = readColMajor(d, scratch.allocator());
+        const auto dv = d.viewDouble(scratch);
         Value out = Value::matrix(N, N, ValueType::DOUBLE, mr);
         (void)stem::stats::squareform_to_matrix(
-            dv.as_ref(),
-            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), N * N), N, N));
+            dv, keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), N * N), N, N));
         return out;
     }
     if (r != c)
         throw Error("squareform: matrix must be square", 0, 0, "squareform", "", "numkit:squareform:size");
     const keel::usize N = r;
     const keel::usize npairs = N * (N - 1) / 2;
-    const auto mv = readColMajor(d, scratch.allocator());
+    const auto mv = d.viewMatDouble(scratch);
     Value out = Value::matrix(1, npairs, ValueType::DOUBLE, mr);
     (void)stem::stats::squareform_to_condensed(
-        keel::MatRef<keel::f64>(mv.as_ref(), N, N),
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), npairs));
+        mv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), npairs));
     return out;
 }
 
@@ -221,12 +187,10 @@ Value mahal(const Value &Y, const Value &X, keel::Allocator *mr)
     Value out = Value::matrix(My, 1, ValueType::DOUBLE, mr);
     if (My == 0 || D == 0) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = readColMajor(X, scratch.allocator());
-    const auto yv = readColMajor(Y, scratch.allocator());
+    const auto xv = X.viewMatDouble(scratch);
+    const auto yv = Y.viewMatDouble(scratch);
     (void)stem::stats::mahal_qr(
-        keel::MatRef<keel::f64>(xv.as_ref(), Mx, D),
-        keel::MatRef<keel::f64>(yv.as_ref(), My, D),
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), My),
+        xv, yv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), My),
         scratch.allocator());
     return out;
 }

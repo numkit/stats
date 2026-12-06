@@ -974,7 +974,7 @@ enum class CorrcoefRows { All, Complete, Pairwise };
 // columns are non-NaN, with the means AND the standard deviations taken
 // over exactly those common rows. Also optionally fills MCounts with the
 // per-pair non-NaN sample count m_ij for pairwise p-values and CIs.
-Value corrcoefPairwiseWithCounts(const Value &X, Value *MCounts,
+[[maybe_unused]] Value corrcoefPairwiseWithCounts(const Value &X, Value *MCounts,
                                  keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -1017,11 +1017,6 @@ Value corrcoefPairwiseWithCounts(const Value &X, Value *MCounts,
             o[i + j * p] = rij;
         }
     return out;
-}
-
-[[maybe_unused]] Value corrcoefPairwise(const Value &X, keel::Allocator *mr)
-{
-    return corrcoefPairwiseWithCounts(X, nullptr, mr);
 }
 
 // Complex correlation matrix R for 1-arg X (n x p) or 2-arg (x, y).
@@ -1096,13 +1091,6 @@ Value corrcoefComplexMatrix(const Value &X, keel::Allocator *mr)
         md[n + i] = y.isComplex() ? y.complexData()[i] : keel::c64(y.elemAsDouble(i), 0.0);
     }
     return corrcoefComplexMatrix(M, mr);
-}
-
-[[maybe_unused]] Value corrcoefScalarOne(keel::Allocator *mr)
-{
-    auto R = Value::matrix(1, 1, ValueType::DOUBLE, mr);
-    R.doubleDataMut()[0] = 1.0;
-    return R;
 }
 
 [[maybe_unused]] Value corrcoefFromCov(const Value &C, keel::Allocator *mr)

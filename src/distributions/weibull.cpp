@@ -16,8 +16,6 @@
 
 #include <keel/random.h>
 
-#include "weibull_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {

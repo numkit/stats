@@ -1,25 +1,14 @@
-// toolboxes/signal/src/distributions/normal_reg.cpp
-//
-// CallContext register half of distributions/normal.cpp (Phase 2b compute/register split).
-// Engine-coupled glue: marshals CallContext args/outs into the engine-free
-// compute API declared in the headers below. See project_layering_refactor.
-#include <keel/array.h>
+#include <keel/arena.h>
 #include <keel/core.h>
 #include <keel/ref.h>
-#include <numkit/sys/plugin.hpp>
-#include <numkit/builtin/datafun.hpp>  // RngContext + rand/randn/randi/randperm (session-scoped, no global/mutex)
 #include <numkit/stats/distributions/normal.hpp>
+#include <numkit/sys/plugin.hpp>
+#include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
-#include "distributions/dist_helpers.hpp"            // stripUpperFlag / applyUpperInPlace
-#include "distributions/normal_detail.hpp"
-#include <numkit/value/error.hpp>
-#include <numkit/value/argcheck.hpp>
+#include "distributions/dist_helpers.hpp"
 
-
-namespace numkit::stats {
-
-namespace detail {
+namespace numkit::stats::detail {
 
 void normpdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
@@ -28,7 +17,8 @@ void normpdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
     Value hmu, hsig;
     const Value &mu  = dist_param(args, 1, 0.0, mr, hmu);
     const Value &sig = dist_param(args, 2, 1.0, mr, hsig);
-    outs[0] = broadcast_dist3(args[0], mu, sig, mr, "normpdf", normpdfK);
+    outs[0] = broadcast_dist3(args[0], mu, sig, mr, "normpdf",
+                              [](keel::f64 x, keel::f64 m, keel::f64 s) { return stem::stats::norm_pdf(x, m, s); });
 }
 
 void normcdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -40,7 +30,8 @@ void normcdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
     Value hmu, hsig;
     const Value &mu  = dist_param(a, 1, 0.0, mr, hmu);
     const Value &sig = dist_param(a, 2, 1.0, mr, hsig);
-    Value v = broadcast_dist3(a[0], mu, sig, mr, "normcdf", normcdfK);
+    Value v = broadcast_dist3(a[0], mu, sig, mr, "normcdf",
+                              [](keel::f64 x, keel::f64 m, keel::f64 s) { return stem::stats::norm_cdf(x, m, s); });
     if (upper) applyUpperInPlace(v);
     outs[0] = keel::move(v);
 }
@@ -52,61 +43,49 @@ void norminv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
     Value hmu, hsig;
     const Value &mu  = dist_param(args, 1, 0.0, mr, hmu);
     const Value &sig = dist_param(args, 2, 1.0, mr, hsig);
-    outs[0] = broadcast_dist3(args[0], mu, sig, mr, "norminv", norminvK);
+    outs[0] = broadcast_dist3(args[0], mu, sig, mr, "norminv",
+                              [](keel::f64 p, keel::f64 m, keel::f64 s) { return stem::stats::norm_inv(p, m, s); });
 }
 
 void normrnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 2, "normrnd");  // no max: trailing size args (N-D tail; nk caps at two — bugs/opened/stats/rnd-nd-size-tails.md)
+    argcheck::checkNargin(args.size(), 2, "normrnd");
     auto *mr = ctx.engine->allocator();
     const Value &muVal = args[0];
     const Value &sigVal = args[1];
     if (muVal.isScalar() && sigVal.isScalar()) {
-        const keel::f64 mu = muVal.toScalar();
-        const keel::f64 sigma = sigVal.toScalar();
         keel::usize rows, cols;
         parse_rng_size(args, 2, rows, cols, "normrnd");
-        outs[0] = reshape_rng_nd(normrnd(ctx.engine->rng(), mu, sigma, rows, cols, mr), args, 2, mr, "normrnd");
+        outs[0] = reshape_rng_nd(normrnd(ctx.engine->rng(), muVal.toScalar(), sigVal.toScalar(), rows, cols, mr), args, 2, mr, "normrnd");
         return;
     }
     const keel::usize nmu = muVal.numel();
     const keel::usize nsig = sigVal.numel();
+    const Value &ref = (nmu >= nsig) ? muVal : sigVal;
     keel::usize rows = 0, cols = 0;
-    if (args.size() > 2) {
+    if (args.size() > 2)
         parse_rng_size(args, 2, rows, cols, "normrnd");
-    } else {
-        const Value &ref = (nmu >= nsig) ? muVal : sigVal;
-        rows = ref.dims().rows();
-        cols = ref.dims().cols();
-        for (keel::i32 d = 2; d < ref.dims().ndim(); ++d)
-            cols *= ref.dims().dim(d);
-    }
-    const keel::usize n = rows * cols;
+    const keel::usize n = (args.size() > 2) ? (rows * cols) : ref.numel();
     if ((nmu != 1 && nmu != n) || (nsig != 1 && nsig != n))
         throw Error("normrnd: Non-scalar arguments must match in size.",
                     0, 0, "normrnd", "", "numkit:normrnd:size");
-    auto out = Value::matrix(rows, cols, ValueType::DOUBLE, mr);
-    keel::f64 *od = out.doubleDataMut();
-    auto &rng = ctx.engine->rng();
-    for (keel::usize i = 0; i < n; ++i) {
-        const keel::f64 m = muVal.elemAsDouble(nmu == 1 ? 0 : i);
-        const keel::f64 s = sigVal.elemAsDouble(nsig == 1 ? 0 : i);
-        od[i] = (s < 0.0) ? keel::Limits<keel::f64>::quiet_nan()
-                          : (m + s * rng.nextNormal());
-    }
-    if (args.size() > 2) {
-        outs[0] = reshape_rng_nd(keel::move(out), args, 2, mr, "normrnd");
-    } else {
-        const Value &ref = (nmu >= nsig) ? muVal : sigVal;
-        if (ref.dims().ndim() > 2) {
-            keel::Array<keel::usize> shape(ref.dims().ndim());
-            for (keel::i32 d = 0; d < ref.dims().ndim(); ++d)
-                shape[d] = ref.dims().dim(d);
-            outs[0] = builtin::reshape(keel::move(out), keel::ArrayRef<keel::usize>(shape.data(), shape.size()), mr);
-        } else {
-            outs[0] = keel::move(out);
+    Value out = (args.size() > 2) ? Value::matrix(rows, cols, ValueType::DOUBLE, mr)
+                                  : Value::forDims(ref.dims(), ValueType::DOUBLE, mr);
+    if (n > 0) {
+        keel::f64 *od = out.doubleDataMut();
+        auto &rng = ctx.engine->rng();
+        auto scratch = keel::get_scratch();
+        const auto mv = muVal.viewDouble(scratch);
+        const auto sv = sigVal.viewDouble(scratch);
+        for (keel::usize i = 0; i < n; ++i) {
+            const keel::f64 m = mv[nmu == 1 ? 0 : i];
+            const keel::f64 s = sv[nsig == 1 ? 0 : i];
+            od[i] = (s < 0.0) ? keel::Limits<keel::f64>::quiet_nan()
+                              : (m + s * rng.nextNormal());
         }
     }
+    outs[0] = (args.size() > 2) ? reshape_rng_nd(keel::move(out), args, 2, mr, "normrnd")
+                                : keel::move(out);
 }
 
 void normstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -116,6 +95,4 @@ void normstat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArra
                        [](keel::f64 mu, keel::f64 sigma) { return normstat(mu, sigma); });
 }
 
-} // namespace detail
-
-} // namespace numkit::stats
+} // namespace numkit::stats::detail

@@ -15,8 +15,6 @@
 
 #include "dist_helpers.hpp"
 
-#include "negbin_detail.hpp"
-
 namespace numkit::stats {
 
 Value nbinpdf(const Value &k, keel::f64 r, keel::f64 p, keel::Allocator *mr)

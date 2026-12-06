@@ -14,10 +14,6 @@
 
 #include "dist_helpers.hpp"
 
-
-
-#include "rayleigh_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {

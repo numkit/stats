@@ -18,9 +18,16 @@
 
 #include <keel/random.h>
 
-#include "hypergeom_detail.hpp"
-
 namespace numkit::stats {
+
+namespace {
+inline bool params_valid(keel::f64 M, keel::f64 K, keel::f64 N) noexcept
+{
+    return M >= 0.0 && K >= 0.0 && N >= 0.0
+        && keel::floor(M) == M && keel::floor(K) == K && keel::floor(N) == N
+        && K <= M && N <= M;
+}
+} // namespace
 
 Value hygepdf(const Value &k, keel::f64 M, keel::f64 K, keel::f64 N, keel::Allocator *mr)
 {
@@ -44,8 +51,8 @@ Value hygernd(::numkit::ops::RngContext &rng, keel::f64 M, keel::f64 K, keel::f6
     if (!params_valid(M, K, N) || rows * cols == 0) return out;
     keel::f64 *od = out.doubleDataMut();
     const keel::usize cnt = rows * cols;
-    // Inverse-cdf walk per draw. M, K, N fixed so the walk is fast.
-    for (keel::usize i = 0; i < cnt; ++i) od[i] = hyge_inv_scalar(keel::random::uniform_f64(gen), M, K, N);
+    for (keel::usize i = 0; i < cnt; ++i)
+        od[i] = stem::stats::hyge_inv(keel::random::uniform_f64(gen), M, K, N);
     return out;
 }
 

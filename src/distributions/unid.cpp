@@ -16,8 +16,6 @@
 
 #include <keel/random.h>
 
-#include "unid_detail.hpp"
-
 namespace numkit::stats {
 
 Value unidpdf(const Value &k, keel::f64 N, keel::Allocator *mr)

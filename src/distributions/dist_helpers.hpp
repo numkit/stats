@@ -1,34 +1,52 @@
-// toolboxes/stats/src/distributions/dist_helpers.hpp
+// modules/stats/src/distributions/dist_helpers.hpp
 //
-// Shared helpers for the distribution-CDF adapters. Currently exposes
-// the `'upper'` flag detection that all MATLAB *cdf functions accept:
-//
-//   p = <dist>cdf(x, ..., 'upper')   →   1 - F(x; ...)
-//
-// Used by every cdf_reg adapter under toolboxes/stats/src/distributions/.
+// Shared N-D elementwise + parameter-broadcasting + RNG-sizing substrate for
+// all scalar probability distributions in numkit::stats.
 
 #pragma once
 
+#include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/math.h>
 #include <keel/core.h>
 #include <keel/format.h>
+#include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/string.h>
 #include <keel/utf8.h>
 #include <numkit/builtin/elmat.hpp>
+#include <numkit/ops/parallel_for.hpp>
+#include <numkit/ops/rng_context.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <stem/stats.h>
 
+namespace numkit::stats {
 
-namespace numkit::stats::detail {
+// Canonical N-D elementwise mapper into a fresh DOUBLE Value of identical shape.
+// Uses zero-copy f64 view when `x` is already DOUBLE and SIMD conversion into
+// thread-local scratch otherwise, with parallel_for for large arrays.
+template <typename Op>
+inline Value elementwise(const Value &x, Op op, keel::Allocator *mr)
+{
+    if (x.isScalar()) return Value::scalar(op(x.toScalar()), mr);
+    const keel::usize n = x.numel();
+    if (n == 0) return Value::forDims(x.dims(), ValueType::DOUBLE, mr);
+    Value out = Value::forDimsUninit(x.dims(), ValueType::DOUBLE, mr);
+    keel::f64 *od = out.doubleDataMut();
+    auto scratch = keel::get_scratch();
+    const auto xv = x.viewDouble(scratch);
+    const keel::f64 *xp = xv.data();
+    ::numkit::detail::parallel_for(n, 4096, [xp, od, op](keel::usize lo, keel::usize hi) {
+        for (keel::usize i = lo; i < hi; ++i)
+            od[i] = op(xp[i]);
+    });
+    return out;
+}
 
-// If the last positional arg is a string equal to 'upper' (any case),
-// strip it and set `upper = true`. Returns the effective trailing-arg
-// count. Adapters should consume args[0..count-1] for positional
-// parsing and ignore args[count..] (which is at most the 'upper' flag).
+namespace detail {
+
 inline keel::usize stripUpperFlag(keel::ArrayRef<Value> args, bool &upper)
 {
     upper = false;
@@ -44,8 +62,6 @@ inline keel::usize stripUpperFlag(keel::ArrayRef<Value> args, bool &upper)
     return args.size();
 }
 
-// Apply the upper-tail transform in place: y = 1 - y for every finite
-// element. NaN passes through unchanged.
 inline void applyUpperInPlace(Value &y)
 {
     if (y.type() != ValueType::DOUBLE) return;
@@ -58,18 +74,11 @@ inline void applyUpperInPlace(Value &y)
 }
 
 // ── *stat vectorisation helpers ───────────────────────────────────────
-//
-// Every `<dist>stat(args...)` returns `tuple<double, double>` (mean,
-// variance). MATLAB vectorises these element-wise with broadcasting
-// (equal sizes OR one scalar). The helpers below take a scalar impl
-// and apply the broadcasting boilerplate once.
-//
-// Edge: 0-dim scalar inputs use a fast path (no allocation).
 
 template <class Stat1>
 inline void emit_vec_stat_1arg(keel::ArrayRef<Value> args, keel::usize nargout,
-                                keel::MutArrayRef<Value> outs, keel::Allocator *mr,
-                                const char *fnName, Stat1 stat_impl)
+                               keel::MutArrayRef<Value> outs, keel::Allocator *mr,
+                               const char *fnName, Stat1 stat_impl)
 {
     if (args.empty())
         throw Error(keel::format("{}: requires 1 arg", fnName),
@@ -81,20 +90,19 @@ inline void emit_vec_stat_1arg(keel::ArrayRef<Value> args, keel::usize nargout,
         if (nargout > 1) outs[1] = Value::scalar(v, mr);
         return;
     }
-    const auto &d = p.dims();
-    Value out_m = d.is3D()
-        ? Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr)
-        : Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
-    Value out_v = d.is3D()
-        ? Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr)
-        : Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
-    keel::f64 *pm = out_m.doubleDataMut();
-    keel::f64 *pv = out_v.doubleDataMut();
     const keel::usize n = p.numel();
-    for (keel::usize i = 0; i < n; ++i) {
-        auto [m, v] = stat_impl(p.elemAsDouble(i));
-        pm[i] = m;
-        pv[i] = v;
+    Value out_m = Value::forDims(p.dims(), ValueType::DOUBLE, mr);
+    Value out_v = Value::forDims(p.dims(), ValueType::DOUBLE, mr);
+    if (n > 0) {
+        keel::f64 *pm = out_m.doubleDataMut();
+        keel::f64 *pv = out_v.doubleDataMut();
+        auto scratch = keel::get_scratch();
+        const auto pv_in = p.viewDouble(scratch);
+        for (keel::usize i = 0; i < n; ++i) {
+            auto [m, v] = stat_impl(pv_in[i]);
+            pm[i] = m;
+            pv[i] = v;
+        }
     }
     outs[0] = keel::move(out_m);
     if (nargout > 1) outs[1] = keel::move(out_v);
@@ -102,8 +110,8 @@ inline void emit_vec_stat_1arg(keel::ArrayRef<Value> args, keel::usize nargout,
 
 template <class Stat2>
 inline void emit_vec_stat_2arg(keel::ArrayRef<Value> args, keel::usize nargout,
-                                keel::MutArrayRef<Value> outs, keel::Allocator *mr,
-                                const char *fnName, Stat2 stat_impl)
+                               keel::MutArrayRef<Value> outs, keel::Allocator *mr,
+                               const char *fnName, Stat2 stat_impl)
 {
     if (args.size() < 2)
         throw Error(keel::format("{}: requires 2 args", fnName),
@@ -122,22 +130,20 @@ inline void emit_vec_stat_2arg(keel::ArrayRef<Value> args, keel::usize nargout,
         throw Error(keel::format("{}: args must be same size or scalar", fnName),
                     0, 0, fnName, "", "numkit:dim");
     const Value &ref = (na >= nb) ? av : bv;
-    const auto &d = ref.dims();
-    Value out_m = d.is3D()
-        ? Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr)
-        : Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
-    Value out_v = d.is3D()
-        ? Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr)
-        : Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
-    keel::f64 *pm = out_m.doubleDataMut();
-    keel::f64 *pv = out_v.doubleDataMut();
     const keel::usize n = ref.numel();
-    for (keel::usize i = 0; i < n; ++i) {
-        const keel::f64 a = av.elemAsDouble(na == 1 ? 0 : i);
-        const keel::f64 b = bv.elemAsDouble(nb == 1 ? 0 : i);
-        auto [m, v] = stat_impl(a, b);
-        pm[i] = m;
-        pv[i] = v;
+    Value out_m = Value::forDims(ref.dims(), ValueType::DOUBLE, mr);
+    Value out_v = Value::forDims(ref.dims(), ValueType::DOUBLE, mr);
+    if (n > 0 && na > 0 && nb > 0) {
+        keel::f64 *pm = out_m.doubleDataMut();
+        keel::f64 *pv = out_v.doubleDataMut();
+        auto scratch = keel::get_scratch();
+        const auto aa = av.viewDouble(scratch);
+        const auto bb = bv.viewDouble(scratch);
+        for (keel::usize i = 0; i < n; ++i) {
+            auto [m, v] = stat_impl(aa[na == 1 ? 0 : i], bb[nb == 1 ? 0 : i]);
+            pm[i] = m;
+            pv[i] = v;
+        }
     }
     outs[0] = keel::move(out_m);
     if (nargout > 1) outs[1] = keel::move(out_v);
@@ -145,8 +151,8 @@ inline void emit_vec_stat_2arg(keel::ArrayRef<Value> args, keel::usize nargout,
 
 template <class Stat3>
 inline void emit_vec_stat_3arg(keel::ArrayRef<Value> args, keel::usize nargout,
-                                keel::MutArrayRef<Value> outs, keel::Allocator *mr,
-                                const char *fnName, Stat3 stat_impl)
+                               keel::MutArrayRef<Value> outs, keel::Allocator *mr,
+                               const char *fnName, Stat3 stat_impl)
 {
     if (args.size() < 3)
         throw Error(keel::format("{}: requires 3 args", fnName),
@@ -156,55 +162,38 @@ inline void emit_vec_stat_3arg(keel::ArrayRef<Value> args, keel::usize nargout,
     const Value &cv = args[2];
     const keel::usize na = av.numel(), nb = bv.numel(), nc = cv.numel();
     const keel::usize nmax = keel::max({na, nb, nc});
-    if (nmax == 1) {
+    if (nmax == 1 && na == 1 && nb == 1 && nc == 1) {
         auto [m, v] = stat_impl(av.toScalar(), bv.toScalar(), cv.toScalar());
         outs[0] = Value::scalar(m, mr);
         if (nargout > 1) outs[1] = Value::scalar(v, mr);
         return;
     }
-    auto sizeOK = [&](keel::usize n){ return n == 1 || n == nmax; };
+    auto sizeOK = [&](keel::usize n) { return n == 1 || n == nmax; };
     if (!sizeOK(na) || !sizeOK(nb) || !sizeOK(nc))
         throw Error(keel::format("{}: args must be same size or scalar", fnName),
                     0, 0, fnName, "", "numkit:dim");
     const Value &ref = (na == nmax) ? av : (nb == nmax ? bv : cv);
-    const auto &d = ref.dims();
-    Value out_m = d.is3D()
-        ? Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr)
-        : Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
-    Value out_v = d.is3D()
-        ? Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr)
-        : Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
-    keel::f64 *pm = out_m.doubleDataMut();
-    keel::f64 *pv = out_v.doubleDataMut();
-    for (keel::usize i = 0; i < nmax; ++i) {
-        const keel::f64 a = av.elemAsDouble(na == 1 ? 0 : i);
-        const keel::f64 b = bv.elemAsDouble(nb == 1 ? 0 : i);
-        const keel::f64 c = cv.elemAsDouble(nc == 1 ? 0 : i);
-        auto [m, v] = stat_impl(a, b, c);
-        pm[i] = m;
-        pv[i] = v;
+    Value out_m = Value::forDims(ref.dims(), ValueType::DOUBLE, mr);
+    Value out_v = Value::forDims(ref.dims(), ValueType::DOUBLE, mr);
+    if (nmax > 0 && na > 0 && nb > 0 && nc > 0) {
+        keel::f64 *pm = out_m.doubleDataMut();
+        keel::f64 *pv = out_v.doubleDataMut();
+        auto scratch = keel::get_scratch();
+        const auto aa = av.viewDouble(scratch);
+        const auto bb = bv.viewDouble(scratch);
+        const auto cc = cv.viewDouble(scratch);
+        for (keel::usize i = 0; i < nmax; ++i) {
+            auto [m, v] = stat_impl(aa[na == 1 ? 0 : i], bb[nb == 1 ? 0 : i], cc[nc == 1 ? 0 : i]);
+            pm[i] = m;
+            pv[i] = v;
+        }
     }
     outs[0] = keel::move(out_m);
     if (nargout > 1) outs[1] = keel::move(out_v);
 }
 
 // ── *pdf / *cdf / *inv parameter-broadcast helpers ───────────────────
-//
-// The distribution density/cdf/quantile functions broadcast ALL arguments
-// (the data x AND the distribution parameters mu/sigma/a/b/df/…) to a common
-// size: a scalar expands; equal non-scalar sizes element-align; mismatched
-// non-scalar sizes error like MATLAB ("Non-scalar arguments must match in
-// size."). Each function supplies a scalar kernel (its formula, evaluated for
-// one element, owning its own per-element domain handling, e.g. sigma<=0 →
-// NaN). The helpers below apply that kernel under MATLAB broadcasting.
-//
-// NOTE (consistent with the *stat helpers above): broadcasting is by element
-// COUNT, not strict shape — two same-numel/different-shape non-scalars align
-// by linear index rather than erroring. Rare; matches existing behaviour.
 
-// Resolve an optional parameter arg with a scalar default WITHOUT copying a
-// present argument: returns a const ref to args[idx] when supplied and
-// non-empty, else fills `holder` with the scalar default and refs that.
 inline const Value &dist_param(keel::ArrayRef<Value> args, keel::usize idx, keel::f64 defv,
                                keel::Allocator *mr, Value &holder)
 {
@@ -213,20 +202,11 @@ inline const Value &dist_param(keel::ArrayRef<Value> args, keel::usize idx, keel
     return holder;
 }
 
-// Allocate (or, for a 0-element operand, produce an empty) DOUBLE Value with
-// the same shape as `x`. Used both for empty→empty and for sizing a
-// broadcast result buffer.
 inline Value dist_empty_like(const Value &x, keel::Allocator *mr)
 {
-    const auto &d = x.dims();
-    if (d.is3D())
-        return Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr);
-    return Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
+    return Value::forDims(x.dims(), ValueType::DOUBLE, mr);
 }
 
-// Validate MATLAB broadcasting across a set of element counts: every count
-// must be 1 or the common maximum N (0/empty is handled by the caller before
-// this). Throws MATLAB-style on a non-scalar size clash. Returns N.
 inline keel::usize dist_match_numel(std::initializer_list<keel::usize> sizes,
                                     const char *fnName)
 {
@@ -239,7 +219,6 @@ inline keel::usize dist_match_numel(std::initializer_list<keel::usize> sizes,
     return N;
 }
 
-// One data arg + one parameter: kernel(double x, double p) -> double.
 template <class K>
 inline Value broadcast_dist2(const Value &av, const Value &bv,
                              keel::Allocator *mr,
@@ -254,19 +233,21 @@ inline Value broadcast_dist2(const Value &av, const Value &bv,
         throw Error(keel::format("{}: Non-scalar arguments must match in size.", fnName),
                     0, 0, fnName, "", "numkit:dist:size");
     const Value &ref = (na >= nb) ? av : bv;
-    const auto &d = ref.dims();
-    Value out = d.is3D()
-        ? Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr)
-        : Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
-    keel::f64 *od = out.doubleDataMut();
     const keel::usize n = ref.numel();
-    for (keel::usize i = 0; i < n; ++i)
-        od[i] = kernel(av.elemAsDouble(na == 1 ? 0 : i),
-                       bv.elemAsDouble(nb == 1 ? 0 : i));
+    Value out = Value::forDimsUninit(ref.dims(), ValueType::DOUBLE, mr);
+    keel::f64 *od = out.doubleDataMut();
+    auto scratch = keel::get_scratch();
+    const auto aa = av.viewDouble(scratch);
+    const auto bb = bv.viewDouble(scratch);
+    const keel::f64 *ap = aa.data();
+    const keel::f64 *bp = bb.data();
+    ::numkit::detail::parallel_for(n, 4096, [ap, bp, na, nb, od, kernel](keel::usize lo, keel::usize hi) {
+        for (keel::usize i = lo; i < hi; ++i)
+            od[i] = kernel(ap[na == 1 ? 0 : i], bp[nb == 1 ? 0 : i]);
+    });
     return out;
 }
 
-// One data arg + two parameters: kernel(double x, double p1, double p2).
 template <class K>
 inline Value broadcast_dist3(const Value &av, const Value &bv, const Value &cv,
                              keel::Allocator *mr,
@@ -284,19 +265,22 @@ inline Value broadcast_dist3(const Value &av, const Value &bv, const Value &cv,
         throw Error(keel::format("{}: Non-scalar arguments must match in size.", fnName),
                     0, 0, fnName, "", "numkit:dist:size");
     const Value &ref = (na == nmax) ? av : (nb == nmax ? bv : cv);
-    const auto &d = ref.dims();
-    Value out = d.is3D()
-        ? Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr)
-        : Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
+    Value out = Value::forDimsUninit(ref.dims(), ValueType::DOUBLE, mr);
     keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < nmax; ++i)
-        od[i] = kernel(av.elemAsDouble(na == 1 ? 0 : i),
-                       bv.elemAsDouble(nb == 1 ? 0 : i),
-                       cv.elemAsDouble(nc == 1 ? 0 : i));
+    auto scratch = keel::get_scratch();
+    const auto aa = av.viewDouble(scratch);
+    const auto bb = bv.viewDouble(scratch);
+    const auto cc = cv.viewDouble(scratch);
+    const keel::f64 *ap = aa.data();
+    const keel::f64 *bp = bb.data();
+    const keel::f64 *cp = cc.data();
+    ::numkit::detail::parallel_for(nmax, 4096, [ap, bp, cp, na, nb, nc, od, kernel](keel::usize lo, keel::usize hi) {
+        for (keel::usize i = lo; i < hi; ++i)
+            od[i] = kernel(ap[na == 1 ? 0 : i], bp[nb == 1 ? 0 : i], cp[nc == 1 ? 0 : i]);
+    });
     return out;
 }
 
-// One data arg + three parameters: kernel(double x, double p1, p2, p3).
 template <class K>
 inline Value broadcast_dist4(const Value &av, const Value &bv, const Value &cv,
                              const Value &dv, keel::Allocator *mr,
@@ -316,53 +300,47 @@ inline Value broadcast_dist4(const Value &av, const Value &bv, const Value &cv,
         throw Error(keel::format("{}: Non-scalar arguments must match in size.", fnName),
                     0, 0, fnName, "", "numkit:dist:size");
     const Value &ref = (na == nmax) ? av : (nb == nmax ? bv : (nc == nmax ? cv : dv));
-    const auto &d = ref.dims();
-    Value out = d.is3D()
-        ? Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr)
-        : Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
+    Value out = Value::forDimsUninit(ref.dims(), ValueType::DOUBLE, mr);
     keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < nmax; ++i)
-        od[i] = kernel(av.elemAsDouble(na == 1 ? 0 : i),
-                       bv.elemAsDouble(nb == 1 ? 0 : i),
-                       cv.elemAsDouble(nc == 1 ? 0 : i),
-                       dv.elemAsDouble(nd == 1 ? 0 : i));
+    auto scratch = keel::get_scratch();
+    const auto aa = av.viewDouble(scratch);
+    const auto bb = bv.viewDouble(scratch);
+    const auto cc = cv.viewDouble(scratch);
+    const auto dd = dv.viewDouble(scratch);
+    const keel::f64 *ap = aa.data();
+    const keel::f64 *bp = bb.data();
+    const keel::f64 *cp = cc.data();
+    const keel::f64 *dp = dd.data();
+    ::numkit::detail::parallel_for(nmax, 4096, [ap, bp, cp, dp, na, nb, nc, nd, od, kernel](keel::usize lo, keel::usize hi) {
+        for (keel::usize i = lo; i < hi; ++i)
+            od[i] = kernel(ap[na == 1 ? 0 : i], bp[nb == 1 ? 0 : i],
+                           cp[nc == 1 ? 0 : i], dp[nd == 1 ? 0 : i]);
+    });
     return out;
 }
 
 // ── RNG size-arg parser ──────────────────────────────────────────────
-// Parses MATLAB-style trailing size arguments shared by every *rnd
-// distribution adapter:
-//
-//   <fn>(...params)              → scalar (1×1)
-//   <fn>(...params, n)           → n × n
-//   <fn>(...params, [m n ...])   → m × n × ... (vector size)
-//   <fn>(...params, m, n, ...)   → m × n × ... (multi-arg size)
-//
-// `start` is the index of the first size-argument candidate (0-based).
-// On exit, sets rows/cols (with cols = product of dims 2..k so the 2-D
-// compute kernel generates the right number of draws), and
-// reshape_rng_nd() reshapes the 2-D result to the full N-D shape when
-// 3+ dimensions were requested.
+
 inline void parse_rng_size(keel::ArrayRef<Value> args, keel::usize start,
-                            keel::usize &rows, keel::usize &cols, const char *fn)
+                           keel::usize &rows, keel::usize &cols, const char *fn)
 {
     rows = 1;
     cols = 1;
     if (args.size() <= start)
         return;
     const Value &a0 = args[start];
-    // Vector size form: numel > 1. Only valid when it is the sole size arg.
     if (a0.numel() > 1) {
         if (args.size() > start + 1)
             throw Error(keel::format("{}: too many input arguments — a size "
                         "vector cannot be followed by additional size inputs.", fn),
                         0, 0, fn, "", keel::format("numkit:{}:maxnargin", fn));
         argcheck::arrayDimReal(a0, fn);
-        const keel::usize n = a0.numel();
-        rows = argcheck::arrayDim(a0.elemAsDouble(0), fn);
+        auto scratch = keel::get_scratch();
+        const auto sv = a0.viewDouble(scratch);
+        rows = argcheck::arrayDim(sv[0], fn);
         cols = 1;
-        for (keel::usize i = 1; i < n; ++i)
-            cols *= argcheck::arrayDim(a0.elemAsDouble(i), fn);
+        for (keel::usize i = 1; i < sv.size(); ++i)
+            cols *= argcheck::arrayDim(sv[i], fn);
         return;
     }
     if (args.size() == start + 1) {
@@ -371,12 +349,10 @@ inline void parse_rng_size(keel::ArrayRef<Value> args, keel::usize start,
             cols = 0;
         } else {
             rows = argcheck::arrayDim(a0, fn);
-            cols = rows;  // n×n
+            cols = rows;
         }
         return;
     }
-    // 2 or more scalar (or empty) size args: validate every one and fold
-    // dims[1..] into cols for the 2-D kernel.
     for (keel::usize i = start; i < args.size(); ++i) {
         if (args[i].numel() > 1)
             throw Error(keel::format("{}: size inputs must be scalars when "
@@ -398,10 +374,11 @@ inline Value reshape_rng_nd(Value v, keel::ArrayRef<Value> args, keel::usize sta
         return v;
     keel::Array<keel::usize> shape;
     if (args.size() == start + 1 && args[start].numel() > 1) {
-        const keel::usize n = args[start].numel();
-        shape.reserve(n);
-        for (keel::usize i = 0; i < n; ++i)
-            shape.push_back(argcheck::arrayDim(args[start].elemAsDouble(i), fn));
+        auto scratch = keel::get_scratch();
+        const auto sv = args[start].viewDouble(scratch);
+        shape.reserve(sv.size());
+        for (keel::f64 x : sv)
+            shape.push_back(argcheck::arrayDim(x, fn));
     } else if (args.size() >= start + 3) {
         shape.reserve(args.size() - start);
         for (keel::usize i = start; i < args.size(); ++i)
@@ -415,12 +392,6 @@ inline Value reshape_rng_nd(Value v, keel::ArrayRef<Value> args, keel::usize sta
         return v;
     return builtin::reshape(keel::move(v), keel::ArrayRef<keel::usize>(shape.data(), shape.size()), mr);
 }
-
-// ── *rnd parameter-array broadcast helpers ───────────────────────────
-// Supports MATLAB's vector/matrix/ND parameter forms for 1-param and
-// 2-param random generators (`betarnd(A, B)`, `poissrnd(L)`, etc.),
-// with optional trailing size arguments (`betarnd(A, B, m, n)`).
-// Scalar parameter calls take the existing fast path unchanged.
 
 template <class Rng1>
 inline void emit_rng_1param(keel::ArrayRef<Value> args, keel::MutArrayRef<Value> outs,
@@ -443,34 +414,26 @@ inline void emit_rng_1param(keel::ArrayRef<Value> args, keel::MutArrayRef<Value>
         parse_rng_size(args, 1, rows, cols, fnName);
     } else {
         rows = a.dims().rows();
-        cols = a.dims().cols();
-        for (keel::i32 d = 2; d < a.dims().ndim(); ++d)
-            cols *= a.dims().dim(d);
+        cols = (rows == 0) ? a.dims().cols() : (na / rows);
     }
-    const keel::usize total = rows * cols;
+    const keel::usize total = (args.size() > 1) ? (rows * cols) : na;
     if (na != 1u && na != total)
         throw Error(keel::format("{}: Non-scalar arguments must match in size.", fnName),
                     0, 0, fnName, "", keel::format("numkit:{}:size", fnName));
-    Value out = Value::matrix(rows, cols, ValueType::DOUBLE, mr);
+    Value out = (args.size() > 1) ? Value::matrix(rows, cols, ValueType::DOUBLE, mr)
+                                  : Value::forDims(a.dims(), ValueType::DOUBLE, mr);
     if (total > 0u) {
         keel::f64 *od = out.doubleDataMut();
+        auto scratch = keel::get_scratch();
+        const auto av = a.viewDouble(scratch);
         for (keel::usize i = 0u; i < total; ++i) {
-            const keel::f64 ai = a.elemAsDouble(na == 1u ? 0u : i);
-            Value sample = rngFn(rng, ai, 1u, 1u, mr);
-            od[i] = (sample.numel() >= 1u) ? sample.elemAsDouble(0u)
+            Value sample = rngFn(rng, av[na == 1u ? 0u : i], 1u, 1u, mr);
+            od[i] = (sample.numel() >= 1u) ? sample.toScalar()
                                            : keel::Limits<keel::f64>::quiet_nan();
         }
     }
-    if (args.size() > 1) {
-        outs[0] = reshape_rng_nd(keel::move(out), args, 1, mr, fnName);
-    } else if (a.dims().ndim() > 2) {
-        keel::Array<keel::usize> shape(keel::as<keel::usize>(a.dims().ndim()));
-        for (keel::i32 d = 0; d < a.dims().ndim(); ++d)
-            shape[keel::as<keel::usize>(d)] = a.dims().dim(d);
-        outs[0] = builtin::reshape(keel::move(out), keel::ArrayRef<keel::usize>(shape.data(), shape.size()), mr);
-    } else {
-        outs[0] = keel::move(out);
-    }
+    outs[0] = (args.size() > 1) ? reshape_rng_nd(keel::move(out), args, 1, mr, fnName)
+                                : keel::move(out);
 }
 
 template <class Rng2>
@@ -501,36 +464,27 @@ inline void emit_rng_2param(keel::ArrayRef<Value> args, keel::MutArrayRef<Value>
         parse_rng_size(args, 2, rows, cols, fnName);
     } else {
         (void)dist_match_numel({na, nb}, fnName);
-        rows = ref.dims().rows();
-        cols = ref.dims().cols();
-        for (keel::i32 d = 2; d < ref.dims().ndim(); ++d)
-            cols *= ref.dims().dim(d);
     }
-    const keel::usize total = rows * cols;
+    const keel::usize total = (args.size() > 2) ? (rows * cols) : ref.numel();
     if ((na != 1u && na != total) || (nb != 1u && nb != total))
         throw Error(keel::format("{}: Non-scalar arguments must match in size.", fnName),
                     0, 0, fnName, "", keel::format("numkit:{}:size", fnName));
-    Value out = Value::matrix(rows, cols, ValueType::DOUBLE, mr);
+    Value out = (args.size() > 2) ? Value::matrix(rows, cols, ValueType::DOUBLE, mr)
+                                  : Value::forDims(ref.dims(), ValueType::DOUBLE, mr);
     if (total > 0u) {
         keel::f64 *od = out.doubleDataMut();
+        auto scratch = keel::get_scratch();
+        const auto av = a.viewDouble(scratch);
+        const auto bv = b.viewDouble(scratch);
         for (keel::usize i = 0u; i < total; ++i) {
-            const keel::f64 ai = a.elemAsDouble(na == 1u ? 0u : i);
-            const keel::f64 bi = b.elemAsDouble(nb == 1u ? 0u : i);
-            Value sample = rngFn(rng, ai, bi, 1u, 1u, mr);
-            od[i] = (sample.numel() >= 1u) ? sample.elemAsDouble(0u)
+            Value sample = rngFn(rng, av[na == 1u ? 0u : i], bv[nb == 1u ? 0u : i], 1u, 1u, mr);
+            od[i] = (sample.numel() >= 1u) ? sample.toScalar()
                                            : keel::Limits<keel::f64>::quiet_nan();
         }
     }
-    if (args.size() > 2) {
-        outs[0] = reshape_rng_nd(keel::move(out), args, 2, mr, fnName);
-    } else if (ref.dims().ndim() > 2) {
-        keel::Array<keel::usize> shape(keel::as<keel::usize>(ref.dims().ndim()));
-        for (keel::i32 d = 0; d < ref.dims().ndim(); ++d)
-            shape[keel::as<keel::usize>(d)] = ref.dims().dim(d);
-        outs[0] = builtin::reshape(keel::move(out), keel::ArrayRef<keel::usize>(shape.data(), shape.size()), mr);
-    } else {
-        outs[0] = keel::move(out);
-    }
+    outs[0] = (args.size() > 2) ? reshape_rng_nd(keel::move(out), args, 2, mr, fnName)
+                                : keel::move(out);
 }
 
-} // namespace numkit::stats::detail
+} // namespace detail
+} // namespace numkit::stats

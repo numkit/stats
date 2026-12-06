@@ -653,54 +653,6 @@ void fill_one_column(keel::f64 *p, keel::usize len, keel::StringRef method,
 // own nature, which matches MATLAB R2025b).
 enum class FmEndMode { Extrap, None, Const, Nearest, PrevEnd, NextEnd };
 
-[[maybe_unused]] void apply_end_values_column(const keel::f64 *orig, keel::f64 *out, keel::usize len,
-                             FmEndMode mode, keel::f64 endVal)
-{
-    if (len == 0 || mode == FmEndMode::Extrap) return;
-    keel::usize first = 0, last = 0;
-    bool any = false;
-    for (keel::usize i = 0; i < len; ++i) {
-        if (!keel::is_nan(orig[i])) {
-            if (!any) { first = i; any = true; }
-            last = i;
-        }
-    }
-    auto set_end = [&](keel::usize i, bool leading) {
-        switch (mode) {
-        case FmEndMode::None:
-            out[i] = keel::Limits<keel::f64>::quiet_nan();
-            break;
-        case FmEndMode::Const:
-            out[i] = endVal;
-            break;
-        case FmEndMode::Nearest:
-            out[i] = any ? ((i < first) ? orig[first] : orig[last])
-                         : keel::Limits<keel::f64>::quiet_nan();
-            break;
-        case FmEndMode::PrevEnd:
-            // 'previous' can only supply the trailing edge.
-            out[i] = leading ? keel::Limits<keel::f64>::quiet_nan()
-                             : (any ? orig[last]
-                                    : keel::Limits<keel::f64>::quiet_nan());
-            break;
-        case FmEndMode::NextEnd:
-            // 'next' can only supply the leading edge.
-            out[i] = leading ? (any ? orig[first]
-                                    : keel::Limits<keel::f64>::quiet_nan())
-                             : keel::Limits<keel::f64>::quiet_nan();
-            break;
-        default:
-            break;
-        }
-    };
-    if (!any) {                                   // all-missing column
-        for (keel::usize i = 0; i < len; ++i) set_end(i, i < (len + 1) / 2);
-        return;
-    }
-    for (keel::usize i = 0; i < first; ++i) set_end(i, true);   // leading
-    for (keel::usize i = last + 1; i < len; ++i) set_end(i, false);   // trailing
-}
-
 } // anonymous
 namespace {
 

@@ -16,8 +16,6 @@
 
 #include <keel/random.h>
 
-#include "ncx2_detail.hpp"
-
 namespace numkit::stats {
 
 Value ncx2pdf(const Value &x, keel::f64 k, keel::f64 lambda, keel::Allocator *mr)

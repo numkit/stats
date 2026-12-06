@@ -20,9 +20,6 @@
 
 #include "dist_helpers.hpp"
 
-
-#include "gamma_dist_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {
@@ -96,16 +93,14 @@ Value randg(::numkit::ops::RngContext &rng, keel::f64 shape, keel::usize rows, k
 
 Value randg(::numkit::ops::RngContext &rng, const Value &shapeArray, keel::Allocator *mr)
 {
-    const keel::usize rows = shapeArray.dims().rows();
-    const keel::usize cols = shapeArray.dims().cols();
-    auto out = Value::matrix(rows, cols, ValueType::DOUBLE, mr);
-    const keel::usize n = rows * cols;
+    auto out = Value::forDims(shapeArray.dims(), ValueType::DOUBLE, mr);
+    const keel::usize n = shapeArray.numel();
     if (n == 0) return out;
     keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < n; ++i) {
-        const keel::f64 a = shapeArray.elemAsDouble(i);
-        od[i] = sampleGamma1(rng, a);
-    }
+    auto scratch = keel::get_scratch();
+    const auto sv = shapeArray.viewDouble(scratch);
+    for (keel::usize i = 0; i < n; ++i)
+        od[i] = sampleGamma1(rng, sv[i]);
     return out;
 }
 

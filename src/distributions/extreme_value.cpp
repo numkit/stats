@@ -14,8 +14,6 @@
 
 #include "dist_helpers.hpp"
 
-#include "extreme_value_detail.hpp"
-
 namespace numkit::stats {
 
 Value evpdf(const Value &x, keel::f64 mu, keel::f64 sigma, keel::Allocator *mr)

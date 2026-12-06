@@ -232,12 +232,6 @@ inline keel::String toLower(keel::StringRef sv)
     throwBadMovingWindow(fn);
 }
 
-// Allocate a same-shape DOUBLE output via createLike.
-[[maybe_unused]] Value allocSameShape(const Value &x, keel::Allocator *mr)
-{
-    return createLike(x, ValueType::DOUBLE, mr);
-}
-
 // Apply per-window reducer F over a 1-D run [src, src+n) with stride
 // `step` (in elements). Output written to dst with the same stride.
 // F has signature `double(const double *win, size_t winLen)`.

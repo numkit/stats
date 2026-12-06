@@ -18,8 +18,6 @@
 
 #include <keel/random.h>
 
-#include "binomial_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {

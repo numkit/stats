@@ -80,8 +80,8 @@ kmedoids_full(::numkit::ops::RngContext &rng, const Value &X, keel::i32 K,
     const keel::usize Ku = keel::as<keel::usize>(K);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> xv(N * D, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < N * D; ++i) xv[i] = X.elemAsDouble(i);
+    const auto xv = X.viewMatDouble(scratch);
+    const keel::f64 *xp = xv.data();
 
     keel::Array<keel::i32> best_med(Ku, 0, scratch.allocator());
     keel::Array<keel::i32> best_idx(N, 0, scratch.allocator());
@@ -102,7 +102,7 @@ kmedoids_full(::numkit::ops::RngContext &rng, const Value &X, keel::i32 K,
         for (keel::usize k = 0; k < Ku; ++k) init_med[k] = all[k];
 
         const auto pam_res = stem::stats::kmedoids_pam_step(
-            keel::MatRef<keel::f64>(xv.as_ref(), N, D), init_med.as_ref(), max_iter, metric, 2.0,
+            xv, init_med.as_ref(), max_iter, metric, 2.0,
             idx.as_mut_ref(), med.as_mut_ref(), sumd.as_mut_ref(), scratch.allocator());
         const keel::f64 total = pam_res.is_ok() ? pam_res->total_dist : keel::Limits<keel::f64>::infinity();
         const keel::i32 rep_iters = pam_res.is_ok() ? pam_res->iters : 0;
@@ -129,12 +129,12 @@ kmedoids_full(::numkit::ops::RngContext &rng, const Value &X, keel::i32 K,
         R.sumd.doubleDataMut()[k] = best_sumd[k];
         R.midx.doubleDataMut()[k] = keel::as<keel::f64>(best_med[k] + 1);
         for (keel::usize d = 0; d < D; ++d)
-            R.C.doubleDataMut()[d * Ku + k] = xv[d * N + keel::as<keel::usize>(best_med[k])];
+            R.C.doubleDataMut()[d * Ku + k] = xp[d * N + keel::as<keel::usize>(best_med[k])];
     }
 
     if (D > 0) {
         (void)stem::stats::pdist2(
-            keel::MatRef<keel::f64>(xv.as_ref(), N, D),
+            xv,
             keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(R.C.doubleData(), Ku * D), Ku, D),
             metric, 2.0, {},
             keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(R.D.doubleDataMut(), N * Ku), N, Ku),
@@ -176,14 +176,13 @@ dbscan(const Value &X, keel::f64 eps, keel::i32 minpts,
         return keel::make_tuple(keel::move(idx), keel::move(core_v));
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> xv(N * D, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < N * D; ++i) xv[i] = X.elemAsDouble(i);
+    const auto xv = X.viewMatDouble(scratch);
 
     keel::Array<keel::i32> labels(N, -1, scratch.allocator());
 
     if (D > 0) {
         (void)stem::stats::dbscan(
-            keel::MatRef<keel::f64>(xv.as_ref(), N, D), eps, minpts, metric, p, precomputed,
+            xv, eps, minpts, metric, p, precomputed,
             labels.as_mut_ref(),
             keel::MutArrayRef<keel::u8>(core_v.logicalDataMut(), N),
             scratch.allocator());

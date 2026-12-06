@@ -16,9 +16,6 @@
 
 #include <keel/random.h>
 
-
-#include "lognormal_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {

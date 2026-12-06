@@ -91,7 +91,7 @@ Value ncfcdf(const Value &x, keel::f64 nu1, keel::f64 nu2, keel::f64 delta,
              bool upper, keel::Allocator *mr)
 {
     return elementwise(x, [&](keel::f64 xi) {
-        const keel::f64 F = ncfcdf_one(xi, nu1, nu2, delta, mr);
+        const keel::f64 F = ncfcdf_one(xi, nu1, nu2, delta);
         return upper ? 1.0 - F : F;
     }, mr);
 }
@@ -99,7 +99,7 @@ Value ncfcdf(const Value &x, keel::f64 nu1, keel::f64 nu2, keel::f64 delta,
 Value ncfinv(const Value &p, keel::f64 nu1, keel::f64 nu2, keel::f64 delta,
              keel::Allocator *mr)
 {
-    return elementwise(p, [&](keel::f64 pi) { return ncfinv_one(pi, nu1, nu2, delta, mr); }, mr);
+    return elementwise(p, [&](keel::f64 pi) { return ncfinv_one(pi, nu1, nu2, delta); }, mr);
 }
 
 keel::Tuple<keel::f64, keel::f64> ncfstat(keel::f64 nu1, keel::f64 nu2, keel::f64 delta)

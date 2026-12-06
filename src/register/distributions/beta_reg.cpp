@@ -1,68 +1,28 @@
-// toolboxes/signal/src/distributions/beta_reg.cpp
-//
-// CallContext register half of distributions/beta.cpp (Phase 2b compute/register split).
-// Engine-coupled glue: marshals CallContext args/outs into the engine-free
-// compute API declared in the headers below. See project_layering_refactor.
 #include <keel/core.h>
 #include <keel/ref.h>
-#include <numkit/sys/plugin.hpp>
-#include <numkit/builtin/datafun.hpp>
-#include <numkit/builtin/specfun.hpp>
 #include <numkit/stats/distributions/beta.hpp>
+#include <numkit/sys/plugin.hpp>
+#include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
-#include "distributions/beta_detail.hpp"
 #include "distributions/dist_helpers.hpp"
-#include <numkit/value/error.hpp>
-#include <numkit/value/argcheck.hpp>
 
-
-namespace numkit::stats {
-
-namespace detail {
+namespace numkit::stats::detail {
 
 void betapdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 3, 3, "betapdf");
-    auto *mr = ctx.engine->allocator();
-    const Value &a = args[1];
-    const Value &b = args[2];
-    if (a.isScalar() && b.isScalar())
-        outs[0] = betapdf(args[0], a.toScalar(), b.toScalar(), mr);
-    else
-        outs[0] = broadcast_dist3(args[0], a, b, mr, "betapdf", betapdfK);
+    outs[0] = broadcast_dist3(args[0], args[1], args[2], ctx.engine->allocator(), "betapdf", stem::stats::beta_pdf);
 }
 
 void betacdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
-    argcheck::checkNargin(args.size(), 3, "betacdf");  // no max: flag/option tail in the reference
+    argcheck::checkNargin(args.size(), 3, "betacdf");
     bool upper = false;
     const keel::ArrayRef<Value> a0 = args.slice(0, stripUpperFlag(args, upper));
     if (a0.size() < 3)
         throw Error("betacdf: requires (x, a, b[, 'upper'])", 0, 0, "betacdf", "", "numkit:betacdf:nargin");
-    auto *mr = ctx.engine->allocator();
-    const Value &a = a0[1];
-    const Value &b = a0[2];
-    Value v;
-    if (a.isScalar() && b.isScalar()) {
-        v = betacdf(a0[0], a.toScalar(), b.toScalar(), mr);
-    } else {
-        // F(x; a, b) = betainc(clamp01(x), a, b); betainc broadcasts (xc, a, b)
-        // and betaincScalar gives NaN where a<=0 or b<=0. betainc does NOT
-        // validate sizes (would OOB), so guard empties + size clash first.
-        const keel::usize nx = a0[0].numel(), na = a.numel(), nb = b.numel();
-        if (nx == 0 || na == 0 || nb == 0) {
-            v = dist_empty_like(nx == 0 ? a0[0] : (na == 0 ? a : b), mr);
-        } else {
-            dist_match_numel({nx, na, nb}, "betacdf");
-            Value xc = elementwise(a0[0], [](keel::f64 xi) {
-                if (xi <= 0.0) return 0.0;
-                if (xi >= 1.0) return 1.0;
-                return xi;
-            }, mr);
-            v = ::numkit::builtin::betainc(xc, a, b, mr);
-        }
-    }
+    Value v = broadcast_dist3(a0[0], a0[1], a0[2], ctx.engine->allocator(), "betacdf", stem::stats::beta_cdf);
     if (upper) applyUpperInPlace(v);
     outs[0] = keel::move(v);
 }
@@ -70,23 +30,7 @@ void betacdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
 void betainv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 3, 3, "betainv");
-    auto *mr = ctx.engine->allocator();
-    const Value &p = args[0];
-    const Value &a = args[1];
-    const Value &b = args[2];
-    if (a.isScalar() && b.isScalar()) {
-        outs[0] = betainv(p, a.toScalar(), b.toScalar(), mr);   // unchanged fast path
-        return;
-    }
-    // betaincinv broadcasts (p, a, b) and gives NaN for a<=0||b<=0 (no other
-    // degenerate). It does NOT validate sizes (would OOB), so guard first.
-    const keel::usize np = p.numel(), na = a.numel(), nb = b.numel();
-    if (np == 0 || na == 0 || nb == 0) {
-        outs[0] = dist_empty_like(np == 0 ? p : (na == 0 ? a : b), mr);
-        return;
-    }
-    dist_match_numel({np, na, nb}, "betainv");
-    outs[0] = ::numkit::builtin::betaincinv(p, a, b, mr);
+    outs[0] = broadcast_dist3(args[0], args[1], args[2], ctx.engine->allocator(), "betainv", stem::stats::beta_inv);
 }
 
 void betarnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -105,6 +49,4 @@ void betastat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArra
                        [](keel::f64 a, keel::f64 b) { return betastat(a, b); });
 }
 
-} // namespace detail
-
-} // namespace numkit::stats
+} // namespace numkit::stats::detail

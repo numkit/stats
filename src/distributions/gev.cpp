@@ -14,9 +14,6 @@
 
 #include "dist_helpers.hpp"
 
-
-#include "gev_detail.hpp"
-
 namespace numkit::stats {
 
 namespace {
@@ -50,11 +47,9 @@ Value gevrnd(::numkit::ops::RngContext &rng, keel::f64 k, keel::f64 sigma, keel:
     keel::f64 *od = out.doubleDataMut();
     const keel::usize n = rows * cols;
     for (keel::usize i = 0; i < n; ++i) {
-        // genRes53 -- MATLAB-canonical 53-bit uniform; bypasses
-        // std::uniform_real_distribution to preserve bit-parity.
         keel::f64 u = gen.genRes53();
         if (u <= 0.0) u = keel::Limits<keel::f64>::kMin;
-        od[i] = gev_inv_one(u, k, sigma, mu);
+        od[i] = stem::stats::gev_inv(u, k, sigma, mu);
     }
     return out;
 }
@@ -63,8 +58,10 @@ keel::Tuple<keel::f64, keel::f64> gevstat(keel::f64 k, keel::f64 sigma, keel::f6
 {
     const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     if (sigma <= 0.0) return keel::make_tuple(nan, nan);
-    if (k == 0.0)
-        return keel::make_tuple(mu + sigma * kEulerGamma, sigma * sigma * kPi2Over6);
+    if (k == 0.0) {
+        constexpr keel::f64 kPi2Over6 = 1.6449340668482264364724151666460252;
+        return keel::make_tuple(mu + sigma * keel::kEulerGamma, sigma * sigma * kPi2Over6);
+    }
     if (!(k < 1.0))
         return keel::make_tuple(keel::Limits<keel::f64>::infinity(), nan);
     const keel::f64 g1 = keel::tgamma(1.0 - k);

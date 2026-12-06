@@ -1,36 +1,18 @@
-// toolboxes/signal/src/distributions/chi2_reg.cpp
-//
-// CallContext register half of distributions/chi2.cpp (Phase 2b compute/register split).
-// Engine-coupled glue: marshals CallContext args/outs into the engine-free
-// compute API declared in the headers below. See project_layering_refactor.
 #include <keel/core.h>
 #include <keel/ref.h>
-#include <numkit/sys/plugin.hpp>
-#include <numkit/builtin/datafun.hpp>  // RngContext + rand/randn/randi/randperm (session-scoped, no global/mutex)
-#include <numkit/builtin/specfun.hpp> // gammainc, gammaincinv
 #include <numkit/stats/distributions/chi2.hpp>
+#include <numkit/sys/plugin.hpp>
+#include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
-#include "distributions/chi2_detail.hpp"
 #include "distributions/dist_helpers.hpp"
-#include <numkit/value/error.hpp>
-#include <numkit/value/argcheck.hpp>
 
-
-namespace numkit::stats {
-
-namespace detail {
+namespace numkit::stats::detail {
 
 void chi2pdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, 2, "chi2pdf");
-    auto *mr = ctx.engine->allocator();
-    const Value &k = args[1];
-    // Scalar k: hoisted fast path (unchanged). Vector k: broadcast.
-    if (k.isScalar())
-        outs[0] = chi2pdf(args[0], k.toScalar(), mr);
-    else
-        outs[0] = broadcast_dist2(args[0], k, mr, "chi2pdf", chi2pdfK);
+    outs[0] = broadcast_dist2(args[0], args[1], ctx.engine->allocator(), "chi2pdf", stem::stats::chi2_pdf);
 }
 
 void chi2cdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -40,18 +22,7 @@ void chi2cdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
     const keel::ArrayRef<Value> a = args.slice(0, stripUpperFlag(args, upper));
     if (a.size() < 2)
         throw Error("chi2cdf: requires (x, k[, 'upper'])", 0, 0, "chi2cdf", "", "numkit:chi2cdf:nargin");
-    auto *mr = ctx.engine->allocator();
-    const Value &k = a[1];
-    Value v;
-    if (k.isScalar()) {
-        v = chi2cdf(a[0], k.toScalar(), mr);
-    } else {
-        // F(x; k) = gammainc(max(0,x/2), k/2); gammainc broadcasts (xs, k/2)
-        // and gammaincScalar gives NaN where k/2<=0 (matches k<=0 → NaN).
-        Value xs = elementwise(a[0], [](keel::f64 xi) { return keel::max(0.0, 0.5 * xi); }, mr);
-        Value half_k = elementwise(k, [](keel::f64 ki) { return 0.5 * ki; }, mr);
-        v = ::numkit::builtin::gammainc(xs, half_k, mr);
-    }
+    Value v = broadcast_dist2(a[0], a[1], ctx.engine->allocator(), "chi2cdf", stem::stats::chi2_cdf);
     if (upper) applyUpperInPlace(v);
     outs[0] = keel::move(v);
 }
@@ -59,35 +30,7 @@ void chi2cdf_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutA
 void chi2inv_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
 {
     argcheck::checkNargin(args.size(), 2, 2, "chi2inv");
-    auto *mr = ctx.engine->allocator();
-    const Value &p = args[0];
-    const Value &k = args[1];
-    if (k.isScalar()) {
-        outs[0] = chi2inv(p, k.toScalar(), mr);   // unchanged fast path
-        return;
-    }
-    // Broadcast: x = 2·gammaincinv(p, k/2); k<0 → NaN; k==0 → 0 (p∈[0,1]) / NaN.
-    const keel::usize np = p.numel(), nk = k.numel();
-    if (np == 0 || nk == 0) {
-        outs[0] = dist_empty_like(np == 0 ? p : k, mr);
-        return;
-    }
-    const keel::usize N = dist_match_numel({np, nk}, "chi2inv");
-    Value half_k = elementwise(k, [](keel::f64 ki) { return 0.5 * ki; }, mr);
-    Value q = ::numkit::builtin::gammaincinv(p, half_k, mr);
-    const keel::usize nq = q.numel();
-    const Value &ref = (nk == N) ? k : p;
-    Value out = dist_empty_like(ref, mr);
-    keel::f64 *od = out.doubleDataMut();
-    const keel::f64 NaN = keel::Limits<keel::f64>::quiet_nan();
-    for (keel::usize i = 0; i < N; ++i) {
-        const keel::f64 pi = p.elemAsDouble(np == 1 ? 0 : i);
-        const keel::f64 ki = k.elemAsDouble(nk == 1 ? 0 : i);
-        const keel::f64 qi = q.elemAsDouble(nq == 1 ? 0 : i);
-        od[i] = (ki < 0.0) ? NaN
-                           : (ki == 0.0 ? ((pi >= 0.0 && pi <= 1.0) ? 0.0 : NaN) : 2.0 * qi);
-    }
-    outs[0] = keel::move(out);
+    outs[0] = broadcast_dist2(args[0], args[1], ctx.engine->allocator(), "chi2inv", stem::stats::chi2_inv);
 }
 
 void chi2rnd_reg(keel::ArrayRef<Value> args, keel::usize /*nargout*/, keel::MutArrayRef<Value> outs, CallContext &ctx)
@@ -106,6 +49,4 @@ void chi2stat_reg(keel::ArrayRef<Value> args, keel::usize nargout, keel::MutArra
                        [](keel::f64 k) { return chi2stat(k); });
 }
 
-} // namespace detail
-
-} // namespace numkit::stats
+} // namespace numkit::stats::detail

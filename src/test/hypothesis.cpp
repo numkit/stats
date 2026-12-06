@@ -1,25 +1,17 @@
-// toolboxes/stats/src/test/hypothesis.cpp — delegated to stem::stats
+// modules/stats/src/test/hypothesis.cpp — Hypothesis tests delegated to stem::stats
 
 #include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
-#include <stem/stats.h>
 #include <keel/string.h>
+#include <keel/tuple.h>
 #include <keel/utf8.h>
 #include <numkit/stats/test/hypothesis.hpp>
-
-#include <numkit/stats/distributions/binomial.hpp>
-#include <numkit/stats/distributions/chi2.hpp>
-#include <numkit/stats/distributions/fisher_f.hpp>
-#include <numkit/stats/distributions/normal.hpp>
-#include <numkit/stats/distributions/students_t.hpp>
-
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
-
-#include <keel/tuple.h>
+#include <stem/stats.h>
 
 #include "hypothesis_detail.hpp"
 
@@ -37,221 +29,90 @@ stem::stats::TestTail to_keel_tail(TestTail tail) noexcept
     return stem::stats::TestTail::Both;
 }
 
-keel::Array<keel::f64> to_flat(const Value &x, keel::Allocator *alloc)
-{
-    const keel::usize n = x.numel();
-    keel::Array<keel::f64> out(n, alloc);
-    for (keel::usize i = 0; i < n; ++i)
-        out[i] = x.elemAsDouble(i);
-    return out;
-}
-
 void ttest_argcheck(const Value &x)
 {
     if (x.numel() < 2)
-        throw Error("ttest: need at least 2 samples", 0, 0, "ttest", "",
-                    "numkit:ttest:nsamples");
+        throw Error("ttest: need at least 2 samples", 0, 0, "ttest", "", "numkit:ttest:nsamples");
 }
 
 void ttest2_argcheck(const Value &x, const Value &y)
 {
     if (x.numel() < 2 || y.numel() < 2)
-        throw Error("ttest2: need at least 2 samples per group",
-                    0, 0, "ttest2", "", "numkit:ttest2:nsamples");
+        throw Error("ttest2: need at least 2 samples per group", 0, 0, "ttest2", "", "numkit:ttest2:nsamples");
 }
 
 void ztest_argcheck(keel::f64 sigma)
 {
     if (sigma <= 0.0)
-        throw Error("ztest: sigma must be positive", 0, 0, "ztest", "",
-                    "numkit:ztest:badsigma");
+        throw Error("ztest: sigma must be positive", 0, 0, "ztest", "", "numkit:ztest:badsigma");
 }
 
 void vartest_argcheck(keel::f64 v)
 {
     if (v <= 0.0)
-        throw Error("vartest: v must be positive", 0, 0, "vartest", "",
-                    "numkit:vartest:badv");
+        throw Error("vartest: v must be positive", 0, 0, "vartest", "", "numkit:vartest:badv");
 }
 
 void vartest2_argcheck(const Value &x, const Value &y)
 {
     if (x.numel() < 2 || y.numel() < 2)
-        throw Error("vartest2: need >= 2 samples per group and var(y) > 0",
-                    0, 0, "vartest2", "", "numkit:vartest2:nsamples");
+        throw Error("vartest2: need >= 2 samples per group and var(y) > 0", 0, 0, "vartest2", "", "numkit:vartest2:nsamples");
 }
 
-void kstest_argcheck(const Value &x)
+void copyRow(keel::ArrayRef<keel::f64> mat, keel::usize R, keel::usize C,
+             keel::usize r, keel::Array<keel::f64> &buf)
 {
-    if (x.numel() < 1)
-        throw Error("kstest: empty sample", 0, 0, "kstest", "",
-                    "numkit:kstest:nsamples");
-}
-
-Value extractCol(const Value &x, keel::usize c, keel::Allocator *mr)
-{
-    const keel::usize R = x.dims().rows();
-    Value out = Value::matrix(R, 1, ValueType::DOUBLE, mr);
-    keel::f64 *d = out.doubleDataMut();
-    for (keel::usize r = 0; r < R; ++r)
-        d[r] = x.elemAsDouble(r + c * R);
-    return out;
-}
-
-Value extractRow(const Value &x, keel::usize r, keel::Allocator *mr)
-{
-    const keel::usize R = x.dims().rows();
-    const keel::usize C = x.dims().cols();
-    Value out = Value::matrix(1, C, ValueType::DOUBLE, mr);
-    keel::f64 *d = out.doubleDataMut();
+    buf.resize(C);
     for (keel::usize c = 0; c < C; ++c)
-        d[c] = x.elemAsDouble(r + c * R);
-    return out;
+        buf[c] = mat[r + c * R];
 }
 
-keel::Tuple<Value, Value, Value, Value>
-ttest_1d(const Value &x, keel::f64 m, keel::f64 alpha, TestTail tail, keel::Allocator *mr)
+stem::stats::TTestResult run_ttest_slice(keel::ArrayRef<keel::f64> xv, keel::f64 m,
+                                         keel::f64 alpha, TestTail tail)
 {
-    ttest_argcheck(x);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
-    const auto res_r = stem::stats::ttest_1sample(xv.as_ref(), m, alpha, to_keel_tail(tail));
+    const auto res_r = stem::stats::ttest_1sample(xv, m, alpha, to_keel_tail(tail));
     if (!res_r.is_ok())
-        throw Error("ttest: need at least 2 samples", 0, 0, "ttest", "",
-                    "numkit:ttest:nsamples");
-    const auto &res = *res_r;
-
-    Value ci = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    ci.doubleDataMut()[0] = res.ci_lo;
-    ci.doubleDataMut()[1] = res.ci_hi;
-
-    Value stats = Value::structure(mr);
-    stats.field("tstat") = Value::scalar(res.tstat, mr);
-    stats.field("df")    = Value::scalar(res.df, mr);
-    stats.field("sd")    = Value::scalar(res.sd, mr);
-
-    return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.p, mr),
-                           keel::move(ci),
-                           keel::move(stats));
+        throw Error("ttest: need at least 2 samples", 0, 0, "ttest", "", "numkit:ttest:nsamples");
+    return *res_r;
 }
 
-keel::Tuple<Value, Value, Value, Value>
-ttest2_1d(const Value &x, const Value &y, keel::f64 alpha, TestTail tail, keel::StringRef vartype,
-          keel::Allocator *mr)
+stem::stats::TTest2Result run_ttest2_slice(keel::ArrayRef<keel::f64> xv,
+                                           keel::ArrayRef<keel::f64> yv,
+                                           keel::f64 alpha, TestTail tail, bool equal_var)
 {
-    ttest2_argcheck(x, y);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
-    auto yv = to_flat(y, scratch.allocator());
-    const bool equal_var = (vartype == "equal");
-    const auto res_r = stem::stats::ttest_2sample(
-        xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail), equal_var);
+    const auto res_r = stem::stats::ttest_2sample(xv, yv, alpha, to_keel_tail(tail), equal_var);
     if (!res_r.is_ok())
-        throw Error("ttest2: need at least 2 samples per group",
-                    0, 0, "ttest2", "", "numkit:ttest2:nsamples");
-    const auto &res = *res_r;
-
-    Value ci = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    ci.doubleDataMut()[0] = res.ci_lo;
-    ci.doubleDataMut()[1] = res.ci_hi;
-
-    Value sdVal;
-    if (equal_var) {
-        sdVal = Value::scalar(res.sd_pooled, mr);
-    } else {
-        sdVal = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        sdVal.doubleDataMut()[0] = res.sd_x;
-        sdVal.doubleDataMut()[1] = res.sd_y;
-    }
-
-    Value stats = Value::structure(mr);
-    stats.field("tstat") = Value::scalar(res.tstat, mr);
-    stats.field("df")    = Value::scalar(res.df, mr);
-    stats.field("sd")    = keel::move(sdVal);
-
-    return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.p, mr),
-                           keel::move(ci),
-                           keel::move(stats));
+        throw Error("ttest2: need at least 2 samples per group", 0, 0, "ttest2", "", "numkit:ttest2:nsamples");
+    return *res_r;
 }
 
-keel::Tuple<Value, Value, Value, Value>
-ztest_1d(const Value &x, keel::f64 m, keel::f64 sigma, keel::f64 alpha, TestTail tail,
-         keel::Allocator *mr)
+stem::stats::ZTestResult run_ztest_slice(keel::ArrayRef<keel::f64> xv, keel::f64 m,
+                                         keel::f64 sigma, keel::f64 alpha, TestTail tail)
 {
-    ztest_argcheck(sigma);
-    if (x.numel() < 1)
-        throw Error("ztest: need at least 1 sample", 0, 0, "ztest", "",
-                    "numkit:ztest:nsamples");
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
-    const stem::stats::ZTestResult res = stem::stats::ztest_1sample(
-        xv.as_ref(), m, sigma, alpha, to_keel_tail(tail)).value_or(stem::stats::ZTestResult{});
-
-    Value ci = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    ci.doubleDataMut()[0] = res.ci_lo;
-    ci.doubleDataMut()[1] = res.ci_hi;
-
-    return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.p, mr),
-                           keel::move(ci),
-                           Value::scalar(res.zval, mr));
+    if (xv.empty())
+        throw Error("ztest: need at least 1 sample", 0, 0, "ztest", "", "numkit:ztest:nsamples");
+    return stem::stats::ztest_1sample(xv, m, sigma, alpha, to_keel_tail(tail))
+        .value_or(stem::stats::ZTestResult{});
 }
 
-keel::Tuple<Value, Value, Value, Value>
-vartest_1d(const Value &x, keel::f64 v, keel::f64 alpha, TestTail tail, keel::Allocator *mr)
+stem::stats::VarTestResult run_vartest_slice(keel::ArrayRef<keel::f64> xv, keel::f64 v,
+                                             keel::f64 alpha, TestTail tail)
 {
-    vartest_argcheck(v);
-    if (x.numel() < 2)
-        throw Error("vartest: need at least 2 samples", 0, 0, "vartest", "",
-                    "numkit:vartest:nsamples");
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
-    const stem::stats::VarTestResult res = stem::stats::vartest_1sample(
-        xv.as_ref(), v, alpha, to_keel_tail(tail)).value_or(stem::stats::VarTestResult{});
-
-    Value ci = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    ci.doubleDataMut()[0] = res.ci_lo;
-    ci.doubleDataMut()[1] = res.ci_hi;
-
-    Value stats = Value::structure(mr);
-    stats.field("chisqstat") = Value::scalar(res.chisqstat, mr);
-    stats.field("df")        = Value::scalar(res.df, mr);
-
-    return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.p, mr),
-                           keel::move(ci),
-                           keel::move(stats));
+    if (xv.size() < 2)
+        throw Error("vartest: need at least 2 samples", 0, 0, "vartest", "", "numkit:vartest:nsamples");
+    return stem::stats::vartest_1sample(xv, v, alpha, to_keel_tail(tail))
+        .value_or(stem::stats::VarTestResult{});
 }
 
-keel::Tuple<Value, Value, Value, Value>
-vartest2_1d(const Value &x, const Value &y, keel::f64 alpha, TestTail tail, keel::Allocator *mr)
+stem::stats::VarTest2Result run_vartest2_slice(keel::ArrayRef<keel::f64> xv,
+                                               keel::ArrayRef<keel::f64> yv,
+                                               keel::f64 alpha, TestTail tail)
 {
-    vartest2_argcheck(x, y);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
-    auto yv = to_flat(y, scratch.allocator());
-    const auto res_r = stem::stats::vartest_2sample(
-        xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail));
+    const auto res_r = stem::stats::vartest_2sample(xv, yv, alpha, to_keel_tail(tail));
     if (!res_r.is_ok())
         throw Error("vartest2: need >= 2 samples per group and var(y) > 0",
                     0, 0, "vartest2", "", "numkit:vartest2:nsamples");
-    const auto &res = *res_r;
-
-    Value ci = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-    ci.doubleDataMut()[0] = res.ci_lo;
-    ci.doubleDataMut()[1] = res.ci_hi;
-
-    Value stats = Value::structure(mr);
-    stats.field("fstat") = Value::scalar(res.fstat, mr);
-    stats.field("df1")   = Value::scalar(res.df1, mr);
-    stats.field("df2")   = Value::scalar(res.df2, mr);
-
-    return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.p, mr),
-                           keel::move(ci),
-                           keel::move(stats));
+    return *res_r;
 }
 
 } // namespace
@@ -267,11 +128,22 @@ ttest_dim(const Value &x, keel::f64 m, keel::f64 alpha, TestTail tail, keel::i32
     ttest_argcheck(x);
     const keel::usize R = x.dims().rows();
     const keel::usize C = x.dims().cols();
-    const bool isVec = (R <= 1 || C <= 1);
-    if (isVec) {
+    auto scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
+
+    if (R <= 1 || C <= 1) {
         const keel::i32 nsDim = (R == 1 && C > 1) ? 2 : 1;
-        if (dim == 0 || dim == nsDim)
-            return ttest_1d(x, m, alpha, tail, mr);
+        if (dim == 0 || dim == nsDim) {
+            const auto res = run_ttest_slice(xv, m, alpha, tail);
+            Value stats = Value::structure(mr);
+            stats.field("tstat") = Value::scalar(res.tstat, mr);
+            stats.field("df")    = Value::scalar(res.df, mr);
+            stats.field("sd")    = Value::scalar(res.sd, mr);
+            return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
+                                    Value::scalar(res.p, mr),
+                                    Value::fromRow<keel::f64>({res.ci_lo, res.ci_hi}, mr),
+                                    keel::move(stats));
+        }
     }
     const keel::i32 effDim = (dim == 0) ? 1 : dim;
     if (effDim == 1) {
@@ -282,21 +154,20 @@ ttest_dim(const Value &x, keel::f64 m, keel::f64 alpha, TestTail tail, keel::i32
         Value dfOut    = Value::matrix(1, C, ValueType::DOUBLE, mr);
         Value sdOut    = Value::matrix(1, C, ValueType::DOUBLE, mr);
         for (keel::usize c = 0; c < C; ++c) {
-            auto [hc, pc, cic, stc] = ttest_1d(extractCol(x, c, mr), m, alpha, tail, mr);
-            hOut.doubleDataMut()[c]        = hc.toScalar();
-            pOut.doubleDataMut()[c]        = pc.toScalar();
-            ciOut.doubleDataMut()[0 + 2*c] = cic.elemAsDouble(0);
-            ciOut.doubleDataMut()[1 + 2*c] = cic.elemAsDouble(1);
-            tstatOut.doubleDataMut()[c]    = stc.field("tstat").toScalar();
-            dfOut.doubleDataMut()[c]       = stc.field("df").toScalar();
-            sdOut.doubleDataMut()[c]       = stc.field("sd").toScalar();
+            const auto res = run_ttest_slice(xv.slice(c * R, R), m, alpha, tail);
+            hOut.doubleDataMut()[c]            = keel::f64(res.h);
+            pOut.doubleDataMut()[c]            = res.p;
+            ciOut.doubleDataMut()[0 + 2 * c]   = res.ci_lo;
+            ciOut.doubleDataMut()[1 + 2 * c]   = res.ci_hi;
+            tstatOut.doubleDataMut()[c]        = res.tstat;
+            dfOut.doubleDataMut()[c]           = res.df;
+            sdOut.doubleDataMut()[c]           = res.sd;
         }
         Value stats = Value::structure(mr);
         stats.field("tstat") = keel::move(tstatOut);
         stats.field("df")    = keel::move(dfOut);
         stats.field("sd")    = keel::move(sdOut);
-        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut),
-                               keel::move(stats));
+        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut), keel::move(stats));
     }
     if (effDim == 2) {
         Value hOut     = Value::matrix(R, 1, ValueType::DOUBLE, mr);
@@ -305,22 +176,23 @@ ttest_dim(const Value &x, keel::f64 m, keel::f64 alpha, TestTail tail, keel::i32
         Value tstatOut = Value::matrix(R, 1, ValueType::DOUBLE, mr);
         Value dfOut    = Value::matrix(R, 1, ValueType::DOUBLE, mr);
         Value sdOut    = Value::matrix(R, 1, ValueType::DOUBLE, mr);
+        keel::Array<keel::f64> rowBuf(scratch.allocator());
         for (keel::usize r = 0; r < R; ++r) {
-            auto [hr, pr, cir, str] = ttest_1d(extractRow(x, r, mr), m, alpha, tail, mr);
-            hOut.doubleDataMut()[r]     = hr.toScalar();
-            pOut.doubleDataMut()[r]     = pr.toScalar();
-            ciOut.doubleDataMut()[r]    = cir.elemAsDouble(0);
-            ciOut.doubleDataMut()[r+R]  = cir.elemAsDouble(1);
-            tstatOut.doubleDataMut()[r] = str.field("tstat").toScalar();
-            dfOut.doubleDataMut()[r]    = str.field("df").toScalar();
-            sdOut.doubleDataMut()[r]    = str.field("sd").toScalar();
+            copyRow(xv, R, C, r, rowBuf);
+            const auto res = run_ttest_slice(rowBuf.as_ref(), m, alpha, tail);
+            hOut.doubleDataMut()[r]         = keel::f64(res.h);
+            pOut.doubleDataMut()[r]         = res.p;
+            ciOut.doubleDataMut()[r]        = res.ci_lo;
+            ciOut.doubleDataMut()[r + R]    = res.ci_hi;
+            tstatOut.doubleDataMut()[r]     = res.tstat;
+            dfOut.doubleDataMut()[r]        = res.df;
+            sdOut.doubleDataMut()[r]        = res.sd;
         }
         Value stats = Value::structure(mr);
         stats.field("tstat") = keel::move(tstatOut);
         stats.field("df")    = keel::move(dfOut);
         stats.field("sd")    = keel::move(sdOut);
-        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut),
-                               keel::move(stats));
+        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut), keel::move(stats));
     }
     throw Error("ttest: need at least 2 samples along operating dimension",
                 0, 0, "ttest", "", "numkit:ttest:nsamples");
@@ -344,14 +216,29 @@ ttest2_dim(const Value &x, const Value &y, keel::f64 alpha, TestTail tail,
     ttest2_argcheck(x, y);
     const keel::usize Rx = x.dims().rows(), Cx = x.dims().cols();
     const keel::usize Ry = y.dims().rows(), Cy = y.dims().cols();
-    const bool isVec = (Rx <= 1 || Cx <= 1) && (Ry <= 1 || Cy <= 1);
-    if (isVec) {
+    const bool equalVar = (vartype == "equal");
+    auto scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
+    const auto yv = y.viewDouble(scratch);
+
+    if ((Rx <= 1 || Cx <= 1) && (Ry <= 1 || Cy <= 1)) {
         const keel::i32 nsDim = (Rx == 1 && Cx > 1) ? 2 : 1;
-        if (dim == 0 || dim == nsDim)
-            return ttest2_1d(x, y, alpha, tail, vartype, mr);
+        if (dim == 0 || dim == nsDim) {
+            const auto res = run_ttest2_slice(xv, yv, alpha, tail, equalVar);
+            Value sdVal = equalVar
+                ? Value::scalar(res.sd_pooled, mr)
+                : Value::fromRow<keel::f64>({res.sd_x, res.sd_y}, mr);
+            Value stats = Value::structure(mr);
+            stats.field("tstat") = Value::scalar(res.tstat, mr);
+            stats.field("df")    = Value::scalar(res.df, mr);
+            stats.field("sd")    = keel::move(sdVal);
+            return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
+                                    Value::scalar(res.p, mr),
+                                    Value::fromRow<keel::f64>({res.ci_lo, res.ci_hi}, mr),
+                                    keel::move(stats));
+        }
     }
     const keel::i32 effDim = (dim == 0) ? 1 : dim;
-    const bool equalVar = (vartype == "equal");
     if (effDim == 1) {
         if (Cx != Cy)
             throw Error("ttest2: X and Y must have the same number of columns along Dim=1",
@@ -363,28 +250,25 @@ ttest2_dim(const Value &x, const Value &y, keel::f64 alpha, TestTail tail,
         Value dfOut    = Value::matrix(1, Cx, ValueType::DOUBLE, mr);
         Value sdOut    = Value::matrix(equalVar ? 1 : 2, Cx, ValueType::DOUBLE, mr);
         for (keel::usize c = 0; c < Cx; ++c) {
-            auto [hc, pc, cic, stc] =
-                ttest2_1d(extractCol(x, c, mr), extractCol(y, c, mr), alpha, tail, vartype, mr);
-            hOut.doubleDataMut()[c]        = hc.toScalar();
-            pOut.doubleDataMut()[c]        = pc.toScalar();
-            ciOut.doubleDataMut()[0 + 2*c] = cic.elemAsDouble(0);
-            ciOut.doubleDataMut()[1 + 2*c] = cic.elemAsDouble(1);
-            tstatOut.doubleDataMut()[c]    = stc.field("tstat").toScalar();
-            dfOut.doubleDataMut()[c]       = stc.field("df").toScalar();
-            const Value &sdc = stc.field("sd");
+            const auto res = run_ttest2_slice(xv.slice(c * Rx, Rx), yv.slice(c * Ry, Ry), alpha, tail, equalVar);
+            hOut.doubleDataMut()[c]            = keel::f64(res.h);
+            pOut.doubleDataMut()[c]            = res.p;
+            ciOut.doubleDataMut()[0 + 2 * c]   = res.ci_lo;
+            ciOut.doubleDataMut()[1 + 2 * c]   = res.ci_hi;
+            tstatOut.doubleDataMut()[c]        = res.tstat;
+            dfOut.doubleDataMut()[c]           = res.df;
             if (equalVar) {
-                sdOut.doubleDataMut()[c] = sdc.toScalar();
+                sdOut.doubleDataMut()[c] = res.sd_pooled;
             } else {
-                sdOut.doubleDataMut()[0 + 2*c] = sdc.elemAsDouble(0);
-                sdOut.doubleDataMut()[1 + 2*c] = sdc.elemAsDouble(1);
+                sdOut.doubleDataMut()[0 + 2 * c] = res.sd_x;
+                sdOut.doubleDataMut()[1 + 2 * c] = res.sd_y;
             }
         }
         Value stats = Value::structure(mr);
         stats.field("tstat") = keel::move(tstatOut);
         stats.field("df")    = keel::move(dfOut);
         stats.field("sd")    = keel::move(sdOut);
-        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut),
-                               keel::move(stats));
+        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut), keel::move(stats));
     }
     if (effDim == 2) {
         if (Rx != Ry)
@@ -396,32 +280,31 @@ ttest2_dim(const Value &x, const Value &y, keel::f64 alpha, TestTail tail,
         Value tstatOut = Value::matrix(Rx, 1, ValueType::DOUBLE, mr);
         Value dfOut    = Value::matrix(Rx, 1, ValueType::DOUBLE, mr);
         Value sdOut    = Value::matrix(Rx, equalVar ? 1 : 2, ValueType::DOUBLE, mr);
+        keel::Array<keel::f64> rxBuf(scratch.allocator()), ryBuf(scratch.allocator());
         for (keel::usize r = 0; r < Rx; ++r) {
-            auto [hr, pr, cir, str] =
-                ttest2_1d(extractRow(x, r, mr), extractRow(y, r, mr), alpha, tail, vartype, mr);
-            hOut.doubleDataMut()[r]       = hr.toScalar();
-            pOut.doubleDataMut()[r]       = pr.toScalar();
-            ciOut.doubleDataMut()[r]      = cir.elemAsDouble(0);
-            ciOut.doubleDataMut()[r + Rx] = cir.elemAsDouble(1);
-            tstatOut.doubleDataMut()[r]   = str.field("tstat").toScalar();
-            dfOut.doubleDataMut()[r]      = str.field("df").toScalar();
-            const Value &sdr = str.field("sd");
+            copyRow(xv, Rx, Cx, r, rxBuf);
+            copyRow(yv, Ry, Cy, r, ryBuf);
+            const auto res = run_ttest2_slice(rxBuf.as_ref(), ryBuf.as_ref(), alpha, tail, equalVar);
+            hOut.doubleDataMut()[r]         = keel::f64(res.h);
+            pOut.doubleDataMut()[r]         = res.p;
+            ciOut.doubleDataMut()[r]        = res.ci_lo;
+            ciOut.doubleDataMut()[r + Rx]   = res.ci_hi;
+            tstatOut.doubleDataMut()[r]     = res.tstat;
+            dfOut.doubleDataMut()[r]        = res.df;
             if (equalVar) {
-                sdOut.doubleDataMut()[r] = sdr.toScalar();
+                sdOut.doubleDataMut()[r] = res.sd_pooled;
             } else {
-                sdOut.doubleDataMut()[r]      = sdr.elemAsDouble(0);
-                sdOut.doubleDataMut()[r + Rx] = sdr.elemAsDouble(1);
+                sdOut.doubleDataMut()[r]        = res.sd_x;
+                sdOut.doubleDataMut()[r + Rx]   = res.sd_y;
             }
         }
         Value stats = Value::structure(mr);
         stats.field("tstat") = keel::move(tstatOut);
         stats.field("df")    = keel::move(dfOut);
         stats.field("sd")    = keel::move(sdOut);
-        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut),
-                               keel::move(stats));
+        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut), keel::move(stats));
     }
-    throw Error("ttest2: need at least 2 samples per group",
-                0, 0, "ttest2", "", "numkit:ttest2:nsamples");
+    throw Error("ttest2: need at least 2 samples per group", 0, 0, "ttest2", "", "numkit:ttest2:nsamples");
 }
 
 keel::Tuple<Value, Value, Value, Value>
@@ -443,11 +326,18 @@ ztest_dim(const Value &x, keel::f64 m, keel::f64 sigma, keel::f64 alpha, TestTai
     ztest_argcheck(sigma);
     const keel::usize R = x.dims().rows();
     const keel::usize C = x.dims().cols();
-    const bool isVec = (R <= 1 || C <= 1);
-    if (isVec) {
+    auto scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
+
+    if (R <= 1 || C <= 1) {
         const keel::i32 nsDim = (R == 1 && C > 1) ? 2 : 1;
-        if (dim == 0 || dim == nsDim)
-            return ztest_1d(x, m, sigma, alpha, tail, mr);
+        if (dim == 0 || dim == nsDim) {
+            const auto res = run_ztest_slice(xv, m, sigma, alpha, tail);
+            return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
+                                    Value::scalar(res.p, mr),
+                                    Value::fromRow<keel::f64>({res.ci_lo, res.ci_hi}, mr),
+                                    Value::scalar(res.zval, mr));
+        }
     }
     const keel::i32 effDim = (dim == 0) ? 1 : dim;
     if (effDim == 1) {
@@ -456,31 +346,31 @@ ztest_dim(const Value &x, keel::f64 m, keel::f64 sigma, keel::f64 alpha, TestTai
         Value ciOut = Value::matrix(2, C, ValueType::DOUBLE, mr);
         Value zOut  = Value::matrix(1, C, ValueType::DOUBLE, mr);
         for (keel::usize c = 0; c < C; ++c) {
-            auto [hc, pc, cic, zc] = ztest_1d(extractCol(x, c, mr), m, sigma, alpha, tail, mr);
-            hOut.doubleDataMut()[c]        = hc.toScalar();
-            pOut.doubleDataMut()[c]        = pc.toScalar();
-            ciOut.doubleDataMut()[0 + 2*c] = cic.elemAsDouble(0);
-            ciOut.doubleDataMut()[1 + 2*c] = cic.elemAsDouble(1);
-            zOut.doubleDataMut()[c]        = zc.toScalar();
+            const auto res = run_ztest_slice(xv.slice(c * R, R), m, sigma, alpha, tail);
+            hOut.doubleDataMut()[c]            = keel::f64(res.h);
+            pOut.doubleDataMut()[c]            = res.p;
+            ciOut.doubleDataMut()[0 + 2 * c]   = res.ci_lo;
+            ciOut.doubleDataMut()[1 + 2 * c]   = res.ci_hi;
+            zOut.doubleDataMut()[c]            = res.zval;
         }
-        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut),
-                               keel::move(zOut));
+        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut), keel::move(zOut));
     }
     if (effDim == 2) {
         Value hOut  = Value::matrix(R, 1, ValueType::DOUBLE, mr);
         Value pOut  = Value::matrix(R, 1, ValueType::DOUBLE, mr);
         Value ciOut = Value::matrix(R, 2, ValueType::DOUBLE, mr);
         Value zOut  = Value::matrix(R, 1, ValueType::DOUBLE, mr);
+        keel::Array<keel::f64> rowBuf(scratch.allocator());
         for (keel::usize r = 0; r < R; ++r) {
-            auto [hr, pr, cir, zr] = ztest_1d(extractRow(x, r, mr), m, sigma, alpha, tail, mr);
-            hOut.doubleDataMut()[r]      = hr.toScalar();
-            pOut.doubleDataMut()[r]      = pr.toScalar();
-            ciOut.doubleDataMut()[r]     = cir.elemAsDouble(0);
-            ciOut.doubleDataMut()[r + R] = cir.elemAsDouble(1);
-            zOut.doubleDataMut()[r]      = zr.toScalar();
+            copyRow(xv, R, C, r, rowBuf);
+            const auto res = run_ztest_slice(rowBuf.as_ref(), m, sigma, alpha, tail);
+            hOut.doubleDataMut()[r]         = keel::f64(res.h);
+            pOut.doubleDataMut()[r]         = res.p;
+            ciOut.doubleDataMut()[r]        = res.ci_lo;
+            ciOut.doubleDataMut()[r + R]    = res.ci_hi;
+            zOut.doubleDataMut()[r]         = res.zval;
         }
-        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut),
-                               keel::move(zOut));
+        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut), keel::move(zOut));
     }
     throw Error("ztest: unsupported dimension", 0, 0, "ztest", "", "numkit:ztest:dim");
 }
@@ -504,11 +394,21 @@ vartest_dim(const Value &x, keel::f64 v, keel::f64 alpha, TestTail tail, keel::i
     vartest_argcheck(v);
     const keel::usize R = x.dims().rows();
     const keel::usize C = x.dims().cols();
-    const bool isVec = (R <= 1 || C <= 1);
-    if (isVec) {
+    auto scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
+
+    if (R <= 1 || C <= 1) {
         const keel::i32 nsDim = (R == 1 && C > 1) ? 2 : 1;
-        if (dim == 0 || dim == nsDim)
-            return vartest_1d(x, v, alpha, tail, mr);
+        if (dim == 0 || dim == nsDim) {
+            const auto res = run_vartest_slice(xv, v, alpha, tail);
+            Value stats = Value::structure(mr);
+            stats.field("chisqstat") = Value::scalar(res.chisqstat, mr);
+            stats.field("df")        = Value::scalar(res.df, mr);
+            return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
+                                    Value::scalar(res.p, mr),
+                                    Value::fromRow<keel::f64>({res.ci_lo, res.ci_hi}, mr),
+                                    keel::move(stats));
+        }
     }
     const keel::i32 effDim = (dim == 0) ? 1 : dim;
     if (effDim == 1) {
@@ -518,19 +418,18 @@ vartest_dim(const Value &x, keel::f64 v, keel::f64 alpha, TestTail tail, keel::i
         Value chisqOut = Value::matrix(1, C, ValueType::DOUBLE, mr);
         Value dfOut    = Value::matrix(1, C, ValueType::DOUBLE, mr);
         for (keel::usize c = 0; c < C; ++c) {
-            auto [hc, pc, cic, stc] = vartest_1d(extractCol(x, c, mr), v, alpha, tail, mr);
-            hOut.doubleDataMut()[c]        = hc.toScalar();
-            pOut.doubleDataMut()[c]        = pc.toScalar();
-            ciOut.doubleDataMut()[0 + 2*c] = cic.elemAsDouble(0);
-            ciOut.doubleDataMut()[1 + 2*c] = cic.elemAsDouble(1);
-            chisqOut.doubleDataMut()[c]    = stc.field("chisqstat").toScalar();
-            dfOut.doubleDataMut()[c]       = stc.field("df").toScalar();
+            const auto res = run_vartest_slice(xv.slice(c * R, R), v, alpha, tail);
+            hOut.doubleDataMut()[c]            = keel::f64(res.h);
+            pOut.doubleDataMut()[c]            = res.p;
+            ciOut.doubleDataMut()[0 + 2 * c]   = res.ci_lo;
+            ciOut.doubleDataMut()[1 + 2 * c]   = res.ci_hi;
+            chisqOut.doubleDataMut()[c]        = res.chisqstat;
+            dfOut.doubleDataMut()[c]           = res.df;
         }
         Value stats = Value::structure(mr);
         stats.field("chisqstat") = keel::move(chisqOut);
         stats.field("df")        = keel::move(dfOut);
-        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut),
-                               keel::move(stats));
+        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut), keel::move(stats));
     }
     if (effDim == 2) {
         Value hOut     = Value::matrix(R, 1, ValueType::DOUBLE, mr);
@@ -538,23 +437,23 @@ vartest_dim(const Value &x, keel::f64 v, keel::f64 alpha, TestTail tail, keel::i
         Value ciOut    = Value::matrix(R, 2, ValueType::DOUBLE, mr);
         Value chisqOut = Value::matrix(R, 1, ValueType::DOUBLE, mr);
         Value dfOut    = Value::matrix(R, 1, ValueType::DOUBLE, mr);
+        keel::Array<keel::f64> rowBuf(scratch.allocator());
         for (keel::usize r = 0; r < R; ++r) {
-            auto [hr, pr, cir, str] = vartest_1d(extractRow(x, r, mr), v, alpha, tail, mr);
-            hOut.doubleDataMut()[r]      = hr.toScalar();
-            pOut.doubleDataMut()[r]      = pr.toScalar();
-            ciOut.doubleDataMut()[r]     = cir.elemAsDouble(0);
-            ciOut.doubleDataMut()[r + R] = cir.elemAsDouble(1);
-            chisqOut.doubleDataMut()[r]  = str.field("chisqstat").toScalar();
-            dfOut.doubleDataMut()[r]     = str.field("df").toScalar();
+            copyRow(xv, R, C, r, rowBuf);
+            const auto res = run_vartest_slice(rowBuf.as_ref(), v, alpha, tail);
+            hOut.doubleDataMut()[r]         = keel::f64(res.h);
+            pOut.doubleDataMut()[r]         = res.p;
+            ciOut.doubleDataMut()[r]        = res.ci_lo;
+            ciOut.doubleDataMut()[r + R]    = res.ci_hi;
+            chisqOut.doubleDataMut()[r]     = res.chisqstat;
+            dfOut.doubleDataMut()[r]        = res.df;
         }
         Value stats = Value::structure(mr);
         stats.field("chisqstat") = keel::move(chisqOut);
         stats.field("df")        = keel::move(dfOut);
-        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut),
-                               keel::move(stats));
+        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut), keel::move(stats));
     }
-    throw Error("vartest: need at least 2 samples", 0, 0, "vartest", "",
-                "numkit:vartest:nsamples");
+    throw Error("vartest: need at least 2 samples", 0, 0, "vartest", "", "numkit:vartest:nsamples");
 }
 
 keel::Tuple<Value, Value, Value, Value>
@@ -575,11 +474,23 @@ vartest2_dim(const Value &x, const Value &y, keel::f64 alpha, TestTail tail, kee
     vartest2_argcheck(x, y);
     const keel::usize Rx = x.dims().rows(), Cx = x.dims().cols();
     const keel::usize Ry = y.dims().rows(), Cy = y.dims().cols();
-    const bool isVec = (Rx <= 1 || Cx <= 1) && (Ry <= 1 || Cy <= 1);
-    if (isVec) {
+    auto scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
+    const auto yv = y.viewDouble(scratch);
+
+    if ((Rx <= 1 || Cx <= 1) && (Ry <= 1 || Cy <= 1)) {
         const keel::i32 nsDim = (Rx == 1 && Cx > 1) ? 2 : 1;
-        if (dim == 0 || dim == nsDim)
-            return vartest2_1d(x, y, alpha, tail, mr);
+        if (dim == 0 || dim == nsDim) {
+            const auto res = run_vartest2_slice(xv, yv, alpha, tail);
+            Value stats = Value::structure(mr);
+            stats.field("fstat") = Value::scalar(res.fstat, mr);
+            stats.field("df1")   = Value::scalar(res.df1, mr);
+            stats.field("df2")   = Value::scalar(res.df2, mr);
+            return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
+                                    Value::scalar(res.p, mr),
+                                    Value::fromRow<keel::f64>({res.ci_lo, res.ci_hi}, mr),
+                                    keel::move(stats));
+        }
     }
     const keel::i32 effDim = (dim == 0) ? 1 : dim;
     if (effDim == 1) {
@@ -593,22 +504,20 @@ vartest2_dim(const Value &x, const Value &y, keel::f64 alpha, TestTail tail, kee
         Value df1Out = Value::matrix(1, Cx, ValueType::DOUBLE, mr);
         Value df2Out = Value::matrix(1, Cx, ValueType::DOUBLE, mr);
         for (keel::usize c = 0; c < Cx; ++c) {
-            auto [hc, pc, cic, stc] =
-                vartest2_1d(extractCol(x, c, mr), extractCol(y, c, mr), alpha, tail, mr);
-            hOut.doubleDataMut()[c]        = hc.toScalar();
-            pOut.doubleDataMut()[c]        = pc.toScalar();
-            ciOut.doubleDataMut()[0 + 2*c] = cic.elemAsDouble(0);
-            ciOut.doubleDataMut()[1 + 2*c] = cic.elemAsDouble(1);
-            fOut.doubleDataMut()[c]        = stc.field("fstat").toScalar();
-            df1Out.doubleDataMut()[c]      = stc.field("df1").toScalar();
-            df2Out.doubleDataMut()[c]      = stc.field("df2").toScalar();
+            const auto res = run_vartest2_slice(xv.slice(c * Rx, Rx), yv.slice(c * Ry, Ry), alpha, tail);
+            hOut.doubleDataMut()[c]            = keel::f64(res.h);
+            pOut.doubleDataMut()[c]            = res.p;
+            ciOut.doubleDataMut()[0 + 2 * c]   = res.ci_lo;
+            ciOut.doubleDataMut()[1 + 2 * c]   = res.ci_hi;
+            fOut.doubleDataMut()[c]            = res.fstat;
+            df1Out.doubleDataMut()[c]          = res.df1;
+            df2Out.doubleDataMut()[c]          = res.df2;
         }
         Value stats = Value::structure(mr);
         stats.field("fstat") = keel::move(fOut);
         stats.field("df1")   = keel::move(df1Out);
         stats.field("df2")   = keel::move(df2Out);
-        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut),
-                               keel::move(stats));
+        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut), keel::move(stats));
     }
     if (effDim == 2) {
         if (Rx != Ry)
@@ -620,23 +529,24 @@ vartest2_dim(const Value &x, const Value &y, keel::f64 alpha, TestTail tail, kee
         Value fOut   = Value::matrix(Rx, 1, ValueType::DOUBLE, mr);
         Value df1Out = Value::matrix(Rx, 1, ValueType::DOUBLE, mr);
         Value df2Out = Value::matrix(Rx, 1, ValueType::DOUBLE, mr);
+        keel::Array<keel::f64> rxBuf(scratch.allocator()), ryBuf(scratch.allocator());
         for (keel::usize r = 0; r < Rx; ++r) {
-            auto [hr, pr, cir, str] =
-                vartest2_1d(extractRow(x, r, mr), extractRow(y, r, mr), alpha, tail, mr);
-            hOut.doubleDataMut()[r]       = hr.toScalar();
-            pOut.doubleDataMut()[r]       = pr.toScalar();
-            ciOut.doubleDataMut()[r]      = cir.elemAsDouble(0);
-            ciOut.doubleDataMut()[r + Rx] = cir.elemAsDouble(1);
-            fOut.doubleDataMut()[r]       = str.field("fstat").toScalar();
-            df1Out.doubleDataMut()[r]     = str.field("df1").toScalar();
-            df2Out.doubleDataMut()[r]     = str.field("df2").toScalar();
+            copyRow(xv, Rx, Cx, r, rxBuf);
+            copyRow(yv, Ry, Cy, r, ryBuf);
+            const auto res = run_vartest2_slice(rxBuf.as_ref(), ryBuf.as_ref(), alpha, tail);
+            hOut.doubleDataMut()[r]         = keel::f64(res.h);
+            pOut.doubleDataMut()[r]         = res.p;
+            ciOut.doubleDataMut()[r]        = res.ci_lo;
+            ciOut.doubleDataMut()[r + Rx]   = res.ci_hi;
+            fOut.doubleDataMut()[r]         = res.fstat;
+            df1Out.doubleDataMut()[r]       = res.df1;
+            df2Out.doubleDataMut()[r]       = res.df2;
         }
         Value stats = Value::structure(mr);
         stats.field("fstat") = keel::move(fOut);
         stats.field("df1")   = keel::move(df1Out);
         stats.field("df2")   = keel::move(df2Out);
-        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut),
-                               keel::move(stats));
+        return keel::make_tuple(keel::move(hOut), keel::move(pOut), keel::move(ciOut), keel::move(stats));
     }
     throw Error("vartest2: need >= 2 samples per group and var(y) > 0",
                 0, 0, "vartest2", "", "numkit:vartest2:nsamples");
@@ -650,76 +560,66 @@ vartest2(const Value &x, const Value &y, keel::f64 alpha, TestTail tail, keel::A
 }
 
 // ════════════════════════════════════════════════════════════════════
-// kstest / kstest2 — Kolmogorov-Smirnov
+// kstest / kstest2 / jbtest / signtest / fishertest / chi2gof /
+// vartestn / runstest / ranksum / signrank / ansaribradley / lillietest
 // ════════════════════════════════════════════════════════════════════
 
 keel::Tuple<Value, Value, Value, Value>
 kstest(const Value &x, const Value &cdf, keel::f64 alpha, TestTail tail, keel::Allocator *mr)
 {
-    kstest_argcheck(x);
+    if (x.numel() < 1)
+        throw Error("kstest: empty sample", 0, 0, "kstest", "", "numkit:kstest:nsamples");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
+    const auto xv = x.viewDouble(scratch);
 
-    keel::Array<keel::f64> xg(scratch.allocator());
-    keel::Array<keel::f64> fg(scratch.allocator());
+    keel::ArrayRef<keel::f64> xg, fg;
     if (cdf.numel() >= 2) {
         const keel::usize rows = cdf.dims().rows();
-        xg.resize(rows);
-        fg.resize(rows);
-        for (keel::usize i = 0; i < rows; ++i) {
-            xg[i] = cdf.elemAsDouble(0 * rows + i);
-            fg[i] = cdf.elemAsDouble(1 * rows + i);
-        }
+        const auto cv = cdf.viewDouble(scratch);
+        xg = cv.slice(0, rows);
+        fg = cv.slice(rows, rows);
     }
 
     const stem::stats::KsTestResult res = stem::stats::kstest_1sample(
-        xv.as_ref(), xg.as_ref(), fg.as_ref(), alpha,
-        to_keel_tail(tail), scratch.allocator()).value_or(stem::stats::KsTestResult{});
+        xv, xg, fg, alpha, to_keel_tail(tail), scratch.allocator())
+        .value_or(stem::stats::KsTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.p, mr),
-                           Value::scalar(res.ksstat, mr),
-                           Value::scalar(res.cv, mr));
+                            Value::scalar(res.p, mr),
+                            Value::scalar(res.ksstat, mr),
+                            Value::scalar(res.cv, mr));
 }
 
 keel::Tuple<Value, Value, Value, Value>
 kstest2(const Value &x, const Value &y, keel::f64 alpha, TestTail tail, keel::Allocator *mr)
 {
     if (x.numel() < 1 || y.numel() < 1)
-        throw Error("kstest2: empty sample", 0, 0, "kstest2", "",
-                    "numkit:kstest2:nsamples");
+        throw Error("kstest2: empty sample", 0, 0, "kstest2", "", "numkit:kstest2:nsamples");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
-    auto yv = to_flat(y, scratch.allocator());
     const stem::stats::KsTestResult res = stem::stats::kstest_2sample(
-        xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail),
+        x.viewDouble(scratch), y.viewDouble(scratch), alpha, to_keel_tail(tail),
         scratch.allocator()).value_or(stem::stats::KsTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.p, mr),
-                           Value::scalar(res.ksstat, mr),
-                           Value::scalar(res.cv, mr));
+                            Value::scalar(res.p, mr),
+                            Value::scalar(res.ksstat, mr),
+                            Value::scalar(res.cv, mr));
 }
-
-// ════════════════════════════════════════════════════════════════════
-// jbtest — Jarque-Bera normality
-// ════════════════════════════════════════════════════════════════════
 
 keel::Tuple<Value, Value, Value, Value>
 jbtest(const Value &x, keel::f64 alpha, keel::f64 mctol, keel::Allocator *mr)
 {
     if (x.numel() < 4)
-        throw Error("jbtest: need at least 4 samples", 0, 0, "jbtest", "",
-                    "numkit:jbtest:nsamples");
+        throw Error("jbtest: need at least 4 samples", 0, 0, "jbtest", "", "numkit:jbtest:nsamples");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
     const stem::stats::JbTestResult res = stem::stats::jbtest(
-        xv.as_ref(), alpha, mctol, scratch.allocator()).value_or(stem::stats::JbTestResult{});
+        x.viewDouble(scratch), alpha, mctol, scratch.allocator())
+        .value_or(stem::stats::JbTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.p, mr),
-                           Value::scalar(res.jbstat, mr),
-                           Value::scalar(res.cv, mr));
+                            Value::scalar(res.p, mr),
+                            Value::scalar(res.jbstat, mr),
+                            Value::scalar(res.cv, mr));
 }
 
 keel::Tuple<Value, Value, Value, Value>
@@ -728,95 +628,68 @@ jbtest(const Value &x, keel::f64 alpha, keel::Allocator *mr)
     return jbtest(x, alpha, keel::Limits<keel::f64>::quiet_nan(), mr);
 }
 
-// ════════════════════════════════════════════════════════════════════
-// signtest — non-parametric sign test
-// ════════════════════════════════════════════════════════════════════
-
 keel::Tuple<Value, Value, Value>
 signtest(const Value &x, const Value &y_or_m, keel::f64 alpha, TestTail tail, keel::Allocator *mr)
 {
     const keel::usize Nx = x.numel();
     const bool paired = (!y_or_m.isEmpty() && !y_or_m.isScalar());
     if (paired && y_or_m.numel() != Nx)
-        throw Error("signtest: X and Y must have the same length",
-                    0, 0, "signtest", "", "numkit:signtest:size");
+        throw Error("signtest: X and Y must have the same length", 0, 0, "signtest", "", "numkit:signtest:size");
     const keel::f64 m0 = (paired || y_or_m.isEmpty()) ? 0.0 : y_or_m.toScalar();
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
-    keel::Array<keel::f64> yv(scratch.allocator());
-    if (paired) yv = to_flat(y_or_m, scratch.allocator());
+    const auto xv = x.viewDouble(scratch);
+    const auto yv = paired ? y_or_m.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
 
     const stem::stats::SignTestResult res = stem::stats::signtest(
-        xv.as_ref(), yv.as_ref(), m0, alpha,
-        to_keel_tail(tail)).value_or(stem::stats::SignTestResult{});
+        xv, yv, m0, alpha, to_keel_tail(tail)).value_or(stem::stats::SignTestResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
-                           Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(keel::f64(res.sign), mr));
+                            Value::scalar(keel::f64(res.h), mr),
+                            Value::scalar(keel::f64(res.sign), mr));
 }
-
-// ════════════════════════════════════════════════════════════════════
-// fishertest — Fisher's exact 2×2 contingency
-// ════════════════════════════════════════════════════════════════════
 
 keel::Tuple<Value, Value, Value, Value, Value>
 fishertest(const Value &T, keel::f64 alpha, TestTail tail, keel::Allocator *mr)
 {
     if (T.dims().rows() != 2 || T.dims().cols() != 2)
-        throw Error("fishertest: T must be a 2×2 matrix",
-                    0, 0, "fishertest", "", "numkit:fishertest:size");
-    const keel::f64 a = T.elemAsDouble(0);  // (1,1)
-    const keel::f64 c = T.elemAsDouble(1);  // (2,1)
-    const keel::f64 b = T.elemAsDouble(2);  // (1,2)
-    const keel::f64 d = T.elemAsDouble(3);  // (2,2)
-
+        throw Error("fishertest: T must be a 2×2 matrix", 0, 0, "fishertest", "", "numkit:fishertest:size");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto tv = T.viewDouble(scratch);
     const stem::stats::FisherTestResult res = stem::stats::fishertest(
-        a, b, c, d, alpha, to_keel_tail(tail),
+        tv[0], tv[2], tv[1], tv[3], alpha, to_keel_tail(tail),
         scratch.allocator()).value_or(stem::stats::FisherTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.p, mr),
-                           Value::scalar(res.odds_ratio, mr),
-                           Value::scalar(res.ci_lo, mr),
-                           Value::scalar(res.ci_hi, mr));
+                            Value::scalar(res.p, mr),
+                            Value::scalar(res.odds_ratio, mr),
+                            Value::scalar(res.ci_lo, mr),
+                            Value::scalar(res.ci_hi, mr));
 }
-
-// ════════════════════════════════════════════════════════════════════
-// chi2gof — chi-squared goodness-of-fit (frequency form)
-// ════════════════════════════════════════════════════════════════════
 
 keel::Tuple<Value, Value, Value, Value>
 chi2gof(const Value &observed, const Value &expected, keel::i32 nparams, keel::f64 alpha,
         keel::Allocator *mr)
 {
     if (expected.numel() != observed.numel())
-        throw Error("chi2gof: observed and expected must have same length",
-                    0, 0, "chi2gof", "", "numkit:chi2gof:size");
+        throw Error("chi2gof: observed and expected must have same length", 0, 0, "chi2gof", "", "numkit:chi2gof:size");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto ov = to_flat(observed, scratch.allocator());
-    auto ev = to_flat(expected, scratch.allocator());
     const stem::stats::Chi2GofResult res = stem::stats::chi2gof_freq(
-        ov.as_ref(), ev.as_ref(), nparams, alpha).value_or(stem::stats::Chi2GofResult{});
+        observed.viewDouble(scratch), expected.viewDouble(scratch), nparams, alpha)
+        .value_or(stem::stats::Chi2GofResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
-                           Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.chi2stat, mr),
-                           Value::scalar(res.df, mr));
+                            Value::scalar(keel::f64(res.h), mr),
+                            Value::scalar(res.chi2stat, mr),
+                            Value::scalar(res.df, mr));
 }
-
-// ════════════════════════════════════════════════════════════════════
-// vartestn — k-sample variance equality test (5 variants)
-// ════════════════════════════════════════════════════════════════════
 
 keel::Tuple<Value, Value, Value, Value>
 vartestn_full(const Value &x, const Value &group, keel::i32 test, keel::Allocator *mr)
 {
     const keel::usize Nx = x.numel();
     if (Nx == 0 || group.numel() != Nx)
-        throw Error("vartestn: x and group must be same length",
-                    0, 0, "vartestn", "", "numkit:vartestn:size");
+        throw Error("vartestn: x and group must be same length", 0, 0, "vartestn", "", "numkit:vartestn:size");
 
     stem::stats::VarTestNMethod method = stem::stats::VarTestNMethod::Bartlett;
     switch (test) {
@@ -828,29 +701,23 @@ vartestn_full(const Value &x, const Value &group, keel::i32 test, keel::Allocato
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
-    auto gv = to_flat(group, scratch.allocator());
     const stem::stats::VarTestNResult res = stem::stats::vartestn(
-        xv.as_ref(), gv.as_ref(), method,
+        x.viewDouble(scratch), group.viewDouble(scratch), method,
         scratch.allocator()).value_or(stem::stats::VarTestNResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
-                           Value::scalar(res.stat, mr),
-                           Value::scalar(res.df1, mr),
-                           Value::scalar(res.df2, mr));
+                            Value::scalar(res.stat, mr),
+                            Value::scalar(res.df1, mr),
+                            Value::scalar(res.df2, mr));
 }
 
 keel::Tuple<Value, Value, Value>
 vartestn(const Value &x, const Value &group, keel::f64 /*alpha*/, keel::Allocator *mr)
 {
-    auto [p, stat, df1, df2] = vartestn_full(x, group, /*Bartlett*/ 0, mr);
+    auto [p, stat, df1, df2] = vartestn_full(x, group, 0, mr);
     (void)df2;
     return keel::make_tuple(keel::move(p), keel::move(stat), keel::move(df1));
 }
-
-// ════════════════════════════════════════════════════════════════════
-// runstest — Wald-Wolfowitz runs test for randomness
-// ════════════════════════════════════════════════════════════════════
 
 keel::Tuple<Value, Value, Value, Value, Value, Value>
 runstest(const Value &x, keel::f64 v_in, keel::f64 alpha, TestTail tail,
@@ -861,22 +728,17 @@ runstest(const Value &x, keel::f64 v_in, keel::f64 alpha, TestTail tail,
     const bool exact = (method != "approximate");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
     const stem::stats::RunsTestResult res = stem::stats::runstest(
-        xv.as_ref(), v_in, alpha, to_keel_tail(tail), exact,
+        x.viewDouble(scratch), v_in, alpha, to_keel_tail(tail), exact,
         scratch.allocator()).value_or(stem::stats::RunsTestResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
-                           Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(keel::f64(res.nruns), mr),
-                           Value::scalar(keel::f64(res.n1), mr),
-                           Value::scalar(keel::f64(res.n0), mr),
-                           Value::scalar(res.zval, mr));
+                            Value::scalar(keel::f64(res.h), mr),
+                            Value::scalar(keel::f64(res.nruns), mr),
+                            Value::scalar(keel::f64(res.n1), mr),
+                            Value::scalar(keel::f64(res.n0), mr),
+                            Value::scalar(res.zval, mr));
 }
-
-// ════════════════════════════════════════════════════════════════════
-// ranksum — Wilcoxon rank-sum (Mann-Whitney U)
-// ════════════════════════════════════════════════════════════════════
 
 keel::Tuple<Value, Value, Value, Value>
 ranksum(const Value &x, const Value &y, keel::f64 alpha, TestTail tail,
@@ -889,21 +751,15 @@ ranksum(const Value &x, const Value &y, keel::f64 alpha, TestTail tail,
     else if (method == "approximate") method_mode = stem::stats::RankMethod::Approximate;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
-    auto yv = to_flat(y, scratch.allocator());
     const stem::stats::RankTestResult res = stem::stats::ranksum(
-        xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail),
+        x.viewDouble(scratch), y.viewDouble(scratch), alpha, to_keel_tail(tail),
         method_mode, scratch.allocator()).value_or(stem::stats::RankTestResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
-                           Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.stat, mr),
-                           Value::scalar(res.zval, mr));
+                            Value::scalar(keel::f64(res.h), mr),
+                            Value::scalar(res.stat, mr),
+                            Value::scalar(res.zval, mr));
 }
-
-// ════════════════════════════════════════════════════════════════════
-// signrank — Wilcoxon signed-rank
-// ════════════════════════════════════════════════════════════════════
 
 keel::Tuple<Value, Value, Value, Value>
 signrank(const Value &x, const Value &y_or_m, keel::f64 alpha, TestTail tail,
@@ -912,8 +768,7 @@ signrank(const Value &x, const Value &y_or_m, keel::f64 alpha, TestTail tail,
     const keel::usize Nx = x.numel();
     const bool paired = (!y_or_m.isEmpty() && !y_or_m.isScalar());
     if (paired && y_or_m.numel() != Nx)
-        throw Error("signrank: X and Y must have the same length",
-                    0, 0, "signrank", "", "numkit:signrank:size");
+        throw Error("signrank: X and Y must have the same length", 0, 0, "signrank", "", "numkit:signrank:size");
     const keel::f64 m0 = (paired || y_or_m.isEmpty()) ? 0.0 : y_or_m.toScalar();
 
     keel::String method = keel::String::from(method_in);
@@ -923,67 +778,52 @@ signrank(const Value &x, const Value &y_or_m, keel::f64 alpha, TestTail tail,
     else if (method == "approximate") method_mode = stem::stats::RankMethod::Approximate;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
-    keel::Array<keel::f64> yv(scratch.allocator());
-    if (paired) yv = to_flat(y_or_m, scratch.allocator());
+    const auto xv = x.viewDouble(scratch);
+    const auto yv = paired ? y_or_m.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
 
     const stem::stats::RankTestResult res = stem::stats::signrank(
-        xv.as_ref(), yv.as_ref(), m0, alpha, to_keel_tail(tail),
+        xv, yv, m0, alpha, to_keel_tail(tail),
         method_mode, scratch.allocator()).value_or(stem::stats::RankTestResult{});
 
     return keel::make_tuple(Value::scalar(res.p, mr),
-                           Value::scalar(keel::f64(res.h), mr),
-                           Value::scalar(res.stat, mr),
-                           Value::scalar(res.zval, mr));
+                            Value::scalar(keel::f64(res.h), mr),
+                            Value::scalar(res.stat, mr),
+                            Value::scalar(res.zval, mr));
 }
-
-// ════════════════════════════════════════════════════════════════════
-// ansaribradley — Ansari-Bradley two-sample scale (dispersion) test
-// ════════════════════════════════════════════════════════════════════
 
 keel::Tuple<Value, Value, Value, Value>
 ansaribradley(const Value &x, const Value &y, keel::f64 alpha, TestTail tail,
               keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(x, scratch.allocator());
-    auto yv = to_flat(y, scratch.allocator());
     const stem::stats::RankTestResult res = stem::stats::ansaribradley(
-        xv.as_ref(), yv.as_ref(), alpha, to_keel_tail(tail),
+        x.viewDouble(scratch), y.viewDouble(scratch), alpha, to_keel_tail(tail),
         scratch.allocator()).value_or(stem::stats::RankTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::as<keel::f64>(res.h), mr),
-                           Value::scalar(res.p, mr),
-                           Value::scalar(res.stat, mr),
-                           Value::scalar(res.zval, mr));
+                            Value::scalar(res.p, mr),
+                            Value::scalar(res.stat, mr),
+                            Value::scalar(res.zval, mr));
 }
-
-// ════════════════════════════════════════════════════════════════════
-// lillietest — Lilliefors normality test
-// ════════════════════════════════════════════════════════════════════
 
 keel::Tuple<Value, Value, Value, Value>
 lillietest(const Value &X, keel::f64 alpha, keel::Allocator *mr)
 {
     if (X.numel() < 4)
-        throw Error("lillietest: sample size must be >= 4",
-                    0, 0, "lillietest", "", "numkit:lillietest:nsamples");
+        throw Error("lillietest: sample size must be >= 4", 0, 0, "lillietest", "", "numkit:lillietest:nsamples");
     if (alpha <= 0.0 || alpha >= 1.0)
-        throw Error("lillietest: alpha must be in (0, 1)",
-                    0, 0, "lillietest", "", "numkit:lillietest:alpha");
+        throw Error("lillietest: alpha must be in (0, 1)", 0, 0, "lillietest", "", "numkit:lillietest:alpha");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = to_flat(X, scratch.allocator());
-    const auto res_r = stem::stats::lillietest(xv.as_ref(), alpha, scratch.allocator());
+    const auto res_r = stem::stats::lillietest(X.viewDouble(scratch), alpha, scratch.allocator());
     if (res_r.is_err() && res_r.error().code == keel::ErrorCode::Singular)
-        throw Error("lillietest: sample has zero variance",
-                    0, 0, "lillietest", "", "numkit:lillietest:zeroVar");
+        throw Error("lillietest: sample has zero variance", 0, 0, "lillietest", "", "numkit:lillietest:zeroVar");
     const stem::stats::LillieTestResult res = res_r.value_or(stem::stats::LillieTestResult{});
 
     return keel::make_tuple(Value::scalar(keel::as<keel::f64>(res.h), mr),
-                           Value::scalar(res.p, mr),
-                           Value::scalar(res.kstat, mr),
-                           Value::scalar(res.cv, mr));
+                            Value::scalar(res.p, mr),
+                            Value::scalar(res.kstat, mr),
+                            Value::scalar(res.cv, mr));
 }
 
 } // namespace numkit::stats
