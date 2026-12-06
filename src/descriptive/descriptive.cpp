@@ -31,6 +31,8 @@
 #include <numkit/builtin/detail/datafun/var_reduction.hpp>
 
 
+#include <numkit/ops/quantile_select.hpp>
+
 #include "descriptive_detail.hpp"
 
 namespace numkit::stats {
@@ -138,6 +140,10 @@ Value median(const Value &x, keel::i32 dim, keel::Allocator *mr)
     if (x.isEmpty())
         return emptyStatReductionNaN(x, dim, mr);
     const keel::i32 d = resolveDim(x, dim, "median");
+    if (x.type() == ValueType::DOUBLE && d >= 1 && d <= x.dims().ndim() &&
+        x.numel() == x.dims().dim(d - 1)) {
+        return Value::scalar(::numkit::ops::sliceMedianReadOnly(x.doubleData(), x.numel()), mr);
+    }
     Value r = applyAlongDim(x, d,
         [](keel::usize, keel::f64 *slice, keel::usize n) {
             return medianFromSlice(slice, n);
