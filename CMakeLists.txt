@@ -146,7 +146,7 @@ if(NOT TARGET stem::stats)
     FetchContent_Declare(
         stem_stats
         GIT_REPOSITORY https://github.com/stemcpp/stats.git
-        GIT_TAG        438389cfa7a1d8cb2fee1a8b2bd3d37e8361dc94
+        GIT_TAG        58dcc5c9c6ad39ca9467d9c9ed25aeee7186d225
     )
     FetchContent_MakeAvailable(stem_stats)
 endif()
