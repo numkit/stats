@@ -1,17 +1,18 @@
 // toolboxes/stats/src/cluster/evalclusters.cpp
 //
-// Engine-free compute implementation for evalclusters (CalinskiHarabasz,
-// DaviesBouldin, Silhouette) supporting 'kmeans', 'linkage', and precomputed
-// cluster label matrices (Phase 2b compute/register split).
+// Engine-free Value wrapper for evalclusters (CalinskiHarabasz,
+// DaviesBouldin, Silhouette), delegating cluster validity math to stem::stats.
 
 #include "cluster/kmeans_detail.hpp"
 #include <numkit/stats/cluster/linkage.hpp>
 
+#include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/core.h>
 #include <keel/format.h>
 #include <keel/math.h>
 #include <keel/string.h>
+#include <stem/stats.h>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 
@@ -19,178 +20,10 @@ namespace numkit::stats {
 
 namespace {
 
-static keel::f64 evalCalinskiHarabasz(const Value &X, const Value &idxVal, keel::i32 k)
-{
-    const keel::usize n = X.dims().rows();
-    const keel::usize d = X.dims().cols();
-    if (k <= 1 || keel::as<keel::usize>(k) >= n)
-        return keel::Limits<keel::f64>::quiet_nan();
-    keel::Array<keel::f64> grand(d, 0.0);
-    for (keel::usize j = 0; j < d; ++j) {
-        keel::f64 s = 0.0;
-        for (keel::usize i = 0; i < n; ++i) s += X.elemAsDouble(j * n + i);
-        grand[j] = s / keel::as<keel::f64>(n);
-    }
-    const keel::usize ku = keel::as<keel::usize>(k);
-    keel::Array<keel::usize> cnt(ku, 0);
-    keel::Array<keel::f64> cent(ku * d, 0.0);
-    for (keel::usize i = 0; i < n; ++i) {
-        const keel::i32 c = keel::as<keel::i32>(idxVal.elemAsDouble(i)) - 1;
-        if (c < 0 || c >= k) continue;
-        const keel::usize cu = keel::as<keel::usize>(c);
-        cnt[cu] += 1;
-        for (keel::usize j = 0; j < d; ++j)
-            cent[cu * d + j] += X.elemAsDouble(j * n + i);
-    }
-    keel::usize nonEmpty = 0;
-    for (keel::usize c = 0; c < ku; ++c) {
-        if (cnt[c] > 0) {
-            ++nonEmpty;
-            for (keel::usize j = 0; j < d; ++j)
-                cent[c * d + j] /= keel::as<keel::f64>(cnt[c]);
-        }
-    }
-    if (nonEmpty <= 1 || nonEmpty >= n)
-        return keel::Limits<keel::f64>::quiet_nan();
-
-    keel::f64 ssb = 0.0;
-    for (keel::usize c = 0; c < ku; ++c) {
-        if (cnt[c] == 0) continue;
-        keel::f64 dist2 = 0.0;
-        for (keel::usize j = 0; j < d; ++j) {
-            const keel::f64 diff = cent[c * d + j] - grand[j];
-            dist2 += diff * diff;
-        }
-        ssb += keel::as<keel::f64>(cnt[c]) * dist2;
-    }
-    keel::f64 ssw = 0.0;
-    for (keel::usize i = 0; i < n; ++i) {
-        const keel::i32 c = keel::as<keel::i32>(idxVal.elemAsDouble(i)) - 1;
-        if (c < 0 || c >= k) continue;
-        const keel::usize cu = keel::as<keel::usize>(c);
-        for (keel::usize j = 0; j < d; ++j) {
-            const keel::f64 diff = X.elemAsDouble(j * n + i) - cent[cu * d + j];
-            ssw += diff * diff;
-        }
-    }
-    if (ssw <= 0.0) return keel::Limits<keel::f64>::infinity();
-    return (ssb / keel::as<keel::f64>(nonEmpty - 1))
-         / (ssw / keel::as<keel::f64>(n - nonEmpty));
-}
-
-static keel::f64 evalDaviesBouldin(const Value &X, const Value &idxVal, keel::i32 k)
-{
-    const keel::usize n = X.dims().rows();
-    const keel::usize d = X.dims().cols();
-    if (k <= 1 || keel::as<keel::usize>(k) >= n)
-        return keel::Limits<keel::f64>::quiet_nan();
-    const keel::usize ku = keel::as<keel::usize>(k);
-    keel::Array<keel::usize> cnt(ku, 0);
-    keel::Array<keel::f64> cent(ku * d, 0.0);
-    for (keel::usize i = 0; i < n; ++i) {
-        const keel::i32 c = keel::as<keel::i32>(idxVal.elemAsDouble(i)) - 1;
-        if (c < 0 || c >= k) continue;
-        const keel::usize cu = keel::as<keel::usize>(c);
-        cnt[cu] += 1;
-        for (keel::usize j = 0; j < d; ++j)
-            cent[cu * d + j] += X.elemAsDouble(j * n + i);
-    }
-    for (keel::usize c = 0; c < ku; ++c) {
-        if (cnt[c] > 0) {
-            for (keel::usize j = 0; j < d; ++j)
-                cent[c * d + j] /= keel::as<keel::f64>(cnt[c]);
-        }
-    }
-    keel::Array<keel::f64> disp(ku, 0.0);
-    for (keel::usize i = 0; i < n; ++i) {
-        const keel::i32 c = keel::as<keel::i32>(idxVal.elemAsDouble(i)) - 1;
-        if (c < 0 || c >= k) continue;
-        const keel::usize cu = keel::as<keel::usize>(c);
-        keel::f64 dist2 = 0.0;
-        for (keel::usize j = 0; j < d; ++j) {
-            const keel::f64 diff = X.elemAsDouble(j * n + i) - cent[cu * d + j];
-            dist2 += diff * diff;
-        }
-        disp[cu] += keel::sqrt(dist2);
-    }
-    for (keel::usize c = 0; c < ku; ++c)
-        if (cnt[c] > 0) disp[c] /= keel::as<keel::f64>(cnt[c]);
-
-    keel::f64 sumMax = 0.0;
-    keel::usize active = 0;
-    for (keel::usize i = 0; i < ku; ++i) {
-        if (cnt[i] == 0) continue;
-        ++active;
-        keel::f64 mx = 0.0;
-        for (keel::usize j = 0; j < ku; ++j) {
-            if (j == i || cnt[j] == 0) continue;
-            keel::f64 d2 = 0.0;
-            for (keel::usize c = 0; c < d; ++c) {
-                const keel::f64 diff = cent[i * d + c] - cent[j * d + c];
-                d2 += diff * diff;
-            }
-            const keel::f64 dij = keel::sqrt(d2);
-            const keel::f64 rij = (dij > 0.0) ? (disp[i] + disp[j]) / dij
-                                              : keel::Limits<keel::f64>::infinity();
-            if (rij > mx) mx = rij;
-        }
-        sumMax += mx;
-    }
-    if (active <= 1) return keel::Limits<keel::f64>::quiet_nan();
-    return sumMax / keel::as<keel::f64>(active);
-}
-
-static keel::f64 evalMeanSilhouette(const Value &X, const Value &idxVal, keel::i32 k)
-{
-    const keel::usize n = X.dims().rows();
-    const keel::usize d = X.dims().cols();
-    if (k <= 1 || keel::as<keel::usize>(k) >= n)
-        return keel::Limits<keel::f64>::quiet_nan();
-    const keel::usize ku = keel::as<keel::usize>(k);
-    keel::Array<keel::i32> labels(n, 0);
-    keel::Array<keel::usize> cnt(ku, 0);
-    for (keel::usize i = 0; i < n; ++i) {
-        const keel::i32 c = keel::as<keel::i32>(idxVal.elemAsDouble(i)) - 1;
-        labels[i] = c;
-        if (c >= 0 && c < k) cnt[keel::as<keel::usize>(c)] += 1;
-    }
-    keel::f64 total = 0.0;
-    keel::Array<keel::f64> dsum(ku, 0.0);
-    for (keel::usize i = 0; i < n; ++i) {
-        const keel::i32 ci = labels[i];
-        if (ci < 0 || ci >= k) continue;
-        for (keel::usize c = 0; c < ku; ++c) dsum[c] = 0.0;
-        for (keel::usize j = 0; j < n; ++j) {
-            if (j == i) continue;
-            const keel::i32 cj = labels[j];
-            if (cj < 0 || cj >= k) continue;
-            keel::f64 sq = 0.0;
-            for (keel::usize col = 0; col < d; ++col) {
-                const keel::f64 diff = X.elemAsDouble(col * n + i) - X.elemAsDouble(col * n + j);
-                sq += diff * diff;
-            }
-            dsum[keel::as<keel::usize>(cj)] += keel::sqrt(sq);
-        }
-        const keel::usize ciu = keel::as<keel::usize>(ci);
-        if (cnt[ciu] <= 1) continue;
-        const keel::f64 a = dsum[ciu] / keel::as<keel::f64>(cnt[ciu] - 1);
-        keel::f64 b = keel::Limits<keel::f64>::infinity();
-        for (keel::usize c = 0; c < ku; ++c) {
-            if (c == ciu || cnt[c] == 0) continue;
-            const keel::f64 avg = dsum[c] / keel::as<keel::f64>(cnt[c]);
-            if (avg < b) b = avg;
-        }
-        const keel::f64 denom = keel::max(a, b);
-        if (keel::is_finite(b) && denom > 0.0) total += (b - a) / denom;
-    }
-    return total / keel::as<keel::f64>(n);
-}
-
-static keel::i32 inferClusterCount(const Value &colIdx)
+static keel::i32 inferClusterCount(keel::ArrayRef<keel::f64> colIdx)
 {
     keel::i32 maxLabel = 0;
-    for (keel::usize i = 0; i < colIdx.numel(); ++i) {
-        const keel::f64 v = colIdx.elemAsDouble(i);
+    for (keel::f64 v : colIdx) {
         if (keel::is_finite(v)) {
             const keel::i32 iv = keel::as<keel::i32>(v);
             if (iv > maxLabel) maxLabel = iv;
@@ -227,6 +60,7 @@ Value evalclusters_compute(::numkit::ops::RngContext &rng,
                     0, 0, "evalclusters", "", "numkit:evalclusters:badCriterion");
 
     const keel::usize n = X.dims().rows();
+    const keel::usize d = X.dims().cols();
     const bool precomputed = clustArg.isNumeric();
     bool useKmeans = false;
     bool useLinkage = false;
@@ -254,6 +88,11 @@ Value evalclusters_compute(::numkit::ops::RngContext &rng,
                     0, 0, "evalclusters", "", "numkit:evalclusters:badClust");
     }
 
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> xView = X.viewDouble(scratch);
+    const keel::MatRef<keel::f64> xMat(xView, n, d);
+    const keel::ArrayRef<keel::f64> clustView = precomputed ? clustArg.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+
     keel::Array<keel::i32> klist;
     if (!klistIn.empty()) {
         for (keel::usize j = 0; j < klistIn.size(); ++j) {
@@ -264,12 +103,8 @@ Value evalclusters_compute(::numkit::ops::RngContext &rng,
         }
     } else if (precomputed) {
         const keel::usize mCols = clustArg.dims().cols();
-        for (keel::usize j = 0; j < mCols; ++j) {
-            Value col = Value::matrix(n, 1, ValueType::DOUBLE, mr);
-            keel::f64 *cd = col.doubleDataMut();
-            for (keel::usize r = 0; r < n; ++r) cd[r] = clustArg.elemAsDouble(j * n + r);
-            klist.push_back(inferClusterCount(col));
-        }
+        for (keel::usize j = 0; j < mCols; ++j)
+            klist.push_back(inferClusterCount(clustView.slice(j * n, n)));
     } else {
         throw Error("evalclusters: 'KList' must be specified when clust is a clustering algorithm name",
                     0, 0, "evalclusters", "", "numkit:evalclusters:missingKList");
@@ -287,24 +122,30 @@ Value evalclusters_compute(::numkit::ops::RngContext &rng,
 
     keel::Array<Value> solutions;
     solutions.reserve(m);
+    keel::Array<keel::i32> labels0(n, 0, scratch.allocator());
     for (keel::usize j = 0; j < m; ++j) {
         const keel::i32 k = klist[j];
         kd[j] = keel::as<keel::f64>(k);
         Value idx;
         if (precomputed) {
-            idx = Value::matrix(n, 1, ValueType::DOUBLE, mr);
-            keel::f64 *id = idx.doubleDataMut();
-            for (keel::usize r = 0; r < n; ++r)
-                id[r] = clustArg.elemAsDouble(j * n + r);
+            idx = Value::fromBuffer(Dims{n, 1}, clustView.slice(j * n, n), ValueType::DOUBLE, mr);
         } else if (useKmeans) {
             auto R = kmeans_full(rng, X, k, 100, 1, mr);
             idx = keel::move(R.idx);
         } else {
             idx = cluster_from_linkage(linkageTree, k, 0.0, "inconsistent", mr);
         }
-        if (isCH)       cv[j] = evalCalinskiHarabasz(X, idx, k);
-        else if (isDB)  cv[j] = evalDaviesBouldin(X, idx, k);
-        else            cv[j] = evalMeanSilhouette(X, idx, k);
+        const keel::ArrayRef<keel::f64> idxView = idx.viewDouble(scratch);
+        for (keel::usize r = 0; r < n; ++r) {
+            const keel::f64 v = idxView[r];
+            labels0[r] = keel::is_finite(v) ? (keel::as<keel::i32>(v) - 1) : -1;
+        }
+        if (isCH)
+            cv[j] = stem::stats::eval_calinski_harabasz(xMat, labels0.as_ref(), k, scratch.allocator());
+        else if (isDB)
+            cv[j] = stem::stats::eval_davies_bouldin(xMat, labels0.as_ref(), k, scratch.allocator());
+        else
+            cv[j] = stem::stats::eval_mean_silhouette(xMat, labels0.as_ref(), k, scratch.allocator());
         solutions.push_back(keel::move(idx));
     }
 

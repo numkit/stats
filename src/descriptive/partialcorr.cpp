@@ -14,78 +14,38 @@ using namespace corr_detail;
 
 void dropNaNRowsAny(keel::Array<Value> &M, keel::Allocator *mr)
 {
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::usize n = keel::as<keel::usize>(M[0].dims().dim(0));
-    keel::Array<keel::u8> keep(n, 1);
+    keel::Array<keel::u8> keep(n, 1, scratch.allocator());
     for (keel::usize t = 0; t < M.size(); ++t) {
         const keel::usize nn = keel::as<keel::usize>(M[t].dims().dim(0));
         const keel::usize p = keel::as<keel::usize>(M[t].dims().dim(1));
+        const keel::ArrayRef<keel::f64> mv = M[t].viewDouble(scratch);
         for (keel::usize r = 0; r < keel::min(nn, n); ++r)
             for (keel::usize c = 0; c < p && keep[r]; ++c)
-                if (keel::is_nan(M[t].elemAsDouble(r + c * nn))) keep[r] = 0;
+                if (keel::is_nan(mv[r + c * nn])) keep[r] = 0;
     }
     const keel::usize m = keel::as<keel::usize>(keel::count(keep.begin(), keep.end(), 1));
     for (auto &Mt : M) {
         const keel::usize nn = keel::as<keel::usize>(Mt.dims().dim(0));
         const keel::usize p = keel::as<keel::usize>(Mt.dims().dim(1));
+        const keel::ArrayRef<keel::f64> mv = Mt.viewDouble(scratch);
         Value out = Value::matrix(m, p, ValueType::DOUBLE, mr);
         keel::f64 *od = out.doubleDataMut();
         for (keel::usize c = 0; c < p; ++c)
-            for (keel::usize r = 0, w = 0; r < nn; ++r)
-                if (keep[r]) od[w++ + c * m] = Mt.elemAsDouble(r + c * nn);
+            (void)keel::vmath::compact_mask(mv.slice(c * nn, nn), keep.as_ref(),
+                                            keel::MutArrayRef<keel::f64>(od + c * m, m));
         Mt = keel::move(out);
     }
 }
 
 keel::usize centeredRank(const Value &Z, keel::Allocator *mr)
 {
+    keel::ArenaTemp sc = keel::get_scratch(mr);
     const keel::usize m = keel::as<keel::usize>(Z.dims().dim(0));
     const keel::usize pZ = keel::as<keel::usize>(Z.dims().dim(1));
-    if (m < 2 || pZ == 0) return 0;
-    keel::ArenaTemp sc = keel::get_scratch(mr);
-    keel::Array<keel::f64> A(m * pZ, 0.0, sc.allocator());
-    const keel::f64 *zd = Z.doubleData();
-    keel::f64 maxNorm = 0.0;
-    for (keel::usize j = 0; j < pZ; ++j) {
-        keel::f64 mean = 0.0;
-        for (keel::usize i = 0; i < m; ++i) mean += zd[i + j * m];
-        mean /= keel::as<keel::f64>(m);
-        keel::f64 colNorm2 = 0.0;
-        for (keel::usize i = 0; i < m; ++i) {
-            const keel::f64 d = zd[i + j * m] - mean;
-            A[i + j * m] = d;
-            colNorm2 += d * d;
-        }
-        maxNorm = keel::max(maxNorm, keel::sqrt(colNorm2));
-    }
-    if (maxNorm == 0.0) return 0;
-    const keel::f64 tol = keel::as<keel::f64>(keel::max(m, pZ))
-                        * keel::Limits<keel::f64>::kEpsilon * maxNorm;
-    keel::usize rnk = 0;
-    keel::Array<keel::u8> used(pZ, 0, sc.allocator());
-    for (keel::usize step = 0; step < keel::min(m, pZ); ++step) {
-        keel::usize bestCol = 0;
-        keel::f64 bestNorm = -1.0;
-        for (keel::usize j = 0; j < pZ; ++j) {
-            if (used[j]) continue;
-            keel::f64 s = 0.0;
-            for (keel::usize i = 0; i < m; ++i) s += A[i + j * m] * A[i + j * m];
-            const keel::f64 nrm = keel::sqrt(s);
-            if (nrm > bestNorm) { bestNorm = nrm; bestCol = j; }
-        }
-        if (bestNorm <= tol) break;
-        used[bestCol] = 1;
-        ++rnk;
-        for (keel::usize i = 0; i < m; ++i) A[i + bestCol * m] /= bestNorm;
-        for (keel::usize j = 0; j < pZ; ++j) {
-            if (used[j]) continue;
-            keel::f64 dot = 0.0;
-            for (keel::usize i = 0; i < m; ++i)
-                dot += A[i + bestCol * m] * A[i + j * m];
-            for (keel::usize i = 0; i < m; ++i)
-                A[i + j * m] -= dot * A[i + bestCol * m];
-        }
-    }
-    return rnk;
+    return stem::stats::centered_rank(
+        keel::MatRef<keel::f64>(Z.viewDouble(sc), m, pZ), sc.allocator());
 }
 
 } // namespace

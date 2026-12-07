@@ -128,7 +128,6 @@ Value standardizeMissing_of(const Value &x, keel::f64 sentinel, keel::Allocator 
 Value fillmissing_of(const Value &x, keel::StringRef method, keel::f64 constVal, keel::Allocator *mr);
 Value partialcorr_of(const Value &X, const Value &Y, const Value &Z, keel::Allocator *mr);
 Value partialcorr_xz(const Value &X, const Value &Z, keel::Allocator *mr);
-Value detrendBP_of(const Value &x, keel::ArrayRef<keel::f64> bpUser, keel::Allocator *mr);
 Value filloutliers_of(const Value &x, const Value &fillArg, keel::StringRef detect, keel::f64 thresholdFactor, keel::f64 loP, keel::f64 hiP, keel::Allocator *mr);
 Value trimmean_of(const Value &x, keel::f64 pct, keel::i32 dim, bool useFloor, keel::Allocator *mr);
 EcdfFull ecdf_full(const Value &y, const Value *freq, keel::StringRef function_mode, keel::f64 alpha, bool want_bounds, keel::Allocator *mr);
@@ -185,9 +184,10 @@ namespace {
     if (x.dims().isVector() || x.isScalar()) {
         const keel::usize n = x.numel();
         const keel::usize k = keel::min<keel::usize>(keel::as<keel::usize>(kReq), n);
-        keel::Array<keel::f64> vals(n);
-        keel::Array<keel::usize> ord(n);
-        for (keel::usize i = 0; i < n; ++i) { vals[i] = x.elemAsDouble(i); ord[i] = i; }
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> vals = x.viewDouble(scratch);
+        keel::Array<keel::usize> ord(n, 0, scratch.allocator());
+        for (keel::usize i = 0; i < n; ++i) ord[i] = i;
         keel::stable_sort(ord.begin(), ord.end(),
                   [&](keel::usize ia, keel::usize ib) {
                       const keel::f64 a = byAbs ? keel::abs(vals[ia]) : vals[ia];
@@ -196,12 +196,12 @@ namespace {
                       if (keel::is_nan(b)) return true;
                       return ascending ? (a < b) : (a > b);
                   });
-        // Output orientation matches input row/col-vector orientation.
         const bool isRow = (x.dims().rows() == 1);
         auto out = isRow
                     ? Value::matrix(1, k, ValueType::DOUBLE, mr)
                     : Value::matrix(k, 1, ValueType::DOUBLE, mr);
-        for (keel::usize i = 0; i < k; ++i) out.doubleDataMut()[i] = vals[ord[i]];
+        keel::vmath::gather(vals, keel::ArrayRef<keel::usize>(ord.data(), k),
+                            keel::MutArrayRef<keel::f64>(out.doubleDataMut(), k));
         if (idxOut) {
             *idxOut = isRow ? Value::matrix(1, k, ValueType::DOUBLE, mr)
                             : Value::matrix(k, 1, ValueType::DOUBLE, mr);
@@ -301,119 +301,6 @@ namespace {
 }
 
 } // namespace
-namespace {
-
-// Residualise `wCol` (length m) on a column-major design matrix `C`
-// of size m × pC (already includes intercept if needed). Returns the
-// residual vector via `out`. Uses (C'C)\C'·w via Gauss elimination.
-[[maybe_unused]] void residualiseColumn_local(const keel::f64 *C, keel::usize m,
-                              keel::usize pC, const keel::f64 *MM,
-                              const keel::f64 *wCol, keel::f64 *out,
-                              keel::Allocator *mr)
-{
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> b(pC, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < pC; ++i)
-        for (keel::usize k = 0; k < m; ++k)
-            b[i] += C[k + i * m] * wCol[k];
-    // Solve MM · coef = b. MM is column-major pC×pC.
-    keel::Array<keel::f64> Mc(keel::ArrayRef<keel::f64>(MM, pC * pC), scratch.allocator());
-    bool singular = false;
-    for (keel::usize kc = 0; kc < pC && !singular; ++kc) {
-        keel::usize piv = kc;
-        keel::f64 pmax = keel::abs(Mc[kc + kc * pC]);
-        for (keel::usize r = kc + 1; r < pC; ++r) {
-            const keel::f64 v = keel::abs(Mc[r + kc * pC]);
-            if (v > pmax) { pmax = v; piv = r; }
-        }
-        if (pmax == 0.0) { singular = true; break; }
-        if (piv != kc) {
-            for (keel::usize j = 0; j < pC; ++j)
-                keel::swap(Mc[kc + j * pC], Mc[piv + j * pC]);
-            keel::swap(b[kc], b[piv]);
-        }
-        const keel::f64 pivVal = Mc[kc + kc * pC];
-        for (keel::usize r = kc + 1; r < pC; ++r) {
-            const keel::f64 f = Mc[r + kc * pC] / pivVal;
-            for (keel::usize j = kc; j < pC; ++j)
-                Mc[r + j * pC] -= f * Mc[kc + j * pC];
-            b[r] -= f * b[kc];
-        }
-    }
-    if (singular) {
-        keel::fill(b.begin(), b.end(), 0.0);
-    } else {
-        for (keel::usize kk = pC; kk-- > 0;) {
-            keel::f64 s = b[kk];
-            for (keel::usize j = kk + 1; j < pC; ++j)
-                s -= Mc[kk + j * pC] * b[j];
-            b[kk] = s / Mc[kk + kk * pC];
-        }
-    }
-    for (keel::usize k = 0; k < m; ++k) {
-        keel::f64 pred = 0.0;
-        for (keel::usize i = 0; i < pC; ++i)
-            pred += C[k + i * m] * b[i];
-        out[k] = wCol[k] - pred;
-    }
-}
-
-[[maybe_unused]] keel::f64 pearsonOnResiduals(const keel::f64 *a, const keel::f64 *b, keel::usize m)
-{
-    // Residuals from a regression with an intercept have mean ≈ 0, but
-    // we still subtract the mean defensively for numerical safety.
-    keel::f64 ma = 0.0, mb = 0.0;
-    for (keel::usize k = 0; k < m; ++k) { ma += a[k]; mb += b[k]; }
-    ma /= keel::as<keel::f64>(m);
-    mb /= keel::as<keel::f64>(m);
-    keel::f64 sab = 0.0, saa = 0.0, sbb = 0.0;
-    for (keel::usize k = 0; k < m; ++k) {
-        const keel::f64 da = a[k] - ma;
-        const keel::f64 db = b[k] - mb;
-        sab += da * db;
-        saa += da * da;
-        sbb += db * db;
-    }
-    if (saa <= 0.0 || sbb <= 0.0) return keel::kNaN;
-    return sab / keel::sqrt(saa * sbb);
-}
-
-} // namespace
-namespace {
-
-// Detrend one length-N column against a prebuilt design matrix `a`
-// (column-major, N×k): subtract the least-squares fit a·(a\src).
-// Used by the piecewise-linear (breakpoint) detrend path.
-[[maybe_unused]] void detrendColumnBP(const keel::f64 *a, keel::usize N, keel::usize k,
-                     const keel::f64 *src, keel::f64 *dst,
-                     keel::Allocator *mr)
-{
-    keel::ArenaTemp sc = keel::get_scratch(mr);
-    keel::Array<keel::f64> G(k * k, 0.0, sc.allocator()), rhs(k, 0.0, sc.allocator());
-    for (keel::usize i = 0; i < k; ++i) {
-        for (keel::usize j = 0; j < k; ++j) {
-            keel::f64 s = 0.0;
-            for (keel::usize r = 0; r < N; ++r) s += a[i * N + r] * a[j * N + r];
-            G[i + j * k] = s;
-        }
-        keel::f64 s = 0.0;
-        for (keel::usize r = 0; r < N; ++r) s += a[i * N + r] * src[r];
-        rhs[i] = s;
-    }
-    keel::Array<keel::f64> coef(k, 0.0, sc.allocator());
-    if (k == 0 || !keel::linalg::solve(keel::MatRef<keel::f64>(G.as_ref(), k, k),
-                                       rhs.as_ref(), coef.as_mut_ref(), sc.allocator()).is_ok()) {
-        for (keel::usize r = 0; r < N; ++r) dst[r] = src[r];
-        return;
-    }
-    for (keel::usize r = 0; r < N; ++r) {
-        keel::f64 fit = 0.0;
-        for (keel::usize i = 0; i < k; ++i) fit += a[i * N + r] * coef[i];
-        dst[r] = src[r] - fit;
-    }
-}
-
-} // anonymous namespace
 namespace {
 
 void fill_one_column(keel::f64 *p, keel::usize len, keel::StringRef method,
@@ -517,102 +404,35 @@ void fill_one_column(keel::f64 *p, keel::usize len, keel::StringRef method,
                      keel::Allocator *mr)
 {
     if (len == 0) return;
-    auto is_nan = [&](keel::usize i) { return keel::is_nan(p[i]); };
-    auto s_at = [&](keel::usize i) {
-        return s ? s[i] : keel::as<keel::f64>(i + 1);
-    };
+    const keel::ArrayRef<keel::f64> sp =
+        s ? keel::ArrayRef<keel::f64>(s, len) : keel::ArrayRef<keel::f64>{};
+    const keel::MutArrayRef<keel::f64> slice(p, len);
 
     if (method == "constant") {
-        for (keel::usize i = 0; i < len; ++i)
-            if (is_nan(i)) p[i] = constVal;
+        (void)stem::stats::fill_missing_1d(slice, stem::stats::FillMissingMethod::Constant, constVal, sp, mr);
         return;
     }
     if (method == "previous") {
-        keel::f64 last_good = keel::Limits<keel::f64>::quiet_nan();
-        bool have = false;
-        for (keel::usize i = 0; i < len; ++i) {
-            if (!is_nan(i)) { last_good = p[i]; have = true; }
-            else if (have) p[i] = last_good;
-        }
+        (void)stem::stats::fill_missing_1d(slice, stem::stats::FillMissingMethod::Previous, 0.0, sp, mr);
         return;
     }
     if (method == "next") {
-        keel::f64 next_good = keel::Limits<keel::f64>::quiet_nan();
-        bool have = false;
-        for (keel::usize ii = len; ii-- > 0;) {
-            if (!is_nan(ii)) { next_good = p[ii]; have = true; }
-            else if (have) p[ii] = next_good;
-        }
+        (void)stem::stats::fill_missing_1d(slice, stem::stats::FillMissingMethod::Next, 0.0, sp, mr);
         return;
     }
     if (method == "nearest") {
-        // For each NaN, fill with whichever of (previous-good,
-        // next-good) is closer in SamplePoints. Ties → NEXT wins.
-        keel::Array<keel::usize> good_idx;
-        good_idx.reserve(len);
-        for (keel::usize i = 0; i < len; ++i)
-            if (!is_nan(i)) good_idx.push_back(i);
-        if (good_idx.empty()) return;
-        keel::usize k = 0;
-        for (keel::usize i = 0; i < len; ++i) {
-            if (!is_nan(i)) continue;
-            while (k < good_idx.size() && good_idx[k] <= i) ++k;
-            const bool has_next = (k < good_idx.size());
-            const bool has_prev = (k > 0);
-            if (!has_prev) { p[i] = p[good_idx[k]]; continue; }
-            if (!has_next) { p[i] = p[good_idx[k - 1]]; continue; }
-            const keel::usize pi = good_idx[k - 1];
-            const keel::usize ni = good_idx[k];
-            // Tie → next.
-            p[i] = ((s_at(i) - s_at(pi)) < (s_at(ni) - s_at(i))) ? p[pi] : p[ni];
-        }
+        (void)stem::stats::fill_missing_1d(slice, stem::stats::FillMissingMethod::Nearest, 0.0, sp, mr);
         return;
     }
     if (method == "linear") {
-        // Internal NaN runs: linearly interpolate between the
-        // flanking good values. Leading / trailing NaN runs: linearly
-        // extrapolate using the slope of the closest interior good-
-        // value pair. With < 2 good values, extrapolation slope is
-        // undefined → leave leading/trailing NaNs in place.
-        keel::Array<keel::usize> good_idx;
-        good_idx.reserve(len);
-        for (keel::usize i = 0; i < len; ++i)
-            if (!is_nan(i)) good_idx.push_back(i);
-        const keel::usize G = good_idx.size();
-        if (G == 0) return;
-        // Interior linear interp.
-        for (keel::usize k = 0; k + 1 < G; ++k) {
-            const keel::usize a = good_idx[k];
-            const keel::usize b = good_idx[k + 1];
-            if (b == a + 1) continue;
-            const keel::f64 va = p[a];
-            const keel::f64 vb = p[b];
-            const keel::f64 slope = (vb - va) / (s_at(b) - s_at(a));
-            for (keel::usize j = a + 1; j < b; ++j)
-                p[j] = va + slope * (s_at(j) - s_at(a));
-        }
-        if (G < 2) return;
-        // Leading NaNs: extrapolate via slope of first two good values.
-        if (good_idx.front() > 0) {
-            const keel::usize a = good_idx[0];
-            const keel::usize b = good_idx[1];
-            const keel::f64 va = p[a];
-            const keel::f64 slope = (p[b] - va) / (s_at(b) - s_at(a));
-            for (keel::usize i = 0; i < a; ++i)
-                p[i] = va - slope * (s_at(a) - s_at(i));
-        }
-        // Trailing NaNs: slope of last two good values.
-        if (good_idx.back() + 1 < len) {
-            const keel::usize a = good_idx[G - 2];
-            const keel::usize b = good_idx[G - 1];
-            const keel::f64 vb = p[b];
-            const keel::f64 slope = (vb - p[a]) / (s_at(b) - s_at(a));
-            for (keel::usize i = b + 1; i < len; ++i)
-                p[i] = vb + slope * (s_at(i) - s_at(b));
-        }
+        (void)stem::stats::fill_missing_1d(slice, stem::stats::FillMissingMethod::Linear, 0.0, sp, mr);
         return;
     }
     if (method == "spline" || method == "pchip" || method == "makima") {
+        auto is_nan = [&](keel::usize i) { return keel::is_nan(p[i]); };
+        auto s_at = [&](keel::usize i) {
+            return s ? s[i] : keel::as<keel::f64>(i + 1);
+        };
         keel::Array<keel::usize> good_idx, miss_idx;
         good_idx.reserve(len);
         miss_idx.reserve(len);
@@ -638,11 +458,10 @@ void fill_one_column(keel::f64 *p, keel::usize len, keel::StringRef method,
                    : (method == "pchip")
                        ? ::numkit::builtin::pchip(xg, yg, xq, mr)
                        : ::numkit::builtin::makima(xg, yg, xq, mr);
-        for (keel::usize q = 0; q < miss_idx.size(); ++q)
-            p[miss_idx[q]] = yq.elemAsDouble(q);
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        keel::vmath::scatter(yq.viewDouble(scratch), miss_idx.as_ref(), slice);
         return;
     }
-    // Other methods handled by caller (mean/median use whole column).
 }
 
 // fillmissing 'EndValues' post-processing. The 'EndValues' option
@@ -664,15 +483,10 @@ inline bool finite_double(keel::f64 v) {
 // linearised), `keep_mask[i]` indicates whether row i survives.
 [[maybe_unused]] Value pack_filtered(keel::ArrayRef<keel::f64> src, keel::ArrayRef<keel::u8> keep, keel::Allocator *mr)
 {
-    keel::usize kept = 0;
-    for (keel::u8 k : keep) if (k) ++kept;
-    Value out = Value::matrix(kept, 1, ValueType::DOUBLE, mr);
-    if (kept == 0) return out;
-    keel::f64 *od = out.doubleDataMut();
-    keel::usize j = 0;
-    for (keel::usize i = 0; i < src.size(); ++i)
-        if (keep[i]) od[j++] = src[i];
-    return out;
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<keel::f64> buf(src.size(), scratch.allocator());
+    const keel::usize kept = keel::vmath::compact_mask(src, keep, buf.as_mut_ref());
+    return Value::fromBuffer(Dims{kept, 1}, buf.as_ref().slice(0, kept), ValueType::DOUBLE, mr);
 }
 
 } // anonymous

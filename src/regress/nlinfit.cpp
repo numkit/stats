@@ -1,50 +1,45 @@
 // toolboxes/stats/src/regress/nlinfit.cpp
 //
 // Nonlinear least-squares fit via Levenberg-Marquardt + parameter and
-// prediction confidence intervals.
+// prediction confidence intervals, using keel::linalg::blas for J'J / J'r.
 
-#include <keel/array.h>
-#include <keel/tuple.h>
 #include <keel/algo.h>
+#include <keel/arena.h>
+#include <keel/array.h>
 #include <keel/core.h>
 #include <keel/linalg.h>
+#include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
-#include <keel/math.h>
+#include <keel/static_array.h>
+#include <keel/tuple.h>
+#include <keel/vmath.h>
 #include <stem/stats.h>
 #include <numkit/stats/regress/regress.hpp>
-
 #include <numkit/value/error.hpp>
 #include <numkit/value/fn_handle.hpp>
-
-#include <keel/static_array.h>
 
 namespace numkit::stats {
 
 namespace {
 
-// Pull a Value as a flat double vector (column-major contents).
 keel::Array<keel::f64> toFlatDouble(const Value &v)
 {
-    const keel::usize n = v.numel();
-    keel::Array<keel::f64> out(n);
-    for (keel::usize i = 0; i < n; ++i) out[i] = v.elemAsDouble(i);
+    keel::Array<keel::f64> out(v.numel());
+    v.copyAsDouble(out.as_mut_ref());
     return out;
 }
 
-// Build a Value from a column-major buffer.
 Value flatToMatrix(const keel::f64 *data, keel::usize rows, keel::usize cols,
-                    keel::Allocator *mr)
+                   keel::Allocator *mr)
 {
-    auto out = Value::matrix(rows, cols, ValueType::DOUBLE, mr);
-    keel::copy_n(data, rows * cols, out.doubleDataMut());
-    return out;
+    return Value::fromBuffer(Dims{rows, cols}, keel::ArrayRef<keel::f64>(data, rows * cols),
+                             ValueType::DOUBLE, mr);
 }
 
-// Evaluate model(beta, X) → returns flat predictions length n.
 keel::Array<keel::f64> evalModel(FnHandle model, keel::ArrayRef<keel::f64> beta,
-                               keel::usize p, const Value &X,
-                               keel::Allocator *mr)
+                                 keel::usize p, const Value &X,
+                                 keel::Allocator *mr)
 {
     auto betaVal = flatToMatrix(beta.data(), p, 1, mr);
     keel::StaticArray<Value, 2> argv{ betaVal, X };
@@ -53,19 +48,14 @@ keel::Array<keel::f64> evalModel(FnHandle model, keel::ArrayRef<keel::f64> beta,
     return toFlatDouble(yhat);
 }
 
-// Numerical Jacobian via central differences.
-// Returns row-major matrix of size n × p stored column-major
-// (column-major: J[col * n + row]).
 keel::Array<keel::f64> numericalJacobian(FnHandle model,
-                                       keel::ArrayRef<keel::f64> beta,
-                                       keel::usize n, keel::usize p,
-                                       const Value &X,
-                                       keel::Allocator *mr)
+                                         keel::ArrayRef<keel::f64> beta,
+                                         keel::usize n, keel::usize p,
+                                         const Value &X,
+                                         keel::Allocator *mr)
 {
     keel::Array<keel::f64> J(n * p);
-    keel::Array<keel::f64> bplus(beta.size()), bminus(beta.size());
-    keel::copy(beta.begin(), beta.end(), bplus.begin());
-    keel::copy(beta.begin(), beta.end(), bminus.begin());
+    keel::Array<keel::f64> bplus(beta), bminus(beta);
     for (keel::usize j = 0; j < p; ++j) {
         const keel::f64 scale = keel::max(keel::abs(beta[j]), 1.0);
         const keel::f64 h = 1e-7 * scale;
@@ -82,28 +72,23 @@ keel::Array<keel::f64> numericalJacobian(FnHandle model,
     return J;
 }
 
-// Compute (J' · J + λ · diag(J' · J)) · dβ = J' · r via keel::linalg::la_solve.
-// J is n × p column-major, r is length n.
+// Compute (J' · J + λ · diag(J' · J)) · dβ = J' · r via BLAS + keel::linalg::solve.
 keel::Array<keel::f64> lmStep(keel::ArrayRef<keel::f64> J,
-                            keel::usize n, keel::usize p,
-                            keel::ArrayRef<keel::f64> r,
-                            keel::f64 lambda)
+                              keel::usize n, keel::usize p,
+                              keel::ArrayRef<keel::f64> r,
+                              keel::f64 lambda)
 {
-    // M = J' · J + λ · diag(J' · J) (symmetric => row-major == col-major).
     keel::Array<keel::f64> M(p * p, 0.0);
-    for (keel::usize i = 0; i < p; ++i)
-        for (keel::usize j = 0; j < p; ++j) {
-            keel::f64 s = 0.0;
-            for (keel::usize k = 0; k < n; ++k)
-                s += J[i * n + k] * J[j * n + k];
-            M[i + j * p] = s;
-        }
+    if (n > 0)
+        keel::linalg::blas::gemm(keel::linalg::MatrixTranspose::Trans,
+                                 keel::linalg::MatrixTranspose::NoTrans,
+                                 p, p, n, 1.0, J.data(), n, J.data(), n, 0.0, M.data(), p);
     for (keel::usize i = 0; i < p; ++i)
         M[i + i * p] *= (1.0 + lambda);
     keel::Array<keel::f64> g(p, 0.0);
-    for (keel::usize i = 0; i < p; ++i)
-        for (keel::usize k = 0; k < n; ++k)
-            g[i] += J[i * n + k] * r[k];
+    if (n > 0)
+        keel::linalg::blas::gemv(keel::linalg::MatrixTranspose::Trans,
+                                 n, p, 1.0, J.data(), n, r.data(), 1, 0.0, g.data(), 1);
     keel::Array<keel::f64> step(p, 0.0);
     if (!keel::linalg::solve(keel::MatRef<keel::f64>(M.as_ref(), p, p),
                              g.as_ref(), step.as_mut_ref()).is_ok())
@@ -111,18 +96,14 @@ keel::Array<keel::f64> lmStep(keel::ArrayRef<keel::f64> J,
     return step;
 }
 
-// Compute (J' · J)^{-1} for the covariance. Returns p × p column-major.
 keel::Array<keel::f64> invJtJ(keel::ArrayRef<keel::f64> J,
-                            keel::usize n, keel::usize p)
+                              keel::usize n, keel::usize p)
 {
     keel::Array<keel::f64> M(p * p, 0.0);
-    for (keel::usize i = 0; i < p; ++i)
-        for (keel::usize j = 0; j < p; ++j) {
-            keel::f64 s = 0.0;
-            for (keel::usize k = 0; k < n; ++k)
-                s += J[i * n + k] * J[j * n + k];
-            M[i + j * p] = s;
-        }
+    if (n > 0)
+        keel::linalg::blas::gemm(keel::linalg::MatrixTranspose::Trans,
+                                 keel::linalg::MatrixTranspose::NoTrans,
+                                 p, p, n, 1.0, J.data(), n, J.data(), n, 0.0, M.data(), p);
     keel::Array<keel::f64> Inv(p * p, 0.0);
     if (!keel::linalg::inv(keel::MatRef<keel::f64>(M.as_ref(), p, p),
                            keel::MutMatRef<keel::f64>(Inv.as_mut_ref(), p, p)).is_ok())
@@ -130,15 +111,13 @@ keel::Array<keel::f64> invJtJ(keel::ArrayRef<keel::f64> J,
     return Inv;
 }
 
-} // namespace
-
-namespace {
 void nlinfit_argcheck(keel::usize p)
 {
     if (p == 0)
         throw Error("nlinfit: beta0 cannot be empty",
                     0, 0, "nlinfit", "", "numkit:nlinfit:emptyBeta0");
 }
+
 } // namespace
 
 NlinfitResult nlinfit(const Value &X, const Value &y,
@@ -151,18 +130,15 @@ NlinfitResult nlinfit(const Value &X, const Value &y,
 
     keel::Array<keel::f64> beta = toFlatDouble(beta0);
     keel::Array<keel::f64> yv = toFlatDouble(y);
-    keel::Array<keel::f64> rv(n);
 
-    // Initial residual + SSE.
     auto compute_r = [&](keel::ArrayRef<keel::f64> b) {
         auto yhat = evalModel(model, b, p, X, mr);
         keel::Array<keel::f64> r(n);
-        for (keel::usize i = 0; i < n; ++i) r[i] = yv[i] - yhat[i];
+        keel::vmath::sub(yv.as_ref(), yhat.as_ref(), r.as_mut_ref());
         return r;
     };
-    rv = compute_r(beta.as_ref());
-    keel::f64 sse = 0.0;
-    for (keel::f64 v : rv) sse += v * v;
+    keel::Array<keel::f64> rv = compute_r(beta.as_ref());
+    keel::f64 sse = keel::linalg::blas::dot(n, rv.data(), rv.data());
 
     keel::f64 lambda = 1e-3;
     const keel::i32 maxIter = 200;
@@ -174,21 +150,15 @@ NlinfitResult nlinfit(const Value &X, const Value &y,
         J = numericalJacobian(model, beta.as_ref(), n, p, X, mr);
         auto dbeta = lmStep(J.as_ref(), n, p, rv.as_ref(), lambda);
 
-        // Trial step.
         keel::Array<keel::f64> betaNew(p);
-        keel::f64 stepNorm2 = 0.0;
-        keel::f64 betaNorm2 = 0.0;
-        for (keel::usize j = 0; j < p; ++j) {
-            betaNew[j] = beta[j] + dbeta[j];
-            stepNorm2 += dbeta[j] * dbeta[j];
-            betaNorm2 += betaNew[j] * betaNew[j];
-        }
+        keel::vmath::add(beta.as_ref(), dbeta.as_ref(), betaNew.as_mut_ref());
+        const keel::f64 stepNorm2 = keel::linalg::blas::dot(p, dbeta.data(), dbeta.data());
+        const keel::f64 betaNorm2 = keel::linalg::blas::dot(p, betaNew.data(), betaNew.data());
+
         auto rNew = compute_r(betaNew.as_ref());
-        keel::f64 sseNew = 0.0;
-        for (keel::f64 v : rNew) sseNew += v * v;
+        const keel::f64 sseNew = keel::linalg::blas::dot(n, rNew.data(), rNew.data());
 
         if (sseNew < sse) {
-            // Accept.
             const keel::f64 rel = keel::sqrt(stepNorm2) / (keel::sqrt(betaNorm2) + 1e-12);
             const keel::f64 relF = (sse - sseNew) / (sse + 1e-12);
             beta = keel::move(betaNew);
@@ -198,18 +168,15 @@ NlinfitResult nlinfit(const Value &X, const Value &y,
             if (rel < tolX || relF < tolFun) break;
         } else {
             lambda *= 10.0;
-            if (lambda > 1e16) break;     // give up
+            if (lambda > 1e16) break;
         }
     }
 
-    // Final Jacobian (refresh at the accepted beta).
     J = numericalJacobian(model, beta.as_ref(), n, p, X, mr);
 
-    // MSE = SSE / (n - p).
     const keel::f64 mse = (n > p) ? sse / keel::as<keel::f64>(n - p) : sse;
-    auto Inv = invJtJ(J.as_ref(), n, p);
-    keel::Array<keel::f64> CovB(p * p);
-    for (keel::usize i = 0; i < p * p; ++i) CovB[i] = mse * Inv[i];
+    auto CovB = invJtJ(J.as_ref(), n, p);
+    keel::linalg::blas::scal(p * p, mse, CovB.data());
 
     NlinfitResult out;
     out.beta = flatToMatrix(beta.data(), p, 1, mr);
@@ -232,28 +199,21 @@ Value nlparci(const Value &beta, const Value &R, const Value &J,
         throw Error("nlparci: need n > p degrees of freedom",
                     0, 0, "nlparci", "", "numkit:nlparci:noDOF");
 
-    // MSE = ||R||² / (n - p).
-    keel::f64 sse = 0.0;
-    for (keel::usize i = 0; i < n; ++i) {
-        const keel::f64 r = R.elemAsDouble(i);
-        sse += r * r;
-    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> rv = R.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> bv = beta.viewDouble(scratch);
+    const keel::f64 sse = keel::linalg::blas::dot(n, rv.data(), rv.data());
     const keel::f64 mse = sse / keel::as<keel::f64>(n - p);
 
-    // CovB = MSE · (J' · J)^{-1}.
-    auto Jvec = toFlatDouble(J);
-    auto Inv = invJtJ(Jvec.as_ref(), n, p);
-
-    // t_{α/2, n-p}.
+    auto Inv = invJtJ(J.viewDouble(scratch), n, p);
     const keel::f64 tcrit = stem::stats::t_inv(1.0 - alpha / 2.0, keel::as<keel::f64>(n - p));
 
     auto out = Value::matrix(p, 2, ValueType::DOUBLE, mr);
     keel::f64 *od = out.doubleDataMut();
     for (keel::usize i = 0; i < p; ++i) {
         const keel::f64 se = keel::sqrt(mse * Inv[i * p + i]);
-        const keel::f64 b  = beta.elemAsDouble(i);
-        od[0 * p + i] = b - tcrit * se;  // lower (col 0)
-        od[1 * p + i] = b + tcrit * se;  // upper (col 1)
+        od[0 * p + i] = bv[i] - tcrit * se;
+        od[1 * p + i] = bv[i] + tcrit * se;
     }
     return out;
 }
@@ -274,52 +234,31 @@ nlpredci(FnHandle model, const Value &X, const Value &beta,
         throw Error("nlpredci: need n > p degrees of freedom",
                     0, 0, "nlpredci", "", "numkit:nlpredci:noDOF");
 
-    keel::f64 sse = 0.0;
-    for (keel::usize i = 0; i < n; ++i) {
-        const keel::f64 r = R.elemAsDouble(i);
-        sse += r * r;
-    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> rv = R.viewDouble(scratch);
+    const keel::f64 sse = keel::linalg::blas::dot(n, rv.data(), rv.data());
     const keel::f64 mse = sse / keel::as<keel::f64>(n - p);
-    auto Jvec = toFlatDouble(J);
-    auto Inv = invJtJ(Jvec.as_ref(), n, p);
+    auto Inv = invJtJ(J.viewDouble(scratch), n, p);
 
     auto betaFlat = toFlatDouble(beta);
-
-    // ypred at query points: just fun(beta, X).
     auto ypredFlat = evalModel(model, betaFlat.as_ref(), p, X, mr);
+    auto Jq = numericalJacobian(model, betaFlat.as_ref(), m, p, X, mr);
 
-    // Per-row prediction sensitivity g_i = ∂fun/∂beta at X(i,:).
-    // We compute by central diff on the full X (cheaper: one Jacobian
-    // for the whole query set per parameter).
-    keel::Array<keel::f64> Jq(m * p);
-    auto bplus = betaFlat.clone();
-    auto bminus = betaFlat.clone();
-    for (keel::usize j = 0; j < p; ++j) {
-        const keel::f64 scale = keel::max(keel::abs(betaFlat[j]), 1.0);
-        const keel::f64 h = 1e-7 * scale;
-        bplus[j]  = betaFlat[j] + h;
-        bminus[j] = betaFlat[j] - h;
-        auto yp = evalModel(model, bplus.as_ref(),  p, X, mr);
-        auto ym = evalModel(model, bminus.as_ref(), p, X, mr);
-        bplus[j]  = betaFlat[j];
-        bminus[j] = betaFlat[j];
-        const keel::f64 inv2h = 1.0 / (2.0 * h);
-        for (keel::usize i = 0; i < m; ++i)
-            Jq[j * m + i] = (yp[i] - ym[i]) * inv2h;
-    }
+    // tmp = Jq * Inv (m × p)
+    keel::Array<keel::f64> jqInv(m * p, 0.0, scratch.allocator());
+    if (m > 0)
+        keel::linalg::blas::gemm(keel::linalg::MatrixTranspose::NoTrans,
+                                 keel::linalg::MatrixTranspose::NoTrans,
+                                 m, p, p, 1.0, Jq.data(), m, Inv.data(), p, 0.0, jqInv.data(), m);
 
-    // t critical.
     const keel::f64 tcrit = stem::stats::t_inv(1.0 - alpha / 2.0, keel::as<keel::f64>(n - p));
-
     auto ypred = flatToMatrix(ypredFlat.data(), m, 1, mr);
     auto delta = Value::matrix(m, 1, ValueType::DOUBLE, mr);
     keel::f64 *dd = delta.doubleDataMut();
     for (keel::usize i = 0; i < m; ++i) {
-        // var_i = g_i' · Inv · g_i  (Inv is p × p, g_i is p × 1)
         keel::f64 var = 0.0;
         for (keel::usize a = 0; a < p; ++a)
-            for (keel::usize b = 0; b < p; ++b)
-                var += Jq[a * m + i] * Inv[a * p + b] * Jq[b * m + i];
+            var += jqInv[a * m + i] * Jq[a * m + i];
         dd[i] = tcrit * keel::sqrt(mse * var);
     }
     return { keel::move(ypred), keel::move(delta) };

@@ -151,28 +151,19 @@ Value nearcorr_full(const Value &A, keel::ArrayRef<Value> nv, keel::Allocator *m
     if (N == 1)
         return wantSingle ? Value::scalar(keel::as<keel::f32>(1.0)) : Value::scalar(1.0);
 
-    keel::Array<keel::f64> av(N * N, 0.0, scratch.allocator());
-    for (keel::usize k = 0; k < N * N; ++k) av[k] = A.elemAsDouble(k);
-
+    const keel::ArrayRef<keel::f64> av = A.viewDouble(scratch);
     keel::Array<keel::f64> res(N * N, 0.0, scratch.allocator());
     const keel::MatRef<keel::f64> w_view = wScale.empty()
         ? keel::MatRef<keel::f64>{}
         : keel::MatRef<keel::f64>(wScale.as_ref(), N, N);
     (void)stem::stats::nearcorr(
-        keel::MatRef<keel::f64>(av.as_ref(), N, N), w_view, tol,
+        keel::MatRef<keel::f64>(av, N, N), w_view, tol,
         keel::as<keel::i64>(maxIterD),
         keel::MutMatRef<keel::f64>(res.as_mut_ref(), N, N),
         scratch.allocator());
 
-    Value out = wantSingle ? Value::matrix(N, N, ValueType::SINGLE, mr)
-                           : Value::matrix(N, N, ValueType::DOUBLE, mr);
-    if (wantSingle) {
-        keel::f32 *od = out.singleDataMut();
-        for (keel::usize k = 0; k < N * N; ++k) od[k] = keel::as<keel::f32>(res[k]);
-    } else {
-        keel::copy_n(res.data(), N * N, out.doubleDataMut());
-    }
-    return out;
+    return Value::fromBuffer(Dims{N, N}, res.as_ref(),
+                             wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
 }
 
 Value nearcorr(const Value &A, keel::Allocator *mr)

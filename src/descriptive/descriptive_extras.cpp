@@ -2,7 +2,8 @@
 //
 // Descriptive summary and utility Value adapters (bounds, iqr, maxk, mink,
 // partialcorr_of/xx/xz, corr_xx/xy, detrend_of, filloutliers, range, mad,
-// geomean, harmmean, moment, trimmean, prepareCurveData, prepareSurfaceData, datastats).
+// geomean, harmmean, moment, trimmean, prepareCurveData, prepareSurfaceData, datastats),
+// delegating numerical kernels to stem::stats and keel::vmath.
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -15,6 +16,7 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 #include <keel/tuple.h>
+#include <stem/stats.h>
 #include <numkit/ops/helpers.hpp>
 #include <numkit/ops/reductions.hpp>
 #include <numkit/stats/descriptive/descriptive.hpp>
@@ -43,14 +45,15 @@ Value iqr(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
     const keel::i32 d = resolveDim(x, dim, "iqr");
     return applyAlongDim(x, d,
-        [](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
-            keel::Array<keel::f64> buf;
+        [mr](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            keel::Array<keel::f64> buf(scratch.allocator());
             buf.reserve(n);
             for (keel::usize i = 0; i < n; ++i)
                 if (!keel::is_nan(s[i])) buf.push_back(s[i]);
             const keel::usize k = buf.size();
             if (k == 0) return keel::Limits<keel::f64>::quiet_nan();
-            keel::Array<keel::f64> buf2 = buf.clone();
+            keel::Array<keel::f64> buf2(buf.as_ref(), scratch.allocator());
             const keel::f64 q3 = slice_quantile(buf.data(), k, 0.75);
             const keel::f64 q1 = slice_quantile(buf2.data(), k, 0.25);
             return q3 - q1;
@@ -93,43 +96,13 @@ Value partialcorr_of(const Value &X, const Value &Y, const Value &Z, keel::Alloc
     const keel::usize pZ = keel::as<keel::usize>(Z.dims().dim(1));
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::usize pZ1 = pZ + 1;
-    keel::Array<keel::f64> Zf(m * pZ1, scratch.allocator());
-    for (keel::usize i = 0; i < m; ++i) Zf[i + 0 * m] = 1.0;
-    const keel::f64 *Zd = Z.doubleData();
-    for (keel::usize j = 0; j < pZ; ++j)
-        for (keel::usize i = 0; i < m; ++i)
-            Zf[i + (j + 1) * m] = Zd[i + j * m];
-
-    keel::Array<keel::f64> M(pZ1 * pZ1, 0.0, scratch.allocator());
-    for (keel::usize i = 0; i < pZ1; ++i)
-        for (keel::usize j = 0; j < pZ1; ++j) {
-            keel::f64 s = 0.0;
-            for (keel::usize k = 0; k < m; ++k)
-                s += Zf[k + i * m] * Zf[k + j * m];
-            M[i + j * pZ1] = s;
-        }
-
-    auto regressOut = [&](const Value &W) -> keel::Array<keel::f64> {
-        const keel::usize p = keel::as<keel::usize>(W.dims().dim(1));
-        const keel::f64 *Wd = W.doubleData();
-        keel::Array<keel::f64> Res(m * p, 0.0, scratch.allocator());
-        for (keel::usize col = 0; col < p; ++col) {
-            residualiseColumn_local(Zf.data(), m, pZ1, M.data(),
-                                    Wd + col * m, Res.data() + col * m, mr);
-        }
-        return Res;
-    };
-
-    auto Xres_data = regressOut(X);
-    auto Yres_data = regressOut(Y);
-
     auto Rout = Value::matrix(pX, pY, ValueType::DOUBLE, mr);
-    keel::f64 *R = Rout.doubleDataMut();
-    for (keel::usize i = 0; i < pX; ++i)
-        for (keel::usize j = 0; j < pY; ++j)
-            R[i + j * pX] = pearsonOnResiduals(Xres_data.data() + i * m,
-                                                Yres_data.data() + j * m, m);
+    (void)stem::stats::partialcorr_xyz(
+        keel::MatRef<keel::f64>(X.viewDouble(scratch), m, pX),
+        keel::MatRef<keel::f64>(Y.viewDouble(scratch), m, pY),
+        keel::MatRef<keel::f64>(Z.viewDouble(scratch), m, pZ),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(Rout.doubleDataMut(), pX * pY), pX, pY),
+        scratch.allocator());
     return Rout;
 }
 
@@ -141,47 +114,12 @@ Value partialcorr_xx(const Value &X, keel::Allocator *mr)
     const keel::usize m = keel::as<keel::usize>(X.dims().dim(0));
     const keel::usize p = keel::as<keel::usize>(X.dims().dim(1));
 
-    auto Rout = Value::matrix(p, p, ValueType::DOUBLE, mr);
-    keel::f64 *R = Rout.doubleDataMut();
-    for (keel::usize i = 0; i < p; ++i) R[i + i * p] = 1.0;
-    if (p < 2 || m < 2) return Rout;
-
-    const keel::f64 *Xd = X.doubleData();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::usize pC = (p >= 2) ? (p - 1) : 1;
-    keel::Array<keel::f64> C(m * pC, 0.0, scratch.allocator());
-    keel::Array<keel::f64> MM(pC * pC, 0.0, scratch.allocator());
-    keel::Array<keel::f64> ri(m, 0.0, scratch.allocator());
-    keel::Array<keel::f64> rj(m, 0.0, scratch.allocator());
-
-    for (keel::usize i = 0; i < p; ++i) {
-        for (keel::usize j = i + 1; j < p; ++j) {
-            keel::fill(C.begin(), C.end(), 0.0);
-            for (keel::usize k = 0; k < m; ++k) C[k + 0 * m] = 1.0;
-            keel::usize cidx = 1;
-            for (keel::usize k = 0; k < p; ++k) {
-                if (k == i || k == j) continue;
-                for (keel::usize r = 0; r < m; ++r)
-                    C[r + cidx * m] = Xd[r + k * m];
-                ++cidx;
-            }
-            keel::fill(MM.begin(), MM.end(), 0.0);
-            for (keel::usize a = 0; a < pC; ++a)
-                for (keel::usize b = 0; b < pC; ++b) {
-                    keel::f64 s = 0.0;
-                    for (keel::usize k = 0; k < m; ++k)
-                        s += C[k + a * m] * C[k + b * m];
-                    MM[a + b * pC] = s;
-                }
-            residualiseColumn_local(C.data(), m, pC, MM.data(),
-                                    Xd + i * m, ri.data(), mr);
-            residualiseColumn_local(C.data(), m, pC, MM.data(),
-                                    Xd + j * m, rj.data(), mr);
-            const keel::f64 rij = pearsonOnResiduals(ri.data(), rj.data(), m);
-            R[i + j * p] = rij;
-            R[j + i * p] = rij;
-        }
-    }
+    auto Rout = Value::matrix(p, p, ValueType::DOUBLE, mr);
+    (void)stem::stats::partialcorr_xx(
+        keel::MatRef<keel::f64>(X.viewDouble(scratch), m, p),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(Rout.doubleDataMut(), p * p), p, p),
+        scratch.allocator());
     return Rout;
 }
 
@@ -214,48 +152,13 @@ Value corr_xy(const Value &X, const Value &Y, keel::Allocator *mr)
                     0, 0, "corr", "", "numkit:corr:rows");
     const keel::usize q = (Y.dims().ndim() >= 2) ? keel::as<keel::usize>(Y.dims().dim(1)) : 1;
 
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto out = Value::matrix(p, q, ValueType::DOUBLE, mr);
-    keel::f64 *od = out.doubleDataMut();
-    keel::Array<keel::f64> mx(p), my(q), nrmX(p), nrmY(q);
-    for (keel::usize i = 0; i < p; ++i) {
-        keel::f64 s = 0.0;
-        for (keel::usize r = 0; r < n; ++r) s += X.elemAsDouble(r + i * n);
-        mx[i] = s / keel::f64(n);
-    }
-    for (keel::usize j = 0; j < q; ++j) {
-        keel::f64 s = 0.0;
-        for (keel::usize r = 0; r < n; ++r) s += Y.elemAsDouble(r + j * n);
-        my[j] = s / keel::f64(n);
-    }
-    for (keel::usize i = 0; i < p; ++i) {
-        keel::f64 ss = 0.0;
-        for (keel::usize r = 0; r < n; ++r) {
-            const keel::f64 d = X.elemAsDouble(r + i * n) - mx[i];
-            ss += d * d;
-        }
-        nrmX[i] = keel::sqrt(ss);
-    }
-    for (keel::usize j = 0; j < q; ++j) {
-        keel::f64 ss = 0.0;
-        for (keel::usize r = 0; r < n; ++r) {
-            const keel::f64 d = Y.elemAsDouble(r + j * n) - my[j];
-            ss += d * d;
-        }
-        nrmY[j] = keel::sqrt(ss);
-    }
-    for (keel::usize j = 0; j < q; ++j) {
-        for (keel::usize i = 0; i < p; ++i) {
-            keel::f64 s = 0.0;
-            for (keel::usize r = 0; r < n; ++r) {
-                const keel::f64 dx = X.elemAsDouble(r + i * n) - mx[i];
-                const keel::f64 dy = Y.elemAsDouble(r + j * n) - my[j];
-                s += dx * dy;
-            }
-            const keel::f64 denom = nrmX[i] * nrmY[j];
-            od[i + j * p] = (denom > 0.0) ? (s / denom)
-                                          : keel::Limits<keel::f64>::quiet_nan();
-        }
-    }
+    (void)stem::stats::corr_xy_matrix(
+        keel::MatRef<keel::f64>(X.viewDouble(scratch), n, p),
+        keel::MatRef<keel::f64>(Y.viewDouble(scratch), n, q),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), p * q), p, q),
+        scratch.allocator());
     return out;
 }
 
@@ -263,55 +166,6 @@ Value detrend_of(const Value &x, keel::i32 order, keel::Allocator *mr)
 {
     const Value ord = Value::scalar(keel::as<keel::f64>(order), mr);
     return detrend_full(x, keel::ArrayRef<Value>(&ord, 1), mr);
-}
-
-Value detrendBP_of(const Value &x, keel::ArrayRef<keel::f64> bpUser,
-                   keel::Allocator *mr)
-{
-    if (x.numel() == 0) return Value::matrix(0, 0, ValueType::DOUBLE, mr);
-    const keel::usize r = keel::as<keel::usize>(x.dims().dim(0));
-    const keel::usize c = (x.dims().ndim() >= 2) ? keel::as<keel::usize>(x.dims().dim(1)) : 1;
-    const keel::usize N = (r == 1 || c == 1) ? r * c : r;
-    if (N < 2) {
-        auto out = Value::matrix(r, c, ValueType::DOUBLE, mr);
-        const keel::f64 *src0 = x.doubleData();
-        keel::f64 *dst0 = out.doubleDataMut();
-        for (keel::usize i = 0; i < N; ++i) dst0[i] = src0[i];
-        return out;
-    }
-
-    keel::Array<keel::f64> bps;
-    bps.push_back(0.0);
-    for (keel::f64 v : bpUser) {
-        const keel::f64 off = keel::floor(v + 0.5);
-        if (off > 0.0 && off < keel::as<keel::f64>(N - 1)) bps.push_back(off);
-    }
-    bps.push_back(keel::as<keel::f64>(N - 1));
-    keel::sort(bps.begin(), bps.end());
-    bps.resize(keel::unique(bps.begin(), bps.end()) - bps.begin());
-    const keel::usize lb = bps.size() - 1;
-    const keel::usize k = lb + 1;
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> a(N * k, 0.0, scratch.allocator());
-    for (keel::usize row = 0; row < N; ++row) a[(k - 1) * N + row] = 1.0;
-    for (keel::usize kb = 0; kb < lb; ++kb) {
-        const keel::usize off = keel::as<keel::usize>(bps[kb]);
-        const keel::usize M = N - off;
-        for (keel::usize i = 0; i < M; ++i)
-            a[kb * N + (off + i)] = keel::as<keel::f64>(i + 1) / keel::as<keel::f64>(M);
-    }
-
-    auto out = Value::matrix(r, c, ValueType::DOUBLE, mr);
-    const keel::f64 *xd = x.doubleData();
-    keel::f64 *od = out.doubleDataMut();
-    if (r == 1 || c == 1) {
-        detrendColumnBP(a.data(), N, k, xd, od, scratch.allocator());
-    } else {
-        for (keel::usize j = 0; j < c; ++j)
-            detrendColumnBP(a.data(), N, k, xd + j * r, od + j * r, scratch.allocator());
-    }
-    return out;
 }
 
 Value isoutlier_of(const Value &x, keel::Allocator *mr)
@@ -325,12 +179,11 @@ Value filloutliers_of(const Value &x, const Value &fillArg, keel::StringRef dete
 {
     const keel::usize n = x.numel();
     if (n == 0) return Value::matrix(0, 0, ValueType::DOUBLE, mr);
-    const keel::f64 *xd = x.doubleData();
     const keel::usize r = keel::as<keel::usize>(x.dims().dim(0));
     const keel::usize c = (x.dims().ndim() >= 2) ? keel::as<keel::usize>(x.dims().dim(1)) : 1;
     auto out = Value::matrix(r, c, ValueType::DOUBLE, mr);
     keel::f64 *od = out.doubleDataMut();
-    keel::copy(xd, xd + n, od);
+    x.copyAsDouble(keel::MutArrayRef<keel::f64>(od, n));
 
     bool fill_is_constant = false;
     keel::f64 constVal = 0.0;
@@ -417,48 +270,18 @@ Value range_of(const Value &x, keel::i32 dim, keel::Allocator *mr)
     const keel::i32 d = resolveDim(x, dim, "range");
     return applyAlongDim(x, d,
         [](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
-            if (n == 0) return keel::Limits<keel::f64>::quiet_nan();
-            keel::f64 lo = s[0], hi = s[0];
-            for (keel::usize i = 1; i < n; ++i) {
-                if (s[i] < lo) lo = s[i];
-                if (s[i] > hi) hi = s[i];
-            }
-            return hi - lo;
+            return (n == 0) ? keel::Limits<keel::f64>::quiet_nan()
+                            : (sliceMax(s, n) - sliceMin(s, n));
         }, mr);
 }
 
 Value mad_of(const Value &x, keel::i32 flag, keel::i32 dim, keel::Allocator *mr)
 {
     const keel::i32 d = resolveDim(x, dim, "mad");
-    if (flag == 0) {
-        return applyAlongDim(x, d,
-            [](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
-                keel::Array<keel::f64> v;
-                v.reserve(n);
-                for (keel::usize i = 0; i < n; ++i)
-                    if (!keel::is_nan(s[i])) v.push_back(s[i]);
-                const keel::usize k = v.size();
-                if (k == 0) return keel::Limits<keel::f64>::quiet_nan();
-                keel::f64 mean = 0.0;
-                for (keel::usize i = 0; i < k; ++i) mean += v[i];
-                mean /= keel::as<keel::f64>(k);
-                keel::f64 sum = 0.0;
-                for (keel::usize i = 0; i < k; ++i) sum += keel::abs(v[i] - mean);
-                return sum / keel::as<keel::f64>(k);
-            }, mr);
-    }
+    const bool medianBased = (flag != 0);
     return applyAlongDim(x, d,
-        [](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
-            keel::Array<keel::f64> buf;
-            buf.reserve(n);
-            for (keel::usize i = 0; i < n; ++i)
-                if (!keel::is_nan(s[i])) buf.push_back(s[i]);
-            const keel::usize k = buf.size();
-            if (k == 0) return keel::Limits<keel::f64>::quiet_nan();
-            const keel::f64 med = slice_quantile(buf.data(), k, 0.5);
-            keel::Array<keel::f64> dev(k);
-            for (keel::usize i = 0; i < k; ++i) dev[i] = keel::abs(buf[i] - med);
-            return slice_quantile(dev.data(), k, 0.5);
+        [medianBased, mr](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
+            return stem::stats::mad_1d(keel::ArrayRef<keel::f64>(s, n), medianBased, mr);
         }, mr);
 }
 
@@ -467,17 +290,7 @@ Value geomean_of(const Value &x, keel::i32 dim, bool omitnan, keel::Allocator *m
     const keel::i32 d = resolveDim(x, dim, "geomean");
     return applyAlongDim(x, d,
         [omitnan](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
-            keel::f64 sum = 0.0;
-            keel::usize k = 0;
-            for (keel::usize i = 0; i < n; ++i) {
-                if (omitnan && keel::is_nan(s[i])) continue;
-                if (s[i] < 0.0) return keel::Limits<keel::f64>::quiet_nan();
-                if (s[i] == 0.0) return 0.0;
-                sum += keel::log(s[i]);
-                ++k;
-            }
-            if (k == 0) return keel::Limits<keel::f64>::quiet_nan();
-            return keel::exp(sum / keel::as<keel::f64>(k));
+            return stem::stats::geomean_1d(keel::ArrayRef<keel::f64>(s, n), omitnan);
         }, mr);
 }
 
@@ -486,37 +299,16 @@ Value harmmean_of(const Value &x, keel::i32 dim, bool omitnan, keel::Allocator *
     const keel::i32 d = resolveDim(x, dim, "harmmean");
     return applyAlongDim(x, d,
         [omitnan](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
-            keel::f64 sum = 0.0;
-            keel::usize k = 0;
-            for (keel::usize i = 0; i < n; ++i) {
-                if (omitnan && keel::is_nan(s[i])) continue;
-                if (s[i] <= 0.0) return keel::Limits<keel::f64>::quiet_nan();
-                sum += 1.0 / s[i];
-                ++k;
-            }
-            if (k == 0) return keel::Limits<keel::f64>::quiet_nan();
-            return keel::as<keel::f64>(k) / sum;
+            return stem::stats::harmmean_1d(keel::ArrayRef<keel::f64>(s, n), omitnan);
         }, mr);
 }
 
 Value moment_of(const Value &x, keel::i32 order, keel::i32 dim, keel::Allocator *mr)
 {
     const keel::i32 d = resolveDim(x, dim, "moment");
-    const keel::i32 k = order;
     return applyAlongDim(x, d,
-        [k](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
-            if (n == 0 || k < 0) return keel::Limits<keel::f64>::quiet_nan();
-            if (k == 0) return 1.0;
-            if (k == 1) return 0.0;
-            keel::f64 mean = 0.0;
-            for (keel::usize i = 0; i < n; ++i) mean += s[i];
-            mean /= keel::as<keel::f64>(n);
-            keel::f64 sum = 0.0;
-            for (keel::usize i = 0; i < n; ++i) {
-                const keel::f64 d2 = s[i] - mean;
-                sum += keel::pow(d2, k);
-            }
-            return sum / keel::as<keel::f64>(n);
+        [order](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
+            return stem::stats::central_moment_1d(keel::ArrayRef<keel::f64>(s, n), order);
         }, mr);
 }
 
@@ -527,20 +319,9 @@ Value trimmean_of(const Value &x, keel::f64 pct, keel::i32 dim, bool useFloor,
         throw Error("trimmean: percent must be in [0, 100)",
                     0, 0, "trimmean", "", "numkit:trimmean:badPct");
     const keel::i32 d = resolveDim(x, dim, "trimmean");
-    const keel::f64 p = pct;
     return applyAlongDim(x, d,
-        [p, useFloor](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
-            if (n == 0) return keel::Limits<keel::f64>::quiet_nan();
-            const keel::f64 kf = keel::as<keel::f64>(n) * p / 200.0;
-            const keel::usize k = useFloor
-                ? keel::as<keel::usize>(keel::floor(kf))
-                : keel::as<keel::usize>(keel::max(0.0, keel::ceil(kf - 0.5)));
-            if (2 * k >= n) return keel::Limits<keel::f64>::quiet_nan();
-            keel::Array<keel::f64> buf(keel::ArrayRef<keel::f64>(s, n));
-            keel::sort(buf.begin(), buf.end());
-            keel::f64 sum = 0.0;
-            for (keel::usize i = k; i < n - k; ++i) sum += buf[i];
-            return sum / keel::as<keel::f64>(n - 2 * k);
+        [pct, useFloor, mr](keel::usize, const keel::f64 *s, keel::usize n) -> keel::f64 {
+            return stem::stats::trimmean_1d(keel::ArrayRef<keel::f64>(s, n), pct, useFloor, mr);
         }, mr);
 }
 
@@ -556,20 +337,20 @@ prepareCurveData(const Value &x, const Value &y, const Value &w, keel::Allocator
                                  hasW ? ", w" : ""),
                     0, 0, "prepareCurveData", "", "numkit:prepCD:size");
 
-    keel::Array<keel::f64> xv(Nx), yv(Nx), wv(hasW ? Nx : 0);
-    keel::Array<keel::u8> keep(Nx, 1);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> yv = y.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> wv = hasW ? w.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    keel::Array<keel::u8> keep(Nx, 1, scratch.allocator());
     for (keel::usize i = 0; i < Nx; ++i) {
-        xv[i] = x.elemAsDouble(i);
-        yv[i] = y.elemAsDouble(i);
-        if (hasW) wv[i] = w.elemAsDouble(i);
         if (!finite_double(xv[i]) || !finite_double(yv[i]) ||
             (hasW && !finite_double(wv[i])))
             keep[i] = 0;
     }
 
-    Value xo = pack_filtered(xv, keep, mr);
-    Value yo = pack_filtered(yv, keep, mr);
-    Value wo = hasW ? pack_filtered(wv, keep, mr)
+    Value xo = pack_filtered(xv, keep.as_ref(), mr);
+    Value yo = pack_filtered(yv, keep.as_ref(), mr);
+    Value wo = hasW ? pack_filtered(wv, keep.as_ref(), mr)
                     : Value::matrix(0, 1, ValueType::DOUBLE, mr);
     return {keel::move(xo), keel::move(yo), keel::move(wo)};
 }
@@ -578,22 +359,22 @@ keel::Tuple<Value, Value, Value>
 prepareSurfaceData(const Value &x, const Value &y, const Value &z, keel::Allocator *mr)
 {
     const keel::usize Nz = z.numel();
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto broadcastTo = [&](const Value &v, keel::usize target) -> keel::Array<keel::f64> {
-        keel::Array<keel::f64> out(target);
-        if (v.numel() == target) {
-            for (keel::usize i = 0; i < target; ++i) out[i] = v.elemAsDouble(i);
+        const keel::ArrayRef<keel::f64> vd = v.viewDouble(scratch);
+        keel::Array<keel::f64> out(target, 0.0, scratch.allocator());
+        if (vd.size() == target) {
+            keel::copy_n(vd.data(), target, out.data());
         } else {
             const auto &dz = z.dims();
             const keel::usize rows = dz.rows();
             const keel::usize cols = dz.cols();
-            if (v.numel() == cols) {
+            if (vd.size() == cols) {
                 for (keel::usize c = 0; c < cols; ++c)
-                    for (keel::usize r = 0; r < rows; ++r)
-                        out[r + c * rows] = v.elemAsDouble(c);
-            } else if (v.numel() == rows) {
+                    keel::fill_n(out.data() + c * rows, rows, vd[c]);
+            } else if (vd.size() == rows) {
                 for (keel::usize c = 0; c < cols; ++c)
-                    for (keel::usize r = 0; r < rows; ++r)
-                        out[r + c * rows] = v.elemAsDouble(r);
+                    keel::copy_n(vd.data(), rows, out.data() + c * rows);
             } else {
                 throw Error("prepareSurfaceData: x, y, z size mismatch",
                             0, 0, "prepareSurfaceData", "", "numkit:prepSD:size");
@@ -604,69 +385,32 @@ prepareSurfaceData(const Value &x, const Value &y, const Value &z, keel::Allocat
 
     keel::Array<keel::f64> xv = broadcastTo(x, Nz);
     keel::Array<keel::f64> yv = broadcastTo(y, Nz);
-    keel::Array<keel::f64> zv(Nz);
-    for (keel::usize i = 0; i < Nz; ++i) zv[i] = z.elemAsDouble(i);
+    const keel::ArrayRef<keel::f64> zv = z.viewDouble(scratch);
 
-    keel::Array<keel::u8> keep(Nz, 1);
+    keel::Array<keel::u8> keep(Nz, 1, scratch.allocator());
     for (keel::usize i = 0; i < Nz; ++i) {
         if (!finite_double(xv[i]) || !finite_double(yv[i]) || !finite_double(zv[i]))
             keep[i] = 0;
     }
 
-    Value xo = pack_filtered(xv, keep, mr);
-    Value yo = pack_filtered(yv, keep, mr);
-    Value zo = pack_filtered(zv, keep, mr);
+    Value xo = pack_filtered(xv.as_ref(), keep.as_ref(), mr);
+    Value yo = pack_filtered(yv.as_ref(), keep.as_ref(), mr);
+    Value zo = pack_filtered(zv, keep.as_ref(), mr);
     return {keel::move(xo), keel::move(yo), keel::move(zo)};
 }
 
 keel::Tuple<Value, Value, Value, Value, Value, Value, Value>
 datastats(const Value &x, keel::Allocator *mr)
 {
-    const keel::usize N = x.numel();
-    keel::Array<keel::f64> v;
-    v.reserve(N);
-    for (keel::usize i = 0; i < N; ++i) v.push_back(x.elemAsDouble(i));
-
-    const auto nan = keel::Limits<keel::f64>::quiet_nan();
-    if (N == 0) {
-        return keel::make_tuple(Value::scalar(0.0, mr),
-                                Value::scalar(nan, mr),
-                                Value::scalar(nan, mr),
-                                Value::scalar(nan, mr),
-                                Value::scalar(nan, mr),
-                                Value::scalar(nan, mr),
-                                Value::scalar(nan, mr));
-    }
-
-    keel::f64 mn = v[0], mx = v[0], sum = 0.0;
-    for (keel::f64 vi : v) {
-        if (vi < mn) mn = vi;
-        if (vi > mx) mx = vi;
-        sum += vi;
-    }
-    const keel::f64 mean = sum / keel::as<keel::f64>(N);
-
-    keel::Array<keel::f64> sorted = v.clone();
-    keel::sort(sorted.begin(), sorted.end());
-    const keel::f64 median = (N % 2 == 1)
-        ? sorted[N / 2]
-        : 0.5 * (sorted[N / 2 - 1] + sorted[N / 2]);
-
-    keel::f64 sd = 0.0;
-    if (N > 1) {
-        keel::f64 sq = 0.0;
-        for (keel::f64 vi : v) { const keel::f64 d = vi - mean; sq += d * d; }
-        sd = keel::sqrt(sq / keel::as<keel::f64>(N - 1));
-    }
-    const keel::f64 range = mx - mn;
-
-    return keel::make_tuple(Value::scalar(keel::as<keel::f64>(N), mr),
-                            Value::scalar(mx,     mr),
-                            Value::scalar(mn,     mr),
-                            Value::scalar(mean,   mr),
-                            Value::scalar(median, mr),
-                            Value::scalar(range,  mr),
-                            Value::scalar(sd,     mr));
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto st = stem::stats::datastats_1d(x.viewDouble(scratch), scratch.allocator());
+    return keel::make_tuple(Value::scalar(keel::as<keel::f64>(st.count), mr),
+                            Value::scalar(st.max_val,    mr),
+                            Value::scalar(st.min_val,    mr),
+                            Value::scalar(st.mean_val,   mr),
+                            Value::scalar(st.median_val, mr),
+                            Value::scalar(st.range_val,  mr),
+                            Value::scalar(st.std_val,    mr));
 }
 
 } // namespace numkit::stats

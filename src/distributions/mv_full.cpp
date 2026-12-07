@@ -81,13 +81,8 @@ bool psdFactor(const keel::Array<keel::f64> &Sig, keel::usize d,
 Value castDown(const Value &X, bool single, keel::Allocator *mr)
 {
     if (!single || X.type() == ValueType::SINGLE) return X;
-    const keel::usize r = keel::as<keel::usize>(X.dims().dim(0));
-    const keel::usize c = keel::as<keel::usize>(X.dims().dim(1));
-    Value out = Value::matrix(r, c, ValueType::SINGLE, mr);
-    const keel::usize cnt = r * c;
-    for (keel::usize k = 0; k < cnt; ++k)
-        out.singleDataMut()[k] = keel::as<keel::f32>(X.elemAsDouble(k));
-    return out;
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    return Value::fromBuffer(X.dims(), X.viewDouble(scratch), ValueType::SINGLE, mr);
 }
 
 // mu as a flat row (length d) or per-case rows; X keeps the cases×d
@@ -644,30 +639,22 @@ Value mvncdf_full(keel::ArrayRef<Value> args, keel::Allocator *mr)
             throw Error("mvncdf: SIGMA must be a square, symmetric, "
                         "positive semi-definite matrix.",
                         0, 0, "mvncdf", "", "numkit:mvncdf:badMatrixSigma");
-        // Standardize to a correlation and Cholesky it.
+        // Standardize to a correlation and Cholesky it (column-major).
         keel::Array<keel::f64> rho(d * d, 0.0);
         for (keel::usize j = 0; j < d; ++j) sd[j] = keel::sqrt(Sig[j + j * d]);
         for (keel::usize j = 0; j < d; ++j)
             for (keel::usize i = 0; i < d; ++i)
                 rho[i + j * d] = Sig[i + j * d] / (sd[i] * sd[j]);
-        L.assign(d * d, 0.0);
-        for (keel::usize j = 0; j < d; ++j) {
-            keel::f64 s = 1.0;
-            for (keel::usize k = 0; k < j; ++k)
-                s -= L[j * d + k] * L[j * d + k];
-            if (s <= 0.0)
-                throw Error("mvncdf: SIGMA must be a square, symmetric, "
-                            "positive semi-definite matrix.",
-                            0, 0, "mvncdf", "",
-                            "numkit:mvncdf:badMatrixSigma");
-            L[j * d + j] = keel::sqrt(s);
-            for (keel::usize i = j + 1; i < d; ++i) {
-                keel::f64 t = rho[i + j * d];
-                for (keel::usize k = 0; k < j; ++k)
-                    t -= L[i * d + k] * L[j * d + k];
-                L[i * d + j] = t / L[j * d + j];
-            }
-        }
+        if (keel::linalg::lapack::cholesky_factor(
+                keel::linalg::MatrixUplo::Lower, d, rho.data(), d) != 0)
+            throw Error("mvncdf: SIGMA must be a square, symmetric, "
+                        "positive semi-definite matrix.",
+                        0, 0, "mvncdf", "",
+                        "numkit:mvncdf:badMatrixSigma");
+        for (keel::usize c = 0; c < d; ++c)
+            for (keel::usize r = 0; r < c; ++r)
+                rho[r + c * d] = 0.0;
+        L = keel::move(rho);
     }
 
     // Standardize the limits.
@@ -705,7 +692,7 @@ Value mvncdf_full(keel::ArrayRef<Value> args, keel::Allocator *mr)
                 : phiCdf(u);
         }
     } else if (d == 2) {
-        const keel::f64 rhoV = L[1 * 2 + 0];   // correlation
+        const keel::f64 rhoV = L[1 + 0 * 2];   // correlation (col-major L(1,0))
         for (keel::usize r = 0; r < n; ++r) {
             const keel::f64 hu = scaleRow(XU, r, 0);
             const keel::f64 ku = scaleRow(XU, r, 1);
@@ -720,17 +707,14 @@ Value mvncdf_full(keel::ArrayRef<Value> args, keel::Allocator *mr)
             }
         }
     } else {
-        // d ≥ 3: Genz (1992) Separation-of-Variables (SOV) quasi-Monte Carlo
-        // over standardized lower/upper limits (handles both one-sided and box
-        // forms directly without 2^d corner expansion).
         keel::Array<keel::f64> ql(d, -kInf), qu(d);
         for (keel::usize r = 0; r < n; ++r) {
             for (keel::usize j = 0; j < d; ++j) {
                 qu[j] = scaleRow(XU, r, j);
                 ql[j] = box ? scaleRow(XL, r, j) : -kInf;
             }
-            od[r] = genzSovCdf(L.data(), d, ql.data(), qu.data(),
-                               maxFunEvals, tolFun);
+            od[r] = genzSovCdfColMajor(L.data(), d, ql.data(), qu.data(),
+                                       maxFunEvals, tolFun, mr);
         }
     }
     return castDown(out, single, mr);
