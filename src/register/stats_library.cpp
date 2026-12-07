@@ -455,9 +455,9 @@ void StatsLibrary::install(PluginContext &engine)
 {
     // Local helper: stats is a MATLAB-mirror library, every function
     // gets registered under stats.<sub>.<name> AND aliased into compat.<name>.
-    auto reg = [&](const char *sub, const char *name, ExternalFunc fn) {
+    auto reg = [&](const char *sub, const char *name, BuiltinFn fn) {
         keel::String ns = keel::format("stats.{}", sub);
-        engine.registerFunction(ns.as_ref(), name, keel::move(fn));
+        engine.registerFunction(ns.as_ref(), name, fn);
         // compat.* registration removed — bare-name resolver replaces it
     };
 
