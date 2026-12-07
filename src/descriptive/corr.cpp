@@ -152,14 +152,10 @@ Value pearsonMatrixFull(const Value &X, const Value &Y, const Value *wts,
         return weighted ? wts->elemAsDouble(k) : 1.0;
     };
     auto readX = [&](keel::usize k, keel::usize c) {
-        if (X.type() == ValueType::COMPLEX)
-            return keel::c64(X.complexData()[k + c * n]);
-        return keel::c64(X.elemAsDouble(k + c * n), 0.0);
+        return X.elemAsComplex(k + c * n);
     };
     auto readY = [&](keel::usize k, keel::usize c) {
-        if (Y.type() == ValueType::COMPLEX)
-            return keel::c64(Y.complexData()[k + c * n]);
-        return keel::c64(Y.elemAsDouble(k + c * n), 0.0);
+        return Y.elemAsComplex(k + c * n);
     };
 
     keel::Array<keel::c64> mx(p), my(q);
@@ -253,8 +249,7 @@ PairwisePearsonOut corrPairwisePearson(const Value &X, const Value &Y,
     keel::f64 *nd = nij.doubleDataMut();
 
     auto readC = [](const Value &V, keel::usize idx) -> keel::c64 {
-        if (V.type() == ValueType::COMPLEX) return keel::c64(V.complexData()[idx]);
-        return keel::c64(V.elemAsDouble(idx), 0.0);
+        return V.elemAsComplex(idx);
     };
 
     auto pairDot = [&](const Value &A, keel::usize ci, const Value &B, keel::usize cj) {

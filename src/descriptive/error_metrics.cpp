@@ -256,10 +256,8 @@ Value rmse(const Value &f, const Value &a, keel::i32 dim, const ErrorMetricOpts 
     for (keel::usize i = 0; i < n; ++i) {
         keel::f64 dr, di = 0.0;
         if (fCpx || aCpx) {
-            const keel::c64 fz = fCpx ? f.complexData()[f.numel() == 1 ? 0 : i]
-                                      : keel::c64(f.elemAsDouble(f.numel() == 1 ? 0 : i), 0.0);
-            const keel::c64 az = aCpx ? a.complexData()[a.numel() == 1 ? 0 : i]
-                                      : keel::c64(a.elemAsDouble(a.numel() == 1 ? 0 : i), 0.0);
+            const keel::c64 fz = f.elemAsComplex(f.numel() == 1 ? 0 : i);
+            const keel::c64 az = a.elemAsComplex(a.numel() == 1 ? 0 : i);
             dr = az.real() - fz.real();
             di = az.imag() - fz.imag();
         } else {

@@ -355,15 +355,13 @@ FillMissingOut fillmissing_full(
     }
 
     if (m.as_ref() == "knn") {
-        for (keel::usize j = 0; j < A.numel(); ++j) {
-            if (outComplex)
-                B.complexDataMut()[j] = complex ? A.complexData()[j]
-                                                : keel::c64(A.elemAsDouble(j), 0.0);
-            else if (single)
-                B.singleDataMut()[j] = keel::as<keel::f32>(A.elemAsDouble(j));
-            else
-                B.doubleDataMut()[j] = A.elemAsDouble(j);
-        }
+        const keel::usize nA = A.numel();
+        if (outComplex)
+            A.copyAsComplex({B.complexDataMut(), nA});
+        else if (single)
+            A.copyAsSingle({B.singleDataMut(), nA});
+        else
+            A.copyAsDouble({B.doubleDataMut(), nA});
         if (dim > 2) {
             out.B = keel::move(B);
             out.filled = keel::move(filledMap);

@@ -1030,14 +1030,7 @@ Value corrcoefComplexMatrix(const Value &X, keel::Allocator *mr)
     if (p == 0) return Value::complexMatrix(0, 0, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::c64> Z(n * p, scratch.allocator());
-    const bool xCplx = X.isComplex();
-    for (keel::usize c = 0; c < p; ++c) {
-        for (keel::usize r = 0; r < n; ++r) {
-            const keel::usize idx = c * n + r;
-            Z[idx] = xCplx ? X.complexData()[idx]
-                           : keel::c64(X.elemAsDouble(idx), 0.0);
-        }
-    }
+    X.copyAsComplex({Z.data(), n * p});
     if (n <= 1) {
         Value R = Value::matrix(p, p, ValueType::DOUBLE, mr);
         for (keel::usize k = 0; k < p * p; ++k) R.doubleDataMut()[k] = keel::kNaN;
@@ -1086,10 +1079,8 @@ Value corrcoefComplexMatrix(const Value &X, keel::Allocator *mr)
     const keel::usize n = x.numel();
     Value M = Value::complexMatrix(n, 2, mr);
     keel::c64 *md = M.complexDataMut();
-    for (keel::usize i = 0; i < n; ++i) {
-        md[i]     = x.isComplex() ? x.complexData()[i] : keel::c64(x.elemAsDouble(i), 0.0);
-        md[n + i] = y.isComplex() ? y.complexData()[i] : keel::c64(y.elemAsDouble(i), 0.0);
-    }
+    x.copyAsComplex({md, n});
+    y.copyAsComplex({md + n, n});
     return corrcoefComplexMatrix(M, mr);
 }
 
