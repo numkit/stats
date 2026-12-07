@@ -6,7 +6,6 @@
 #include <keel/core.h>
 #include <keel/ref.h>
 #include <numkit/sys/plugin.hpp>
-#include <numkit/linalg/decompositions.hpp>     // qr_decompose, svd_decompose
 #include <numkit/stats/descriptive/descriptive.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>

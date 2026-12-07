@@ -8,7 +8,6 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 #include <numkit/sys/plugin.hpp>
-#include <numkit/linalg/eig.hpp>   // eig_symmetric — exact DW p-value (Imhof)
 #include <numkit/stats/distributions/beta.hpp>
 #include <numkit/stats/distributions/normal.hpp>
 #include <numkit/stats/test/hypothesis.hpp>

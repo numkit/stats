@@ -7,8 +7,6 @@
 #include <keel/ref.h>
 #include <numkit/sys/plugin.hpp>
 #include <numkit/builtin/elmat.hpp>
-#include <numkit/linalg/decompositions.hpp>   // chol (migrated)
-#include <numkit/linalg/eig.hpp>              // eig_symmetric (migrated)
 #include <numkit/stats/descriptive/descriptive.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
