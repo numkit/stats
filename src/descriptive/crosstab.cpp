@@ -27,6 +27,7 @@
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <numkit/stats/descriptive/descriptive.hpp>
+#include <numkit/ops/value_factory.hpp>
 
 #include <numkit/value/value.hpp>
 #include <numkit/value/error.hpp>
@@ -65,9 +66,7 @@ crosstab(const Value &x, const Value &y_opt, keel::Allocator *mr)
             if (keel::is_nan(xk)) continue;
             count[indexOf(u_x, xk)]++;
         }
-        Value T = Value::matrix(R, 1, ValueType::DOUBLE, mr);
-        keel::f64 *o = T.doubleDataMut();
-        for (keel::usize i = 0; i < R; ++i) o[i] = keel::as<keel::f64>(count[i]);
+        Value T = ops::fromVectorDouble(count.as_ref(), false, mr);
         return {keel::move(T), 0.0, 1.0};
     }
 

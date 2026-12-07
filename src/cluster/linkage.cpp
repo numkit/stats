@@ -13,6 +13,7 @@
 #include <stem/stats.h>
 #include <numkit/stats/cluster/distance.hpp>
 #include <numkit/stats/cluster/linkage.hpp>
+#include <numkit/ops/value_factory.hpp>
 
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -132,10 +133,7 @@ Value cluster_from_linkage(const Value &Z, keel::i32 maxclust, keel::f64 cutoff,
         for (keel::usize i = 0; i < N; ++i) labels[i] = keel::as<keel::i32>(i);
     }
 
-    Value out = Value::matrix(N, 1, ValueType::DOUBLE, mr);
-    keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < N; ++i) od[i] = keel::as<keel::f64>(labels[i] + 1);
-    return out;
+    return ops::fromIndices0Based(labels.as_ref(), false, mr);
 }
 
 Value cluster_from_linkage(const Value &Z, keel::i32 maxclust, keel::f64 cutoff,
