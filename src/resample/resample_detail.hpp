@@ -74,10 +74,7 @@ namespace {
 }
 
 [[maybe_unused]] keel::Array<keel::f64> read_vec(const Value &v) {
-    const keel::usize n = v.numel();
-    keel::Array<keel::f64> out(n);
-    for (keel::usize i = 0; i < n; ++i) out[i] = v.elemAsDouble(i);
-    return out;
+    return v.toDoubleArray();
 }
 
 } // anonymous

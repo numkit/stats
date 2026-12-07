@@ -25,9 +25,7 @@ namespace {
 
 keel::Array<keel::f64> toFlatDouble(const Value &v)
 {
-    keel::Array<keel::f64> out(v.numel());
-    v.copyAsDouble(out.as_mut_ref());
-    return out;
+    return v.toDoubleArray();
 }
 
 Value flatToMatrix(const keel::f64 *data, keel::usize rows, keel::usize cols,

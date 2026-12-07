@@ -43,10 +43,7 @@ keel::usize solveNFromPdist(keel::usize k) noexcept
 
 keel::Array<keel::f64> readFlat(const Value &v, keel::Allocator *alloc)
 {
-    const keel::usize n = v.numel();
-    keel::Array<keel::f64> out(n, 0.0, alloc);
-    for (keel::usize i = 0; i < n; ++i) out[i] = v.elemAsDouble(i);
-    return out;
+    return v.toDoubleArray(alloc);
 }
 
 keel::Array<keel::f64> readLinkageZeroBased(const Value &Z, keel::usize rows, keel::Allocator *alloc)

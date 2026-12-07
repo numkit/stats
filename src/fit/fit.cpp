@@ -22,10 +22,7 @@ namespace {
 
 keel::Array<keel::f64> extractDoubles(const Value &v, keel::Allocator *alloc)
 {
-    const keel::usize n = v.numel();
-    keel::Array<keel::f64> out(n, 0.0, alloc);
-    for (keel::usize i = 0; i < n; ++i) out[i] = v.elemAsDouble(i);
-    return out;
+    return v.toDoubleArray(alloc);
 }
 
 bool extractCens(const Value &v, keel::Array<keel::u8> &out)
