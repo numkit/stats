@@ -42,13 +42,9 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
 
 [[nodiscard]] Value flattenToRow(const Value &x, keel::Allocator *mr)
 {
-    Value flat = Value::matrix(1u, x.numel(), ValueType::DOUBLE, mr);
-    if (x.numel() > 0u) {
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const auto xv = x.viewDouble(scratch);
-        keel::copy_n(xv.data(), x.numel(), flat.doubleDataMut());
-    }
-    return flat;
+    if (x.numel() == 0u)
+        return Value::matrix(1u, 0u, ValueType::DOUBLE, mr);
+    return ops::toDoubleArray(x, mr).orientVector(/*asColumn=*/false, mr);
 }
 
 template <typename Fn>
