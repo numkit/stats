@@ -16,8 +16,8 @@
 #include <keel/string.h>
 #include <stem/stats.h>
 
-#include <numkit/ops/slice_iter.hpp>
-#include <numkit/ops/value_factory.hpp>
+#include <numkit/value/slice_iter.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
@@ -112,7 +112,7 @@ Value clusterFromLinkage(const Value &z, keel::i32 maxclust, keel::f64 cutoff,
     } else {
         keel::iota(labels, keel::i32{0});
     }
-    return ops::fromIndices0Based(Dims(n, 1u), labels.as_ref(), mr);
+    return numkit::fromIndices0Based(Dims(n, 1u), labels.as_ref(), mr);
 }
 
 } // namespace
@@ -469,7 +469,7 @@ void knnsearch(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
         keel::Array<keel::usize> kPos(kEff, 0u, sa);
         keel::iota(kPos, keel::usize{0});
 
-        ops::forEachSliceAlongDim<keel::f64>(
+        numkit::forEachSliceAlongDim<keel::f64>(
             full.dims(), 1, fullView,
             [&](keel::usize q, keel::ArrayRef<keel::f64> colD) {
                 keel::iota(order, keel::usize{0});
@@ -541,7 +541,7 @@ void rangesearch(const Value &x, const Value &y, const Value &rVal,
         keel::Array<keel::usize> hits(sa);
         hits.reserve(nx);
 
-        ops::forEachSliceAlongDim<keel::f64>(
+        numkit::forEachSliceAlongDim<keel::f64>(
             full.dims(), 1, fullView,
             [&](keel::usize q, keel::ArrayRef<keel::f64> colD) {
                 hits.clear();
@@ -555,7 +555,7 @@ void rangesearch(const Value &x, const Value &y, const Value &rVal,
                     return a < b;
                 });
                 const keel::usize m = hits.size();
-                idxCells.cellAt(q) = ops::fromIndices0Based(Dims(1u, m), hits.as_ref(), mr);
+                idxCells.cellAt(q) = numkit::fromIndices0Based(Dims(1u, m), hits.as_ref(), mr);
                 Value rowD = Value::matrix(1u, m, ValueType::DOUBLE, mr);
                 if (m > 0u) {
                     keel::transform(hits.as_ref(),

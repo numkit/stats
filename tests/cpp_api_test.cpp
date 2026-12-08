@@ -4,7 +4,7 @@
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
-#include <numkit/ops/rng_context.hpp>
+#include <numkit/sys/rng_context.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/sys/lite_context.hpp>
 #include <numkit/value/error.hpp>
@@ -102,7 +102,7 @@ TEST(StatsCppApiTest, DistributionsObjectsAndFitting)
     EXPECT_NEAR(mn.toScalar(), 2.0, 1e-12);
     EXPECT_NEAR(vr.toScalar(), 9.0, 1e-12);
 
-    ops::RngContext rng1, rng2;
+    sys::RngContext rng1, rng2;
     rng1.seed(42u);
     rng2.seed(42u);
     const Value szOpts[2] = {Value::scalar(1.0), Value::scalar(4.0)};
@@ -194,7 +194,7 @@ TEST(StatsCppApiTest, ClusterPcaHypothesisAnovaAndRegress)
 
 TEST(StatsCppApiTest, InstallRegistersAllManifestBuiltins)
 {
-    ops::RngContext rng;
+    sys::RngContext rng;
     sys::LitePluginContext ctx(&rng);
     stats::install(ctx);
 

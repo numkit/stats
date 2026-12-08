@@ -16,9 +16,9 @@
 #include <keel/ref.h>
 #include <keel/vmath.h>
 
-#include <numkit/ops/coercions.hpp>
-#include <numkit/ops/reductions.hpp>
-#include <numkit/ops/vecdim.hpp>
+#include <numkit/sys/coercions.hpp>
+#include <numkit/sys/reductions.hpp>
+#include <numkit/value/vecdim.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -67,7 +67,7 @@ template <typename Fn>
         res = scalarOrCollapsed(x, dim);
     }
     if (narrowSingle && x.type() == ValueType::SINGLE && !res.isComplex())
-        res = ops::narrowDoubleToSingle(res, mr);
+        res = sys::narrowDoubleToSingle(res, mr);
     return res;
 }
 
@@ -77,8 +77,8 @@ template <typename Fn>
     if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE)
         return Value::scalar(keel::vmath::nan_sum<keel::f64>(x.doubleData(), x.numel()), mr);
 
-    const keel::i32 d = ops::resolveDim(x, dim, "nansum");
-    return ops::applyAlongDim(x, d,
+    const keel::i32 d = sys::resolveDim(x, dim, "nansum");
+    return sys::applyAlongDim(x, d,
         [](keel::usize, keel::f64 *slice, keel::usize n) {
             return keel::vmath::nan_sum<keel::f64>(slice, n);
         }, mr);
@@ -92,8 +92,8 @@ template <typename Fn>
         return Value::scalar(r.count > 0u ? r.sum / keel::as<keel::f64>(r.count) : keel::kNaN, mr);
     }
 
-    const keel::i32 d = ops::resolveDim(x, dim, "nanmean");
-    return ops::applyAlongDim(x, d,
+    const keel::i32 d = sys::resolveDim(x, dim, "nanmean");
+    return sys::applyAlongDim(x, d,
         [](keel::usize, keel::f64 *slice, keel::usize n) {
             const auto r = keel::vmath::nan_sum_count<keel::f64>(slice, n);
             return r.count > 0u ? r.sum / keel::as<keel::f64>(r.count) : keel::kNaN;
@@ -102,10 +102,10 @@ template <typename Fn>
 
 [[nodiscard]] Value nanmedianImpl(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
-    const keel::i32 d = ops::resolveDim(x, dim, "nanmedian");
-    return ops::applyAlongDim(x, d,
+    const keel::i32 d = sys::resolveDim(x, dim, "nanmedian");
+    return sys::applyAlongDim(x, d,
         [](keel::usize, keel::f64 *slice, keel::usize n) {
-            const keel::usize k = ops::compactNonNan(slice, n);
+            const keel::usize k = sys::compactNonNan(slice, n);
             return medianSlice(slice, k);
         }, mr);
 }
@@ -116,8 +116,8 @@ template <typename Fn>
     if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE)
         return Value::scalar(keel::vmath::nan_max<keel::f64>(x.doubleData(), x.numel()), mr);
 
-    const keel::i32 d = ops::resolveDim(x, dim, "nanmax");
-    return ops::applyAlongDim(x, d,
+    const keel::i32 d = sys::resolveDim(x, dim, "nanmax");
+    return sys::applyAlongDim(x, d,
         [](keel::usize, keel::f64 *slice, keel::usize n) {
             return keel::vmath::nan_max<keel::f64>(slice, n);
         }, mr);
@@ -129,8 +129,8 @@ template <typename Fn>
     if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE)
         return Value::scalar(keel::vmath::nan_min<keel::f64>(x.doubleData(), x.numel()), mr);
 
-    const keel::i32 d = ops::resolveDim(x, dim, "nanmin");
-    return ops::applyAlongDim(x, d,
+    const keel::i32 d = sys::resolveDim(x, dim, "nanmin");
+    return sys::applyAlongDim(x, d,
         [](keel::usize, keel::f64 *slice, keel::usize n) {
             return keel::vmath::nan_min<keel::f64>(slice, n);
         }, mr);
@@ -142,8 +142,8 @@ template <typename Fn>
     if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE)
         return Value::scalar(keel::vmath::nan_variance_two_pass(x.doubleData(), x.numel(), normFlag), mr);
 
-    const keel::i32 d = ops::resolveDim(x, dim, "nanvar");
-    return ops::applyAlongDim(x, d,
+    const keel::i32 d = sys::resolveDim(x, dim, "nanvar");
+    return sys::applyAlongDim(x, d,
         [normFlag](keel::usize, keel::f64 *slice, keel::usize n) {
             return keel::vmath::nan_variance_two_pass(slice, n, normFlag);
         }, mr);
@@ -155,8 +155,8 @@ template <typename Fn>
     if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE)
         return Value::scalar(keel::sqrt(keel::vmath::nan_variance_two_pass(x.doubleData(), x.numel(), normFlag)), mr);
 
-    const keel::i32 d = ops::resolveDim(x, dim, "nanstd");
-    return ops::applyAlongDim(x, d,
+    const keel::i32 d = sys::resolveDim(x, dim, "nanstd");
+    return sys::applyAlongDim(x, d,
         [normFlag](keel::usize, keel::f64 *slice, keel::usize n) {
             return keel::sqrt(keel::vmath::nan_variance_two_pass(slice, n, normFlag));
         }, mr);

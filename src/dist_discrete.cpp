@@ -7,8 +7,8 @@
 #include <keel/ref.h>
 #include <keel/tuple.h>
 
-#include <numkit/ops/rng.hpp>
-#include <numkit/ops/transform.hpp>
+#include <numkit/sys/rng.hpp>
+#include <numkit/sys/transform.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/value.hpp>
@@ -37,28 +37,28 @@ inline void emitStatPair(keel::Tuple<Value, Value> pair, keel::MutArrayRef<Value
 
 Value poisspdf(const Value &x, const Value &lambda, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::poiss_pdf, mr, "poisspdf", x, lambda);
+    return sys::mapSameNumelDouble(stem::stats::poiss_pdf, mr, "poisspdf", x, lambda);
 }
 
 Value poisscdf(const Value &x, const Value &lambda, const Value &flag, keel::Allocator *mr)
 {
-    Value out = ops::mapSameNumelDouble(stem::stats::poiss_cdf, mr, "poisscdf", x, lambda);
-    if (isUpperText(flag)) ops::applyUpperComplementInPlace(out);
+    Value out = sys::mapSameNumelDouble(stem::stats::poiss_cdf, mr, "poisscdf", x, lambda);
+    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value poissinv(const Value &p, const Value &lambda, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::poiss_inv, mr, "poissinv", p, lambda);
+    return sys::mapSameNumelDouble(stem::stats::poiss_inv, mr, "poissinv", p, lambda);
 }
 
-Value poissrnd(const Value &lambda, keel::ArrayRef<Value> opts, ops::RngContext *rng, keel::Allocator *mr)
+Value poissrnd(const Value &lambda, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
     const stem::stats::RngStreams streams = rngBridge.streams();
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [&streams](ops::RngContext &, keel::f64 lam) {
+        [&streams](sys::RngContext &, keel::f64 lam) {
             return stem::stats::rand_poisson(streams, lam);
         },
         opts, mr, "poissrnd", lambda);
@@ -66,7 +66,7 @@ Value poissrnd(const Value &lambda, keel::ArrayRef<Value> opts, ops::RngContext 
 
 void poisstat(const Value &lambda, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(ops::mapStatPairSameNumel(stem::stats::poiss_stat, mr, "poisstat", lambda), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::poiss_stat, mr, "poisstat", lambda), outs);
 }
 
 Value poisstat(const Value &lambda, keel::Allocator *mr)
@@ -80,29 +80,29 @@ Value poisstat(const Value &lambda, keel::Allocator *mr)
 
 Value binopdf(const Value &x, const Value &n, const Value &p, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::bino_pdf, mr, "binopdf", x, n, p);
+    return sys::mapSameNumelDouble(stem::stats::bino_pdf, mr, "binopdf", x, n, p);
 }
 
 Value binocdf(const Value &x, const Value &n, const Value &p, const Value &flag, keel::Allocator *mr)
 {
-    Value out = ops::mapSameNumelDouble(stem::stats::bino_cdf, mr, "binocdf", x, n, p);
-    if (isUpperText(flag)) ops::applyUpperComplementInPlace(out);
+    Value out = sys::mapSameNumelDouble(stem::stats::bino_cdf, mr, "binocdf", x, n, p);
+    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value binoinv(const Value &y, const Value &n, const Value &p, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::bino_inv, mr, "binoinv", y, n, p);
+    return sys::mapSameNumelDouble(stem::stats::bino_inv, mr, "binoinv", y, n, p);
 }
 
 Value binornd(const Value &n, const Value &p, keel::ArrayRef<Value> opts,
-              ops::RngContext *rng, keel::Allocator *mr)
+              sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
     const stem::stats::RngStreams streams = rngBridge.streams();
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [&streams](ops::RngContext &, keel::f64 pn, keel::f64 pp) {
+        [&streams](sys::RngContext &, keel::f64 pn, keel::f64 pp) {
             return stem::stats::rand_binomial(streams, pn, pp);
         },
         opts, mr, "binornd", n, p);
@@ -110,7 +110,7 @@ Value binornd(const Value &n, const Value &p, keel::ArrayRef<Value> opts,
 
 void binostat(const Value &n, const Value &p, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(ops::mapStatPairSameNumel(stem::stats::bino_stat, mr, "binostat", n, p), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::bino_stat, mr, "binostat", n, p), outs);
 }
 
 Value binostat(const Value &n, const Value &p, keel::Allocator *mr)
@@ -124,27 +124,27 @@ Value binostat(const Value &n, const Value &p, keel::Allocator *mr)
 
 Value unidpdf(const Value &x, const Value &n, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::unid_pdf, mr, "unidpdf", x, n);
+    return sys::mapSameNumelDouble(stem::stats::unid_pdf, mr, "unidpdf", x, n);
 }
 
 Value unidcdf(const Value &x, const Value &n, const Value &flag, keel::Allocator *mr)
 {
-    Value out = ops::mapSameNumelDouble(stem::stats::unid_cdf, mr, "unidcdf", x, n);
-    if (isUpperText(flag)) ops::applyUpperComplementInPlace(out);
+    Value out = sys::mapSameNumelDouble(stem::stats::unid_cdf, mr, "unidcdf", x, n);
+    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value unidinv(const Value &p, const Value &n, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::unid_inv, mr, "unidinv", p, n);
+    return sys::mapSameNumelDouble(stem::stats::unid_inv, mr, "unidinv", p, n);
 }
 
-Value unidrnd(const Value &n, keel::ArrayRef<Value> opts, ops::RngContext *rng, keel::Allocator *mr)
+Value unidrnd(const Value &n, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [](ops::RngContext &r, keel::f64 pn) {
+        [](sys::RngContext &r, keel::f64 pn) {
             if (!(pn >= 1.0) || !keel::is_finite(pn) || keel::floor(pn) != pn) {
                 return keel::Limits<keel::f64>::quiet_nan();
             }
@@ -155,7 +155,7 @@ Value unidrnd(const Value &n, keel::ArrayRef<Value> opts, ops::RngContext *rng, 
 
 void unidstat(const Value &n, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(ops::mapStatPairSameNumel(stem::stats::unid_stat, mr, "unidstat", n), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::unid_stat, mr, "unidstat", n), outs);
 }
 
 Value unidstat(const Value &n, keel::Allocator *mr)
@@ -169,27 +169,27 @@ Value unidstat(const Value &n, keel::Allocator *mr)
 
 Value geopdf(const Value &x, const Value &p, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::geo_pdf, mr, "geopdf", x, p);
+    return sys::mapSameNumelDouble(stem::stats::geo_pdf, mr, "geopdf", x, p);
 }
 
 Value geocdf(const Value &x, const Value &p, const Value &flag, keel::Allocator *mr)
 {
-    Value out = ops::mapSameNumelDouble(stem::stats::geo_cdf, mr, "geocdf", x, p);
-    if (isUpperText(flag)) ops::applyUpperComplementInPlace(out);
+    Value out = sys::mapSameNumelDouble(stem::stats::geo_cdf, mr, "geocdf", x, p);
+    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value geoinv(const Value &q, const Value &p, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::geo_inv, mr, "geoinv", q, p);
+    return sys::mapSameNumelDouble(stem::stats::geo_inv, mr, "geoinv", q, p);
 }
 
-Value geornd(const Value &p, keel::ArrayRef<Value> opts, ops::RngContext *rng, keel::Allocator *mr)
+Value geornd(const Value &p, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [](ops::RngContext &r, keel::f64 pp) {
+        [](sys::RngContext &r, keel::f64 pp) {
             if (!(pp > 0.0 && pp <= 1.0)) return keel::Limits<keel::f64>::quiet_nan();
             return keel::as<keel::f64>(keel::random::geometric_u64(r, pp));
         },
@@ -198,7 +198,7 @@ Value geornd(const Value &p, keel::ArrayRef<Value> opts, ops::RngContext *rng, k
 
 void geostat(const Value &p, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(ops::mapStatPairSameNumel(stem::stats::geo_stat, mr, "geostat", p), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::geo_stat, mr, "geostat", p), outs);
 }
 
 Value geostat(const Value &p, keel::Allocator *mr)
@@ -212,29 +212,29 @@ Value geostat(const Value &p, keel::Allocator *mr)
 
 Value nbinpdf(const Value &x, const Value &r, const Value &p, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::nbin_pdf, mr, "nbinpdf", x, r, p);
+    return sys::mapSameNumelDouble(stem::stats::nbin_pdf, mr, "nbinpdf", x, r, p);
 }
 
 Value nbincdf(const Value &x, const Value &r, const Value &p, const Value &flag, keel::Allocator *mr)
 {
-    Value out = ops::mapSameNumelDouble(stem::stats::nbin_cdf, mr, "nbincdf", x, r, p);
-    if (isUpperText(flag)) ops::applyUpperComplementInPlace(out);
+    Value out = sys::mapSameNumelDouble(stem::stats::nbin_cdf, mr, "nbincdf", x, r, p);
+    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value nbininv(const Value &y, const Value &r, const Value &p, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::nbin_inv, mr, "nbininv", y, r, p);
+    return sys::mapSameNumelDouble(stem::stats::nbin_inv, mr, "nbininv", y, r, p);
 }
 
 Value nbinrnd(const Value &r, const Value &p, keel::ArrayRef<Value> opts,
-              ops::RngContext *rng, keel::Allocator *mr)
+              sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
     const stem::stats::RngStreams streams = rngBridge.streams();
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [&streams](ops::RngContext &, keel::f64 pr, keel::f64 pp) {
+        [&streams](sys::RngContext &, keel::f64 pr, keel::f64 pp) {
             return stem::stats::rand_negbin(streams, pr, pp);
         },
         opts, mr, "nbinrnd", r, p);
@@ -242,7 +242,7 @@ Value nbinrnd(const Value &r, const Value &p, keel::ArrayRef<Value> opts,
 
 void nbinstat(const Value &r, const Value &p, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(ops::mapStatPairSameNumel(stem::stats::nbin_stat, mr, "nbinstat", r, p), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::nbin_stat, mr, "nbinstat", r, p), outs);
 }
 
 Value nbinstat(const Value &r, const Value &p, keel::Allocator *mr)
@@ -256,30 +256,30 @@ Value nbinstat(const Value &r, const Value &p, keel::Allocator *mr)
 
 Value hygepdf(const Value &x, const Value &m, const Value &k, const Value &n, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::hyge_pdf, mr, "hygepdf", x, m, k, n);
+    return sys::mapSameNumelDouble(stem::stats::hyge_pdf, mr, "hygepdf", x, m, k, n);
 }
 
 Value hygecdf(const Value &x, const Value &m, const Value &k, const Value &n,
               const Value &flag, keel::Allocator *mr)
 {
-    Value out = ops::mapSameNumelDouble(stem::stats::hyge_cdf, mr, "hygecdf", x, m, k, n);
-    if (isUpperText(flag)) ops::applyUpperComplementInPlace(out);
+    Value out = sys::mapSameNumelDouble(stem::stats::hyge_cdf, mr, "hygecdf", x, m, k, n);
+    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value hygeinv(const Value &p, const Value &m, const Value &k, const Value &n, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::hyge_inv, mr, "hygeinv", p, m, k, n);
+    return sys::mapSameNumelDouble(stem::stats::hyge_inv, mr, "hygeinv", p, m, k, n);
 }
 
 Value hygernd(const Value &m, const Value &k, const Value &n, keel::ArrayRef<Value> opts,
-              ops::RngContext *rng, keel::Allocator *mr)
+              sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
     const stem::stats::RngStreams streams = rngBridge.streams();
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [&streams](ops::RngContext &, keel::f64 pm, keel::f64 pk, keel::f64 pn) {
+        [&streams](sys::RngContext &, keel::f64 pm, keel::f64 pk, keel::f64 pn) {
             return stem::stats::rand_hypergeom(streams, pm, pk, pn);
         },
         opts, mr, "hygernd", m, k, n);
@@ -288,7 +288,7 @@ Value hygernd(const Value &m, const Value &k, const Value &n, keel::ArrayRef<Val
 void hygestat(const Value &m, const Value &k, const Value &n,
               keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(ops::mapStatPairSameNumel(stem::stats::hyge_stat, mr, "hygestat", m, k, n), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::hyge_stat, mr, "hygestat", m, k, n), outs);
 }
 
 Value hygestat(const Value &m, const Value &k, const Value &n, keel::Allocator *mr)

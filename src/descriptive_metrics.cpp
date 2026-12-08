@@ -18,14 +18,14 @@
 #include <keel/string.h>
 #include <keel/vmath.h>
 
-#include <numkit/ops/coercions.hpp>
-#include <numkit/ops/helpers.hpp>
-#include <numkit/ops/reductions.hpp>
-#include <numkit/ops/slice_iter.hpp>
-#include <numkit/ops/vecdim.hpp>
+#include <numkit/sys/coercions.hpp>
+#include <numkit/sys/reductions.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/slice_iter.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
+#include <numkit/value/vecdim.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -43,7 +43,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
 {
     if (x.numel() == 0u)
         return Value::matrix(1u, 0u, ValueType::DOUBLE, mr);
-    return ops::toDoubleArray(x, mr).orientVector(/*asColumn=*/false, mr);
+    return sys::toDoubleArray(x, mr).orientVector(/*asColumn=*/false, mr);
 }
 
 template <typename Fn>
@@ -94,12 +94,12 @@ template <typename Fn>
 
 void boundsOne(const Value &x, keel::i32 dim, bool omitNan, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    const keel::i32 d = ops::resolveDim(x, dim, "bounds");
-    outs[0] = ops::applyAlongDim(x, d, [omitNan](keel::usize, const keel::f64 *s, keel::usize n) {
+    const keel::i32 d = sys::resolveDim(x, dim, "bounds");
+    outs[0] = sys::applyAlongDim(x, d, [omitNan](keel::usize, const keel::f64 *s, keel::usize n) {
         return sliceExtreme(s, n, false, omitNan);
     }, mr);
     if (outs.size() > 1u) {
-        outs[1] = ops::applyAlongDim(x, d, [omitNan](keel::usize, const keel::f64 *s, keel::usize n) {
+        outs[1] = sys::applyAlongDim(x, d, [omitNan](keel::usize, const keel::f64 *s, keel::usize n) {
             return sliceExtreme(s, n, true, omitNan);
         }, mr);
     }
@@ -156,7 +156,7 @@ void topKImpl(const Value &x, const Value &kArg, keel::ArrayRef<Value> opts,
         return;
     }
 
-    const keel::i32 d = ops::resolveDim(x, dim, fn);
+    const keel::i32 d = sys::resolveDim(x, dim, fn);
     const Dims &dd = x.dims();
     const keel::i32 nd = keel::max(dd.ndim(), d);
     const keel::usize axisLen = (d - 1 < dd.ndim()) ? dd.dim(d - 1) : 1u;
@@ -182,7 +182,7 @@ void topKImpl(const Value &x, const Value &kArg, keel::ArrayRef<Value> opts,
         if (wantIdx) {
             const keel::usize outerSlices = out.numel() / k;
             keel::usize sliceCur = 0u;
-            ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+            numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
                 dd, d, k, xv, keel::MutArrayRef<keel::f64>(dst, out.numel()),
                 [&](keel::usize sIdx, keel::ArrayRef<keel::f64> inS, keel::MutArrayRef<keel::f64> outS) {
                     const keel::usize n = inS.size();
@@ -201,7 +201,7 @@ void topKImpl(const Value &x, const Value &kArg, keel::ArrayRef<Value> opts,
                     ++sliceCur;
                 });
             // Compute 1-based index tensor using transformSlicesAlongDim on idxOut.
-            ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+            numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
                 dd, d, k, xv, keel::MutArrayRef<keel::f64>(idst, idxOut.numel()),
                 [&](keel::usize, keel::ArrayRef<keel::f64> inS, keel::MutArrayRef<keel::f64> outS) {
                     const keel::usize n = inS.size();
@@ -219,7 +219,7 @@ void topKImpl(const Value &x, const Value &kArg, keel::ArrayRef<Value> opts,
                                     outS);
                 });
         } else {
-            ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+            numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
                 dd, d, k, xv, keel::MutArrayRef<keel::f64>(dst, out.numel()),
                 [&](keel::usize, keel::ArrayRef<keel::f64> inS, keel::MutArrayRef<keel::f64> outS) {
                     const keel::usize n = inS.size();
@@ -236,7 +236,7 @@ void topKImpl(const Value &x, const Value &kArg, keel::ArrayRef<Value> opts,
                 });
         }
     }
-    outs[0] = ops::narrowDoubleToSingleIf(keel::move(out), x.type() == ValueType::SINGLE, mr);
+    outs[0] = sys::narrowDoubleToSingleIf(keel::move(out), x.type() == ValueType::SINGLE, mr);
     if (wantIdx) outs[1] = keel::move(idxOut);
 }
 
@@ -402,16 +402,16 @@ Value errorMetricCore(const Value &f, const Value &a, keel::i32 dim, const Error
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::u8> madeNaN(targetDims.numel(), keel::u8{0u}, scratch.allocator());
     const Value terms = buildErrorTermArray(f, a, isMape, o.omitzero, targetDims, madeNaN, mr);
-    const keel::i32 d = ops::resolveDim(terms, dim, fn);
+    const keel::i32 d = sys::resolveDim(terms, dim, fn);
     const bool omit = o.omitnan || (isMape && o.omitzero);
 
     const auto wv = o.weights ? o.weights->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
     const bool fullWeights = o.weights && (o.weights->numel() == targetDims.numel());
     const bool vecWeights = o.weights && !fullWeights;
 
-    const auto outShape = ops::outShapeForDimND(terms, d, scratch.allocator());
+    const auto outShape = sys::outShapeForDimND(terms, d, scratch.allocator());
     const Dims outD(outShape.data(), keel::as<keel::i32>(outShape.size()));
-    Value out = ops::createForDims(outD, ValueType::DOUBLE, mr);
+    Value out = numkit::createForDims(outD, ValueType::DOUBLE, mr);
     keel::f64 *dst = out.doubleDataMut();
     const keel::ArrayRef<keel::f64> tv = terms.viewDouble(scratch);
 
@@ -419,7 +419,7 @@ Value errorMetricCore(const Value &f, const Value &a, keel::i32 dim, const Error
         keel::Array<keel::f64> wSliceBuf(scratch.allocator());
         const keel::usize axisLen = (d - 1 < targetDims.ndim()) ? targetDims.dim(d - 1) : 1u;
         wSliceBuf.resize(axisLen);
-        ops::forEachSliceAlongDim<keel::f64>(targetDims, d, wv, [&](keel::usize idx, keel::ArrayRef<keel::f64> ws) {
+        numkit::forEachSliceAlongDim<keel::f64>(targetDims, d, wv, [&](keel::usize idx, keel::ArrayRef<keel::f64> ws) {
             (void)idx;
             (void)ws;
         });
@@ -427,11 +427,11 @@ Value errorMetricCore(const Value &f, const Value &a, keel::i32 dim, const Error
         keel::Array<const keel::f64 *> termPtrs(out.numel(), scratch.allocator());
         keel::Array<keel::f64> termBuf(out.numel() * axisLen, scratch.allocator());
         keel::Array<keel::f64> wBuf(out.numel() * axisLen, scratch.allocator());
-        ops::forEachSliceAlongDim<keel::f64>(targetDims, d, tv, [&](keel::usize idx, keel::ArrayRef<keel::f64> ts) {
+        numkit::forEachSliceAlongDim<keel::f64>(targetDims, d, tv, [&](keel::usize idx, keel::ArrayRef<keel::f64> ts) {
             keel::copy_n(ts.data(), ts.size(), termBuf.data() + idx * axisLen);
             (void)termPtrs;
         });
-        ops::forEachSliceAlongDim<keel::f64>(targetDims, d, wv, [&](keel::usize idx, keel::ArrayRef<keel::f64> ws) {
+        numkit::forEachSliceAlongDim<keel::f64>(targetDims, d, wv, [&](keel::usize idx, keel::ArrayRef<keel::f64> ws) {
             keel::copy_n(ws.data(), ws.size(), wBuf.data() + idx * axisLen);
         });
         eachIndex(out.numel(), scratch.allocator(), [&](keel::usize idx) {
@@ -441,13 +441,13 @@ Value errorMetricCore(const Value &f, const Value &a, keel::i32 dim, const Error
             dst[idx] = isMape ? (val * 100.0) : keel::sqrt(val);
         });
     } else {
-        ops::forEachSliceAlongDim<keel::f64>(targetDims, d, tv, [&](keel::usize idx, keel::ArrayRef<keel::f64> ts) {
+        numkit::forEachSliceAlongDim<keel::f64>(targetDims, d, tv, [&](keel::usize idx, keel::ArrayRef<keel::f64> ts) {
             const keel::f64 *wp = vecWeights ? wv.data() : nullptr;
             const keel::f64 val = weightedMeanSlice(ts.data(), wp, ts.size(), omit, nullptr, scratch.allocator());
             dst[idx] = isMape ? (val * 100.0) : keel::sqrt(val);
         });
     }
-    return ops::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
+    return sys::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
 }
 
 Value runErrorMetric(const Value &f, const Value &a, keel::ArrayRef<Value> opts, bool isMape,
@@ -588,8 +588,8 @@ Value bounds(const Value &x, const Value &dim, const Value &nanflag, keel::Alloc
 Value iqr(const Value &x, const Value &dim, keel::Allocator *mr)
 {
     return runDimAllOrVecdim(x, dim, "iqr", "numkit:iqr:badFlag", [mr](const Value &v, keel::i32 d) {
-        const keel::i32 rd = ops::resolveDim(v, d, "iqr");
-        return ops::applyAlongDim(v, rd, [mr](keel::usize, const keel::f64 *s, keel::usize n) {
+        const keel::i32 rd = sys::resolveDim(v, d, "iqr");
+        return sys::applyAlongDim(v, rd, [mr](keel::usize, const keel::f64 *s, keel::usize n) {
             keel::ArenaTemp scratch = keel::get_scratch(mr);
             keel::Array<keel::f64> buf(scratch.allocator());
             buf.reserve(n);
@@ -641,8 +641,8 @@ Value mape(const Value &f, const Value &a, keel::ArrayRef<Value> opts, keel::All
 Value range(const Value &x, const Value &dim, keel::Allocator *mr)
 {
     return runVecdimScalarOnly(x, dim, "range", [mr](const Value &v, keel::i32 d) {
-        const keel::i32 rd = ops::resolveDim(v, d, "range");
-        return ops::applyAlongDim(v, rd, [](keel::usize, const keel::f64 *s, keel::usize n) {
+        const keel::i32 rd = sys::resolveDim(v, d, "range");
+        return sys::applyAlongDim(v, rd, [](keel::usize, const keel::f64 *s, keel::usize n) {
             return sliceExtreme(s, n, true, true) - sliceExtreme(s, n, false, true);
         }, mr);
     }, mr);
@@ -657,8 +657,8 @@ Value mad(const Value &x, const Value &flagArg, const Value &dim, keel::Allocato
         flag = keel::as<keel::i32>(fv);
     }
     return runVecdimScalarOnly(x, dim, "mad", [flag, mr](const Value &v, keel::i32 d) {
-        const keel::i32 rd = ops::resolveDim(v, d, "mad");
-        return ops::applyAlongDim(v, rd, [flag, mr](keel::usize, const keel::f64 *s, keel::usize n) {
+        const keel::i32 rd = sys::resolveDim(v, d, "mad");
+        return sys::applyAlongDim(v, rd, [flag, mr](keel::usize, const keel::f64 *s, keel::usize n) {
             return stem::stats::mad_1d(keel::ArrayRef<keel::f64>(s, n), flag == 1, mr);
         }, mr);
     }, mr);
@@ -671,8 +671,8 @@ Value geomean(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     (void)parseMeanOpts(opts, "geomean", dimPtr, omitNan);
     const Value emptyArg;
     return runVecdimScalarOnly(x, dimPtr ? *dimPtr : emptyArg, "geomean", [omitNan, mr](const Value &v, keel::i32 d) {
-        const keel::i32 rd = ops::resolveDim(v, d, "geomean");
-        return ops::applyAlongDim(v, rd, [omitNan](keel::usize, const keel::f64 *s, keel::usize n) {
+        const keel::i32 rd = sys::resolveDim(v, d, "geomean");
+        return sys::applyAlongDim(v, rd, [omitNan](keel::usize, const keel::f64 *s, keel::usize n) {
             return stem::stats::geomean_1d(keel::ArrayRef<keel::f64>(s, n), omitNan);
         }, mr);
     }, mr);
@@ -685,8 +685,8 @@ Value harmmean(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     (void)parseMeanOpts(opts, "harmmean", dimPtr, omitNan);
     const Value emptyArg;
     return runVecdimScalarOnly(x, dimPtr ? *dimPtr : emptyArg, "harmmean", [omitNan, mr](const Value &v, keel::i32 d) {
-        const keel::i32 rd = ops::resolveDim(v, d, "harmmean");
-        return ops::applyAlongDim(v, rd, [omitNan](keel::usize, const keel::f64 *s, keel::usize n) {
+        const keel::i32 rd = sys::resolveDim(v, d, "harmmean");
+        return sys::applyAlongDim(v, rd, [omitNan](keel::usize, const keel::f64 *s, keel::usize n) {
             return stem::stats::harmmean_1d(keel::ArrayRef<keel::f64>(s, n), omitNan);
         }, mr);
     }, mr);
@@ -703,8 +703,8 @@ Value moment(const Value &x, const Value &orderArg, const Value &dimArg, keel::A
         else dim = argcheck::dimArg(dimArg, "moment");
     }
     auto runDim = [&](const Value &v, keel::i32 d) {
-        const keel::i32 rd = ops::resolveDim(v, d, "moment");
-        return ops::applyAlongDim(v, rd, [order](keel::usize, const keel::f64 *s, keel::usize n) {
+        const keel::i32 rd = sys::resolveDim(v, d, "moment");
+        return sys::applyAlongDim(v, rd, [order](keel::usize, const keel::f64 *s, keel::usize n) {
             return stem::stats::central_moment_1d(keel::ArrayRef<keel::f64>(s, n), order);
         }, mr);
     };
@@ -745,8 +745,8 @@ Value trimmean(const Value &x, const Value &percentArg, const Value &flagArg, co
         else dim = argcheck::dimArg(*dimVal, "trimmean");
     }
     auto runDim = [&](const Value &v, keel::i32 d) {
-        const keel::i32 rd = ops::resolveDim(v, d, "trimmean");
-        return ops::applyAlongDim(v, rd, [pct, useFloor, mr](keel::usize, const keel::f64 *s, keel::usize n) {
+        const keel::i32 rd = sys::resolveDim(v, d, "trimmean");
+        return sys::applyAlongDim(v, rd, [pct, useFloor, mr](keel::usize, const keel::f64 *s, keel::usize n) {
             return stem::stats::trimmean_1d(keel::ArrayRef<keel::f64>(s, n), pct, useFloor, mr);
         }, mr);
     };

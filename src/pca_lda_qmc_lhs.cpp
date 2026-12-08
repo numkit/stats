@@ -14,7 +14,7 @@
 #include <keel/string.h>
 #include <stem/stats.h>
 
-#include <numkit/ops/value_factory.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
@@ -333,7 +333,7 @@ Value scramble(const Value &p, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 // ── lhsdesign / lhsnorm ──────────────────────────────────────────────────────
 
 Value lhsdesign(const Value &nVal, const Value &pVal, keel::ArrayRef<Value> opts,
-                ops::RngContext *rng, keel::Allocator *mr)
+                sys::RngContext *rng, keel::Allocator *mr)
 {
     const keel::usize n = argcheck::arrayDim(nVal, "lhsdesign");
     const keel::usize p = argcheck::arrayDim(pVal, "lhsdesign");
@@ -375,7 +375,7 @@ Value lhsdesign(const Value &nVal, const Value &pVal, keel::ArrayRef<Value> opts
 }
 
 Value lhsnorm(const Value &mu, const Value &sigma, const Value &nVal,
-              const Value &smoothVal, ops::RngContext *rng, keel::Allocator *mr)
+              const Value &smoothVal, sys::RngContext *rng, keel::Allocator *mr)
 {
     const keel::usize n = argcheck::arrayDim(nVal, "lhsnorm");
     const keel::usize d = mu.numel();

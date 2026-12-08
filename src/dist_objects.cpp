@@ -8,8 +8,8 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 
-#include <numkit/ops/rng.hpp>
-#include <numkit/ops/transform.hpp>
+#include <numkit/sys/rng.hpp>
+#include <numkit/sys/transform.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
@@ -184,23 +184,23 @@ Value icdfReq3(const Value &p, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     return Fn(p, opts[0], opts[1], opts[2], mr);
 }
 
-template <Value (*Fn)(const Value &, keel::ArrayRef<Value>, ops::RngContext *, keel::Allocator *)>
+template <Value (*Fn)(const Value &, keel::ArrayRef<Value>, sys::RngContext *, keel::Allocator *)>
 Value rnd1(const Value &p1, const Value &, const Value &,
-           keel::ArrayRef<Value> sz, ops::RngContext *rng, keel::Allocator *mr)
+           keel::ArrayRef<Value> sz, sys::RngContext *rng, keel::Allocator *mr)
 {
     return Fn(p1, sz, rng, mr);
 }
 
-template <Value (*Fn)(const Value &, const Value &, keel::ArrayRef<Value>, ops::RngContext *, keel::Allocator *)>
+template <Value (*Fn)(const Value &, const Value &, keel::ArrayRef<Value>, sys::RngContext *, keel::Allocator *)>
 Value rnd2(const Value &p1, const Value &p2, const Value &,
-           keel::ArrayRef<Value> sz, ops::RngContext *rng, keel::Allocator *mr)
+           keel::ArrayRef<Value> sz, sys::RngContext *rng, keel::Allocator *mr)
 {
     return Fn(p1, p2, sz, rng, mr);
 }
 
-template <Value (*Fn)(const Value &, const Value &, const Value &, keel::ArrayRef<Value>, ops::RngContext *, keel::Allocator *)>
+template <Value (*Fn)(const Value &, const Value &, const Value &, keel::ArrayRef<Value>, sys::RngContext *, keel::Allocator *)>
 Value rnd3(const Value &p1, const Value &p2, const Value &p3,
-           keel::ArrayRef<Value> sz, ops::RngContext *rng, keel::Allocator *mr)
+           keel::ArrayRef<Value> sz, sys::RngContext *rng, keel::Allocator *mr)
 {
     return Fn(p1, p2, p3, sz, rng, mr);
 }
@@ -210,7 +210,7 @@ Value rnd3(const Value &p1, const Value &p2, const Value &p3,
 Value tlsPdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     requireMinParams(opts, 3u, "pdf");
-    return ops::mapSameNumelDouble(
+    return sys::mapSameNumelDouble(
         [](keel::f64 xv, keel::f64 mu, keel::f64 sig, keel::f64 nu) {
             return (sig > 0.0) ? (stem::stats::t_pdf((xv - mu) / sig, nu) / sig)
                                : keel::Limits<keel::f64>::quiet_nan();
@@ -223,20 +223,20 @@ Value tlsCdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     bool upper = false;
     const keel::ArrayRef<Value> a = stripUpper(opts, upper);
     requireMinParams(a, 3u, "cdf");
-    Value out = ops::mapSameNumelDouble(
+    Value out = sys::mapSameNumelDouble(
         [](keel::f64 xv, keel::f64 mu, keel::f64 sig, keel::f64 nu) {
             return (sig > 0.0) ? stem::stats::t_cdf((xv - mu) / sig, nu)
                                : keel::Limits<keel::f64>::quiet_nan();
         },
         mr, "cdf", x, a[0], a[1], a[2]);
-    if (upper) ops::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value tlsIcdf(const Value &p, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     requireMinParams(opts, 3u, "icdf");
-    return ops::mapSameNumelDouble(
+    return sys::mapSameNumelDouble(
         [](keel::f64 pv, keel::f64 mu, keel::f64 sig, keel::f64 nu) {
             return (sig > 0.0) ? (mu + sig * stem::stats::t_inv(pv, nu))
                                : keel::Limits<keel::f64>::quiet_nan();
@@ -245,10 +245,10 @@ Value tlsIcdf(const Value &p, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 }
 
 Value tlsRnd(const Value &p1, const Value &p2, const Value &p3,
-             keel::ArrayRef<Value> sz, ops::RngContext *rng, keel::Allocator *mr)
+             keel::ArrayRef<Value> sz, sys::RngContext *rng, keel::Allocator *mr)
 {
     Value t = trnd(p3, sz, rng, mr);
-    return ops::mapSameNumelDouble(
+    return sys::mapSameNumelDouble(
         [](keel::f64 y, keel::f64 mu, keel::f64 sig) {
             return (sig >= 0.0) ? (mu + sig * y) : keel::Limits<keel::f64>::quiet_nan();
         },
@@ -265,7 +265,7 @@ struct DistSpec {
     Value (*evalCdf)(const Value &, keel::ArrayRef<Value>, keel::Allocator *);
     Value (*evalIcdf)(const Value &, keel::ArrayRef<Value>, keel::Allocator *);
     Value (*evalRnd)(const Value &, const Value &, const Value &,
-                     keel::ArrayRef<Value>, ops::RngContext *, keel::Allocator *);
+                     keel::ArrayRef<Value>, sys::RngContext *, keel::Allocator *);
 };
 
 constexpr DistSpec kSpecNorm{2, 0.0, 1.0, 0.0, "mu", "sigma", "",
@@ -422,7 +422,7 @@ inline Value evalStructBase(const DistSpec *spec, keel::i32 nparams,
 
 inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
                                 const Value &pd, const Value &xVal,
-                                keel::ArrayRef<Value> opts, ops::RngContext *rng,
+                                keel::ArrayRef<Value> opts, sys::RngContext *rng,
                                 keel::Allocator *mr)
 {
     keel::i32 nparams = 0;
@@ -447,9 +447,9 @@ inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
             : evalStructBase(spec, nparams, p1, p2, p3, "cdf", Value::scalar(tHi, mr), false, mr).toScalar();
         const keel::f64 span = keel::max(pu - pl, 0.0);
         detail::LocalRngBridge rngBridge(rng);
-        Value u = ops::sampleRngSameNumel(
+        Value u = sys::sampleRngSameNumel(
             *rngBridge.active,
-            [pl, span](ops::RngContext &r, keel::f64) { return pl + span * r.nextUniform(); },
+            [pl, span](sys::RngContext &r, keel::f64) { return pl + span * r.nextUniform(); },
             opts, mr, "random", Value::scalar(0.0, mr));
         return evalStructBase(spec, nparams, p1, p2, p3, "icdf", u, false, mr);
     }
@@ -471,7 +471,7 @@ inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
 
     if (op == "pdf") {
         Value base = evalStructBase(spec, nparams, p1, p2, p3, "pdf", xVal, false, mr);
-        return ops::mapSameNumelDouble(
+        return sys::mapSameNumelDouble(
             [tLo, tHi, normZ](keel::f64 xi, keel::f64 yi) {
                 return (xi < tLo || xi > tHi) ? 0.0 : (yi / normZ);
             },
@@ -479,7 +479,7 @@ inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
     }
     if (op == "cdf") {
         Value base = evalStructBase(spec, nparams, p1, p2, p3, "cdf", xVal, false, mr);
-        Value out = ops::mapSameNumelDouble(
+        Value out = sys::mapSameNumelDouble(
             [tLo, tHi, pl, normZ](keel::f64 xi, keel::f64 fi) {
                 if (keel::is_nan(xi) || keel::is_nan(fi)) return keel::Limits<keel::f64>::quiet_nan();
                 if (xi <= tLo) return 0.0;
@@ -487,10 +487,10 @@ inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
                 return keel::clamp((fi - pl) / normZ, 0.0, 1.0);
             },
             mr, "cdf", xVal, base);
-        if (upper) ops::applyUpperComplementInPlace(out);
+        if (upper) detail::applyUpperComplementInPlace(out);
         return out;
     }
-    Value pScaled = ops::mapUnaryDouble(
+    Value pScaled = sys::mapUnaryDouble(
         xVal,
         [pl, pu](keel::f64 pi) {
             return (pi < 0.0 || pi > 1.0) ? keel::Limits<keel::f64>::quiet_nan()
@@ -615,7 +615,7 @@ Value icdf(const Value &pd, const Value &p, keel::ArrayRef<Value> opts, keel::Al
     return requireNamedSpec(pd, "icdf")->evalIcdf(p, opts, mr);
 }
 
-Value random(const Value &pd, keel::ArrayRef<Value> opts, ops::RngContext *rng, keel::Allocator *mr)
+Value random(const Value &pd, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
 {
     if (isDistStruct(pd)) return dispatchDistStruct("random", "rnd", pd, Value(), opts, rng, mr);
     const DistSpec *spec = requireNamedSpec(pd, "random");

@@ -29,7 +29,7 @@
 
 namespace numkit {
 class PluginContext;
-namespace ops { class RngContext; }
+namespace sys { class RngContext; }
 } // namespace numkit
 
 namespace numkit::stats {
@@ -1187,7 +1187,7 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value random(const Value &pd, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value random(const Value &pd, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Normal probability density function (`y = normpdf(x[, mu, sigma])`).
 /// @param x          Evaluation points.
@@ -1221,7 +1221,7 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value normrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value normrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of normal distribution (`[m, v] = normstat(mu, sigma)`).
 /// @param mu         Mean.
@@ -1273,7 +1273,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value chi2rnd(const Value &v, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value chi2rnd(const Value &v, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of chi-square distribution (`[m, v] = chi2stat(nu)`).
 /// @param v          Degrees of freedom.
@@ -1322,7 +1322,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value trnd(const Value &nu, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value trnd(const Value &nu, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of Student's t distribution (`[m, v] = tstat(nu)`).
 /// @param nu         Degrees of freedom.
@@ -1397,7 +1397,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value nctrnd(const Value &nu, const Value &delta, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value nctrnd(const Value &nu, const Value &delta, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief F distribution PDF (`y = fpdf(x, v1, v2)`).
 /// @param x          Evaluation points.
@@ -1431,7 +1431,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value frnd(const Value &v1, const Value &v2, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value frnd(const Value &v1, const Value &v2, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of F distribution (`[m, v] = fstat(v1, v2)`).
 /// @param v1         Numerator degrees of freedom.
@@ -1516,7 +1516,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value ncfrnd(const Value &v1, const Value &v2, const Value &delta, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value ncfrnd(const Value &v1, const Value &v2, const Value &delta, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Beta PDF (`y = betapdf(x, a, b)`).
 /// @param x          Evaluation points.
@@ -1550,7 +1550,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value betarnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value betarnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of Beta distribution (`[m, v] = betastat(a, b)`).
 /// @param a          First shape parameter.
@@ -1609,14 +1609,14 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value gamrnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value gamrnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Unit-scale Gamma random numbers (`r = randg(...)`).
 /// @param opts       Optional positional tail parameters and Name-Value options.
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value randg(keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value randg(keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of Gamma distribution (`[m, v] = gamstat(a[, b])`).
 /// @param a          Shape parameter.
@@ -1669,7 +1669,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value exprnd(const Value &mu, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value exprnd(const Value &mu, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of exponential distribution (`[m, v] = expstat(mu)`).
 /// @param mu         Scale mean.
@@ -1722,7 +1722,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value evrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value evrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of extreme value distribution (`[m, v] = evstat(mu, sigma)`).
 /// @param mu         Location parameter.
@@ -1779,7 +1779,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value gevrnd(const Value &k, const Value &sigma, const Value &mu, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value gevrnd(const Value &k, const Value &sigma, const Value &mu, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of GEV distribution (`[m, v] = gevstat(k, sigma, mu)`).
 /// @param k          Shape parameter.
@@ -1839,7 +1839,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value gprnd(const Value &k, const Value &sigma, const Value &theta, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value gprnd(const Value &k, const Value &sigma, const Value &theta, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of Generalized Pareto distribution (`[m, v] = gpstat(k, sigma[, theta])`).
 /// @param k          Shape parameter.
@@ -1898,7 +1898,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value nakarnd(const Value &mu, const Value &omega, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value nakarnd(const Value &mu, const Value &omega, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of Nakagami distribution (`[m, v] = nakastat(mu, omega)`).
 /// @param mu         Shape parameter.
@@ -1957,7 +1957,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value ricernd(const Value &s, const Value &sigma, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value ricernd(const Value &s, const Value &sigma, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of Rician distribution (`[m, v] = ricestat(s, sigma)`).
 /// @param s          Noncentrality parameter.
@@ -2016,7 +2016,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value ncx2rnd(const Value &v, const Value &delta, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value ncx2rnd(const Value &v, const Value &delta, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of noncentral chi-square distribution (`[m, v] = ncx2stat(v, delta)`).
 /// @param v          Degrees of freedom.
@@ -2070,7 +2070,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value unifrnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value unifrnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of continuous uniform distribution (`[m, v] = unifstat(a, b)`).
 /// @param a          Lower endpoint.
@@ -2126,7 +2126,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value lognrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value lognrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of lognormal distribution (`[m, v] = lognstat(mu, sigma)`).
 /// @param mu         Log-mean.
@@ -2182,7 +2182,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value wblrnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value wblrnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of Weibull distribution (`[m, v] = wblstat(a, b)`).
 /// @param a          Scale parameter.
@@ -2234,7 +2234,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value raylrnd(const Value &b, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value raylrnd(const Value &b, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of Rayleigh distribution (`[m, v] = raylstat(b)`).
 /// @param b          Scale parameter.
@@ -2283,7 +2283,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value poissrnd(const Value &lambda, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value poissrnd(const Value &lambda, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of Poisson distribution (`[m, v] = poisstat(lambda)`).
 /// @param lambda     Mean rate parameter.
@@ -2336,7 +2336,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value binornd(const Value &n, const Value &p, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value binornd(const Value &n, const Value &p, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of Binomial distribution (`[m, v] = binostat(n, p)`).
 /// @param n          Number of trials.
@@ -2388,7 +2388,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value unidrnd(const Value &n, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value unidrnd(const Value &n, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of discrete uniform distribution (`[m, v] = unidstat(n)`).
 /// @param n          Maximum integer support.
@@ -2437,7 +2437,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value geornd(const Value &p, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value geornd(const Value &p, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of geometric distribution (`[m, v] = geostat(p)`).
 /// @param p          Success probability.
@@ -2490,7 +2490,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value nbinrnd(const Value &r, const Value &p, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value nbinrnd(const Value &r, const Value &p, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of negative binomial distribution (`[m, v] = nbinstat(r, p)`).
 /// @param r          Target number of successes.
@@ -2550,7 +2550,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value hygernd(const Value &m, const Value &k, const Value &n, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value hygernd(const Value &m, const Value &k, const Value &n, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Mean and variance of hypergeometric distribution (`[m, v] = hygestat(M, K, N)`).
 /// @param m          Population size.
@@ -2593,7 +2593,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-NUMKIT_STATS_API void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value &t, ops::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+NUMKIT_STATS_API void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value &t, sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 /// @overload
 /// @param mu         Mean vector or matrix.
 /// @param sigma      Covariance matrix.
@@ -2602,7 +2602,7 @@ NUMKIT_STATS_API void mvnrnd(const Value &mu, const Value &sigma, const Value &c
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Primary output @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value mvnrnd(const Value &mu, const Value &sigma, const Value &cases = Value(), const Value &t = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value mvnrnd(const Value &mu, const Value &sigma, const Value &cases = Value(), const Value &t = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 /// @overload
 /// @tparam N Number of requested outputs (`1..2`).
 /// @param mu         Mean vector or matrix.
@@ -2613,7 +2613,7 @@ NUMKIT_STATS_API void mvnrnd(const Value &mu, const Value &sigma, const Value &c
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
 template <keel::usize N> requires (N >= 1u && N <= 2u)
-[[nodiscard]] inline ValueOut<N> mvnrnd(const Value &mu, const Value &sigma, const Value &cases = Value(), const Value &t = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
+[[nodiscard]] inline ValueOut<N> mvnrnd(const Value &mu, const Value &sigma, const Value &cases = Value(), const Value &t = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; mvnrnd(mu, sigma, cases, t, rng, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Multivariate normal CDF (`p = mvncdf(X, ...)`).
@@ -2630,7 +2630,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value mvtrnd(const Value &c, const Value &df, const Value &cases = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value mvtrnd(const Value &c, const Value &df, const Value &cases = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Multivariate t CDF (`p = mvtcdf(X, ...)`).
 /// @param x          Upper bounds (or lower bounds with 4+ args).
@@ -2654,7 +2654,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value mnrnd(const Value &n, const Value &p, const Value &m = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value mnrnd(const Value &n, const Value &p, const Value &m = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Multinomial PDF (`y = mnpdf(X, P)`).
 /// @param x          Category counts.
@@ -2670,7 +2670,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-NUMKIT_STATS_API void wishrnd(const Value &sigma, const Value &df, const Value &d, ops::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+NUMKIT_STATS_API void wishrnd(const Value &sigma, const Value &df, const Value &d, sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 /// @overload
 /// @param sigma      Scale matrix.
 /// @param df         Degrees of freedom.
@@ -2678,7 +2678,7 @@ NUMKIT_STATS_API void wishrnd(const Value &sigma, const Value &df, const Value &
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Primary output @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value wishrnd(const Value &sigma, const Value &df, const Value &d = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value wishrnd(const Value &sigma, const Value &df, const Value &d = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 /// @overload
 /// @tparam N Number of requested outputs (`1..2`).
 /// @param sigma      Scale matrix.
@@ -2688,7 +2688,7 @@ NUMKIT_STATS_API void wishrnd(const Value &sigma, const Value &df, const Value &
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
 template <keel::usize N> requires (N >= 1u && N <= 2u)
-[[nodiscard]] inline ValueOut<N> wishrnd(const Value &sigma, const Value &df, const Value &d = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
+[[nodiscard]] inline ValueOut<N> wishrnd(const Value &sigma, const Value &df, const Value &d = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; wishrnd(sigma, df, d, rng, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Inverse Wishart random matrix (`[W, DI] = iwishrnd(Tau, df[, DI])`).
@@ -2698,7 +2698,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-NUMKIT_STATS_API void iwishrnd(const Value &tau, const Value &df, const Value &di, ops::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+NUMKIT_STATS_API void iwishrnd(const Value &tau, const Value &df, const Value &di, sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 /// @overload
 /// @param tau        Scale matrix.
 /// @param df         Degrees of freedom.
@@ -2706,7 +2706,7 @@ NUMKIT_STATS_API void iwishrnd(const Value &tau, const Value &df, const Value &d
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Primary output @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value iwishrnd(const Value &tau, const Value &df, const Value &di = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value iwishrnd(const Value &tau, const Value &df, const Value &di = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 /// @overload
 /// @tparam N Number of requested outputs (`1..2`).
 /// @param tau        Scale matrix.
@@ -2716,7 +2716,7 @@ NUMKIT_STATS_API void iwishrnd(const Value &tau, const Value &df, const Value &d
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
 template <keel::usize N> requires (N >= 1u && N <= 2u)
-[[nodiscard]] inline ValueOut<N> iwishrnd(const Value &tau, const Value &df, const Value &di = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
+[[nodiscard]] inline ValueOut<N> iwishrnd(const Value &tau, const Value &df, const Value &di = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; iwishrnd(tau, df, di, rng, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Copula probability density (`y = copulapdf(family, u, param, ...)`).
@@ -3393,7 +3393,7 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-NUMKIT_STATS_API void kmeans(const Value &x, const Value &k, keel::ArrayRef<Value> opts, ops::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+NUMKIT_STATS_API void kmeans(const Value &x, const Value &k, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 /// @overload
 /// @param x          Observation matrix (`n x p`).
 /// @param k          Number of clusters.
@@ -3401,7 +3401,7 @@ NUMKIT_STATS_API void kmeans(const Value &x, const Value &k, keel::ArrayRef<Valu
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Primary output @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value kmeans(const Value &x, const Value &k, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value kmeans(const Value &x, const Value &k, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 /// @overload
 /// @tparam N Number of requested outputs (`1..4`).
 /// @param x          Observation matrix (`n x p`).
@@ -3411,7 +3411,7 @@ NUMKIT_STATS_API void kmeans(const Value &x, const Value &k, keel::ArrayRef<Valu
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
 template <keel::usize N> requires (N >= 1u && N <= 4u)
-[[nodiscard]] inline ValueOut<N> kmeans(const Value &x, const Value &k, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
+[[nodiscard]] inline ValueOut<N> kmeans(const Value &x, const Value &k, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; kmeans(x, k, opts, rng, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Evaluate optimal number of clusters (`eva = evalclusters(X, clust, criterion, ...)`).
@@ -3422,7 +3422,7 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value evalclusters(const Value &x, const Value &clust, const Value &criterion, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value evalclusters(const Value &x, const Value &clust, const Value &criterion, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief k-medoids clustering (`[idx, C, sumd, D, midx, info] = kmedoids(X, k, ...)`).
 /// @param x          Observation matrix (`n x p`).
@@ -3431,7 +3431,7 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-NUMKIT_STATS_API void kmedoids(const Value &x, const Value &k, keel::ArrayRef<Value> opts, ops::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+NUMKIT_STATS_API void kmedoids(const Value &x, const Value &k, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 /// @overload
 /// @param x          Observation matrix (`n x p`).
 /// @param k          Number of clusters.
@@ -3439,7 +3439,7 @@ NUMKIT_STATS_API void kmedoids(const Value &x, const Value &k, keel::ArrayRef<Va
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Primary output @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value kmedoids(const Value &x, const Value &k, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value kmedoids(const Value &x, const Value &k, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 /// @overload
 /// @tparam N Number of requested outputs (`1..6`).
 /// @param x          Observation matrix (`n x p`).
@@ -3449,7 +3449,7 @@ NUMKIT_STATS_API void kmedoids(const Value &x, const Value &k, keel::ArrayRef<Va
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
 template <keel::usize N> requires (N >= 1u && N <= 6u)
-[[nodiscard]] inline ValueOut<N> kmedoids(const Value &x, const Value &k, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
+[[nodiscard]] inline ValueOut<N> kmedoids(const Value &x, const Value &k, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; kmedoids(x, k, opts, rng, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief DBSCAN density-based clustering (`[idx, corepts] = dbscan(X, epsilon, minpts, ...)`).
@@ -4618,7 +4618,7 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value randsample(const Value &n, const Value &k, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value randsample(const Value &n, const Value &k, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Randomly sample observations (`y = datasample(data, k, ...)`).
 /// @param data       Data array.
@@ -4627,7 +4627,7 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value datasample(const Value &data, const Value &k, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value datasample(const Value &data, const Value &k, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Bootstrap statistics (`bootstat = bootstrp(nboot, bootfun, d1, ...)`).
 /// @param nboot      Number of bootstrap replicates.
@@ -4686,7 +4686,7 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value cvpartition(const Value &n_or_group, const Value &method, const Value &k_or_p = Value(), const Value &opt4 = Value(), const Value &opt5 = Value(), const Value &opt6 = Value(), const Value &opt7 = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value cvpartition(const Value &n_or_group, const Value &method, const Value &k_or_p = Value(), const Value &opt4 = Value(), const Value &opt5 = Value(), const Value &opt6 = Value(), const Value &opt7 = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Logical training indices for a partition fold (`idx = training(c[, i])`).
 /// @param c          Cross-validation partition object.
@@ -4707,7 +4707,7 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value repartition(const Value &c, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value repartition(const Value &c, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Halton quasi-random point set (`p = haltonset([d, ...])`).
 /// @param d          Dimension count (default `1`).
@@ -4738,7 +4738,7 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value lhsdesign(const Value &n, const Value &p, keel::ArrayRef<Value> opts = {}, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value lhsdesign(const Value &n, const Value &p, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Multivariate normal Latin hypercube sample (`X = lhsnorm(mu, Sigma, n[, smooth])`).
 /// @param mu         Mean vector.
@@ -4748,7 +4748,7 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value lhsnorm(const Value &mu, const Value &sigma, const Value &n, const Value &smooth = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value lhsnorm(const Value &mu, const Value &sigma, const Value &n, const Value &smooth = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Knot averages for spline interpolation sites (`tstar = aveknt(knots, k)`).
 /// @param knots      Knot vector.

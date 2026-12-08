@@ -11,13 +11,11 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 #include <keel/vmath.h>
-#include <numkit/builtin/datatypes.hpp>
-#include <numkit/builtin/polyfun.hpp>
-#include <numkit/ops/slice_iter.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/arg_parser.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/slice_iter.hpp>
 #include <numkit/value/value.hpp>
 #include <stem/stats.h>
 
@@ -532,12 +530,7 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
         auto shapeInterp = [&](keel::i32 code, keel::ArrayRef<keel::f64> xg,
                                keel::ArrayRef<keel::f64> yg, keel::ArrayRef<keel::f64> xq,
                                keel::Array<keel::f64> &yq) -> bool {
-            Value xgV = Value::fromCol<keel::f64>(xg, mr), ygV = Value::fromCol<keel::f64>(yg, mr);
-            Value xqV = Value::fromCol<keel::f64>(xq, mr);
-            Value yqV = (code == 6) ? numkit::builtin::spline(xgV, ygV, xqV, mr)
-                      : (code == 7) ? numkit::builtin::pchip(xgV, ygV, xqV, mr)
-                                    : numkit::builtin::makima(xgV, ygV, xqV, mr);
-            yq = yqV.toDoubleArray(scratch.allocator());
+            detail::interp1ShapeFill(code, xg, yg, xq, yq, scratch.allocator());
             return true;
         };
         keel::FunctionRef<bool(keel::ArrayRef<keel::f64>, keel::ArrayRef<keel::f64>,
@@ -673,7 +666,7 @@ void rmmissing(const Value &a, keel::ArrayRef<Value> opts,
         const bool byRow = (dim != 2);
         const keel::usize nOut = byRow ? r : c;
         keel::Array<keel::usize> cnt(nOut, 0u, scratch.allocator());
-        ops::forEachSliceAlongDim<keel::u8>(
+        numkit::forEachSliceAlongDim<keel::u8>(
             Dims(r, c), byRow ? 2 : 1, miss.as_ref(),
             [&](keel::usize sliceIdx, keel::ArrayRef<keel::u8> slice) {
                 cnt[sliceIdx] = keel::count_if(slice, [](keel::u8 v) { return v != 0u; });
@@ -709,7 +702,7 @@ Value standardizeMissing(const Value &a, const Value &indicator,
                             0, 0, "standardizeMissing", "", "numkit:standardizeMissing:tableOnly");
             }));
     }
-    return numkit::builtin::standardizeMissing(a, indicator, mr);
+    return a.standardizeMissing(indicator, mr);
 }
 
 Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -840,7 +833,7 @@ Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 
     const Dims runDims(isRow ? 1u : nLen, isRow ? nLen : nCols);
     auto runDetrend = [&](keel::ArrayRef<keel::f64> srcRe, keel::MutArrayRef<keel::f64> dstRe) {
-        ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+        numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
             runDims, isRow ? 2 : 1, nLen, srcRe, dstRe,
             [&](keel::usize, keel::ArrayRef<keel::f64> inSlice, keel::MutArrayRef<keel::f64> outSlice) {
                 (void)stem::stats::detrend_1d(inSlice, sVec.as_ref(), polyDeg, rawKnots.as_ref(),

@@ -19,15 +19,15 @@
 #include <keel/string.h>
 #include <keel/vmath.h>
 
-#include <numkit/ops/coercions.hpp>
-#include <numkit/ops/helpers.hpp>
-#include <numkit/ops/reductions.hpp>
-#include <numkit/ops/slice_iter.hpp>
-#include <numkit/ops/vecdim.hpp>
+#include <numkit/sys/coercions.hpp>
+#include <numkit/sys/reductions.hpp>
 #include <numkit/value/argcheck.hpp>
-#include <numkit/value/value_type.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/slice_iter.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
+#include <numkit/value/value_type.hpp>
+#include <numkit/value/vecdim.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -45,7 +45,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
 {
     Value m = Value::matrix(r, c, ValueType::DOUBLE, mr);
     keel::fill_n(m.doubleDataMut(), r * c, keel::kNaN);
-    return ops::narrowDoubleToSingleIf(keel::move(m), wantSingle, mr);
+    return sys::narrowDoubleToSingleIf(keel::move(m), wantSingle, mr);
 }
 
 [[nodiscard]] keel::i32 parseChoice(const Value &v, keel::ArrayRef<keel::StringRef> list,
@@ -172,27 +172,27 @@ void emitPartialResult(Value R, bool crossCorr, keel::i32 tail, keel::usize dfOb
             if (!crossCorr && (idx % dx) == (idx / dx)) { pd[idx] = keel::is_nan(rd[idx]) ? keel::kNaN : 1.0; return; }
             pd[idx] = (dfObs >= 3u && !keel::is_nan(rd[idx])) ? pearsonTailP(tail, rd[idx], dfObs) : keel::kNaN;
         });
-        outs[1] = ops::narrowDoubleToSingleIf(keel::move(P), wantSingle, mr);
+        outs[1] = sys::narrowDoubleToSingleIf(keel::move(P), wantSingle, mr);
     }
-    outs[0] = ops::narrowDoubleToSingleIf(keel::move(R), wantSingle, mr);
+    outs[0] = sys::narrowDoubleToSingleIf(keel::move(R), wantSingle, mr);
 }
 
 [[nodiscard]] Value zscoreCore(const Value &A, keel::i32 flag, keel::i32 dim,
                                Value *muOut, Value *sigmaOut, keel::Allocator *mr)
 {
     if (A.isEmpty()) {
-        if (muOut) *muOut = ops::createLike(A, ValueType::DOUBLE, mr);
-        if (sigmaOut) *sigmaOut = ops::createLike(A, ValueType::DOUBLE, mr);
-        return ops::createLike(A, ValueType::DOUBLE, mr);
+        if (muOut) *muOut = numkit::createLike(A, ValueType::DOUBLE, mr);
+        if (sigmaOut) *sigmaOut = numkit::createLike(A, ValueType::DOUBLE, mr);
+        return numkit::createLike(A, ValueType::DOUBLE, mr);
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::i32 d = ops::resolveDim(A, dim, "zscore");
-    const auto outShape = ops::outShapeForDimND(A, d, scratch.allocator());
+    const keel::i32 d = sys::resolveDim(A, dim, "zscore");
+    const auto outShape = sys::outShapeForDimND(A, d, scratch.allocator());
     const Dims outD(outShape.data(), keel::as<keel::i32>(outShape.size()));
-    Value out = ops::createForDims(A.dims(), ValueType::DOUBLE, mr);
-    Value mu = ops::createForDims(outD, ValueType::DOUBLE, mr), sg = ops::createForDims(outD, ValueType::DOUBLE, mr);
+    Value out = numkit::createForDims(A.dims(), ValueType::DOUBLE, mr);
+    Value mu = numkit::createForDims(outD, ValueType::DOUBLE, mr), sg = numkit::createForDims(outD, ValueType::DOUBLE, mr);
     keel::f64 *mud = mu.doubleDataMut(), *sgd = sg.doubleDataMut();
-    ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
         A.dims(), d, A.dims().dim(d - 1), A.viewDouble(scratch), {out.doubleDataMut(), out.numel()},
         [&](keel::usize idx, keel::ArrayRef<keel::f64> inS, keel::MutArrayRef<keel::f64> outS) {
             const keel::usize n = inS.size();
@@ -307,8 +307,8 @@ void corr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> o
     (void)stem::stats::corr_weighted_matrix({xv, n, p1}, {yv, n, p2}, !twoArg, wtsRef, kind, rowsMode,
                                             {{R.doubleDataMut(), p1 * p2}, p1, p2}, pm, tail, scratch.allocator());
     if (wantP && !wtsRef.empty()) P = nanMat(p1, p2, false, mr);
-    outs[0] = ops::narrowDoubleToSingleIf(keel::move(R), anySingle, mr);
-    if (wantP) outs[1] = ops::narrowDoubleToSingleIf(keel::move(P), anySingle, mr);
+    outs[0] = sys::narrowDoubleToSingleIf(keel::move(R), anySingle, mr);
+    if (wantP) outs[1] = sys::narrowDoubleToSingleIf(keel::move(P), anySingle, mr);
 }
 Value corr(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr) { Value o; corr(x, opts, {&o, 1u}, mr); return o; }
 
@@ -415,8 +415,8 @@ void partialcorr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
             const keel::usize i = idx % dx, j = idx / dx;
             if (j < i) { rd[idx] = rd[j + i * dx]; if (pd) pd[idx] = pd[j + i * dx]; }
         });
-        outs[0] = ops::narrowDoubleToSingleIf(keel::move(R), wantSingle, mr);
-        if (wantP) outs[1] = ops::narrowDoubleToSingleIf(keel::move(P), wantSingle, mr);
+        outs[0] = sys::narrowDoubleToSingleIf(keel::move(R), wantSingle, mr);
+        if (wantP) outs[1] = sys::narrowDoubleToSingleIf(keel::move(P), wantSingle, mr);
         return;
     }
 
@@ -535,7 +535,7 @@ void normalize(const Value &a, keel::ArrayRef<Value> opts, keel::MutArrayRef<Val
     keel::f64 *cd = C.doubleDataMut(), *sd = S.doubleDataMut();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::i32 opDim = (H == 1u && W > 1u) ? 2 : 1;
-    ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
         a.dims(), opDim, a.dims().dim(opDim - 1), a.viewDouble(scratch), {N.doubleDataMut(), N.numel()},
         [&](keel::usize idx, keel::ArrayRef<keel::f64> inS, keel::MutArrayRef<keel::f64> outS) {
             (void)stem::stats::normalize_1d(inS, methodId, param1, param2, outS, cd[idx], sd[idx], scratch.allocator());
@@ -568,7 +568,7 @@ Value rescale(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     const bool haveMn = !keel::is_nan(inputMin), haveMx = !keel::is_nan(inputMax);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::i32 opDim = (H == 1u && W > 1u) ? 2 : 1;
-    ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
         a.dims(), opDim, a.dims().dim(opDim - 1), a.viewDouble(scratch), {out.doubleDataMut(), out.numel()},
         [&](keel::usize, keel::ArrayRef<keel::f64> inS, keel::MutArrayRef<keel::f64> outS) {
             const keel::f64 mn = haveMn ? inputMin : *keel::min_element(inS.begin(), inS.end());

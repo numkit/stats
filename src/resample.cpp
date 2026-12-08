@@ -15,9 +15,9 @@
 #include <keel/string.h>
 #include <stem/stats.h>
 
-#include <numkit/ops/coercions.hpp>
-#include <numkit/ops/slice_iter.hpp>
-#include <numkit/ops/value_factory.hpp>
+#include <numkit/sys/coercions.hpp>
+#include <numkit/value/slice_iter.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
@@ -98,9 +98,9 @@ Value buildCvPartitionStruct(keel::StringRef typeLower, keel::usize nObs,
     c.field("Type") = Value::fromString(typeLower, mr);
     c.field("NumObservations") = Value::scalar(keel::as<keel::f64>(nObs), mr);
     c.field("NumTestSets") = Value::scalar(keel::as<keel::f64>(numTestSets), mr);
-    c.field("TrainSize") = ops::fromBufferDouble(Dims(1u, numTestSets), trDbl.as_ref(), mr);
-    c.field("TestSize") = ops::fromBufferDouble(Dims(1u, numTestSets), tsDbl.as_ref(), mr);
-    c.field("ImplFoldId_") = ops::fromBufferDouble(Dims(nObs, 1u), foldDbl.as_ref(), mr);
+    c.field("TrainSize") = numkit::fromBufferDouble(Dims(1u, numTestSets), trDbl.as_ref(), mr);
+    c.field("TestSize") = numkit::fromBufferDouble(Dims(1u, numTestSets), tsDbl.as_ref(), mr);
+    c.field("ImplFoldId_") = numkit::fromBufferDouble(Dims(nObs, 1u), foldDbl.as_ref(), mr);
     c.field("IsStratified_") = Value::logicalScalar(stratified, mr);
     return c;
 }
@@ -145,7 +145,7 @@ Value cvPartitionMaskImpl(const Value &c, bool isTest, const Value &kVal,
 // ── randsample ───────────────────────────────────────────────────────────────
 
 Value randsample(const Value &nVal, const Value &kVal, keel::ArrayRef<Value> opts,
-                 ops::RngContext *rng, keel::Allocator *mr)
+                 sys::RngContext *rng, keel::Allocator *mr)
 {
     bool havePopulation = false;
     keel::usize nPop = 0u;
@@ -206,7 +206,7 @@ Value randsample(const Value &nVal, const Value &kVal, keel::ArrayRef<Value> opt
     }
 
     if (!havePopulation)
-        return ops::fromIndices0Based(Dims(k, 1u), idx.as_ref(), mr);
+        return numkit::fromIndices0Based(Dims(k, 1u), idx.as_ref(), mr);
 
     const bool row = (nVal.dims().dim(0) == 1u && nVal.dims().dim(1) > 1u);
     const Dims outD = row ? Dims(1u, k) : Dims(k, 1u);
@@ -233,14 +233,14 @@ Value randsample(const Value &nVal, const Value &kVal, keel::ArrayRef<Value> opt
     keel::transform(idx.as_ref(), [&](keel::i32 ix) {
         return popView[keel::as<keel::usize>(ix)];
     }, gathered);
-    Value out = ops::fromBufferDouble(outD, gathered.as_ref(), mr);
-    return (nVal.type() == ValueType::SINGLE) ? ops::narrowDoubleToSingle(out, mr) : out;
+    Value out = numkit::fromBufferDouble(outD, gathered.as_ref(), mr);
+    return (nVal.type() == ValueType::SINGLE) ? sys::narrowDoubleToSingle(out, mr) : out;
 }
 
 // ── datasample ───────────────────────────────────────────────────────────────
 
 Value datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opts,
-                 ops::RngContext *rng, keel::Allocator *mr)
+                 sys::RngContext *rng, keel::Allocator *mr)
 {
     if (!kVal.isScalar() || !kVal.isNumeric()) {
         throw Error("datasample: sample size K must be a non-negative integer.",
@@ -259,7 +259,7 @@ Value datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opt
         dim = keel::as<keel::usize>(keel::max(opts[0].toScalar(), 1.0));
         nvOpts = opts.slice(1u);
     } else {
-        dim = keel::as<keel::usize>(ops::defaultWorkingDim(data.dims()));
+        dim = keel::as<keel::usize>(numkit::defaultWorkingDim(data.dims()));
     }
 
     const keel::usize nd = keel::as<keel::usize>(data.dims().ndim());
@@ -321,7 +321,7 @@ Value datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opt
         keel::Array<keel::usize> srcLin(nIn, 0u, sa);
         keel::iota(srcLin, keel::usize{0});
         keel::Array<keel::usize> outLin(nOut, 0u, sa);
-        ops::transformSlicesAlongDim<keel::usize, keel::usize>(
+        numkit::transformSlicesAlongDim<keel::usize, keel::usize>(
             inDims, dimI, k, srcLin.as_ref(), outLin.as_mut_ref(),
             [&](keel::usize, keel::ArrayRef<keel::usize> src, keel::MutArrayRef<keel::usize> dst) {
                 keel::transform(idx.as_ref(), [&](keel::i32 ix) {
@@ -345,7 +345,7 @@ Value datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opt
 
     Value out = Value::forDims(outDims, ValueType::DOUBLE, mr);
     const keel::ArrayRef<keel::f64> xv = data.viewDouble(scratch);
-    ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
         inDims, dimI, k, xv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel()),
         [&](keel::usize, keel::ArrayRef<keel::f64> src, keel::MutArrayRef<keel::f64> dst) {
             keel::transform(idx.as_ref(), [&](keel::i32 ix) {
@@ -383,7 +383,7 @@ Value bootstrp(const Value &nbootVal, const Value &bootfun, const Value &d1,
     keel::usize firstK = 0u;
     auto evalFn = [&](keel::ArrayRef<keel::f64> sampleCm, keel::usize srows,
                       keel::usize scols, keel::Array<keel::f64> &outStat) -> bool {
-        Value sampleVal = ops::fromBufferDouble(Dims(srows, scols), sampleCm, mr);
+        Value sampleVal = numkit::fromBufferDouble(Dims(srows, scols), sampleCm, mr);
         Value stat = detail::invokeCallbackScalar(
             ctx, bootfun, keel::ArrayRef<Value>(&sampleVal, 1u), "bootstrp", mr);
         const keel::usize k = stat.numel();
@@ -407,7 +407,7 @@ Value bootstrp(const Value &nbootVal, const Value &bootfun, const Value &d1,
         rngBridge.streams(), d1.viewDouble(scratch), rows, cols,
         keel::as<keel::usize>(nboot), evalFn, outCm, outK, sa);
 
-    return ops::fromBufferDouble(Dims(keel::as<keel::usize>(nboot), outK), outCm.as_ref(), mr);
+    return numkit::fromBufferDouble(Dims(keel::as<keel::usize>(nboot), outK), outCm.as_ref(), mr);
 }
 
 Value bootci(const Value &nbootVal, const Value &bootfun, const Value &d1,
@@ -471,7 +471,7 @@ Value bootci(const Value &nbootVal, const Value &bootfun, const Value &d1,
     }
     const keel::usize nJack = jackStats.isUnset() ? 0u : jackStats.dims().rows();
 
-    ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
         bootStats.dims(), 1, 2u, bootStats.viewDouble(scratch),
         keel::MutArrayRef<keel::f64>(ci.doubleDataMut(), 2u * kOut),
         [&](keel::usize j, keel::ArrayRef<keel::f64> col, keel::MutArrayRef<keel::f64> outCol) {
@@ -519,10 +519,10 @@ Value crossval(const Value &fun, const Value &x, const Value &y,
     auto evalFn = [&](keel::ArrayRef<keel::f64> xtr, keel::usize ntr, keel::ArrayRef<keel::f64> ytr,
                       keel::ArrayRef<keel::f64> xte, keel::usize nte, keel::ArrayRef<keel::f64> yte) -> keel::f64 {
         Value callArgs[4] = {
-            ops::fromBufferDouble(Dims(ntr, pX), xtr, mr),
-            ops::fromBufferDouble(Dims(ntr, pY), ytr, mr),
-            ops::fromBufferDouble(Dims(nte, pX), xte, mr),
-            ops::fromBufferDouble(Dims(nte, pY), yte, mr),
+            numkit::fromBufferDouble(Dims(ntr, pX), xtr, mr),
+            numkit::fromBufferDouble(Dims(ntr, pY), ytr, mr),
+            numkit::fromBufferDouble(Dims(nte, pX), xte, mr),
+            numkit::fromBufferDouble(Dims(nte, pY), yte, mr),
         };
         Value res = detail::invokeCallbackScalar(
             ctx, fun, keel::ArrayRef<Value>(callArgs, 4u), "crossval", mr);
@@ -540,7 +540,7 @@ Value crossval(const Value &fun, const Value &x, const Value &y,
         x.viewDouble(scratch), m, pX, y.viewDouble(scratch), pY,
         keel::as<keel::usize>(kFolds), evalFn, meanLoss, sa);
 
-    return ops::fromVectorDouble(foldLosses.as_ref(), false, mr);
+    return numkit::fromVectorDouble(foldLosses.as_ref(), false, mr);
 }
 
 Value jackknife(const Value &jackfun, const Value &x, keel::ArrayRef<Value> opts,
@@ -565,7 +565,7 @@ Value jackknife(const Value &jackfun, const Value &x, keel::ArrayRef<Value> opts
     keel::usize firstK = 0u;
     auto evalFn = [&](keel::ArrayRef<keel::f64> sampleCm, keel::usize srows,
                       keel::usize scols, keel::Array<keel::f64> &outStat) -> bool {
-        Value sampleVal = ops::fromBufferDouble(Dims(srows, scols), sampleCm, mr);
+        Value sampleVal = numkit::fromBufferDouble(Dims(srows, scols), sampleCm, mr);
         Value stat = detail::invokeCallbackScalar(
             ctx, jackfun, keel::ArrayRef<Value>(&sampleVal, 1u), "jackknife", mr);
         const keel::usize k = stat.numel();
@@ -587,7 +587,7 @@ Value jackknife(const Value &jackfun, const Value &x, keel::ArrayRef<Value> opts
     keel::usize outK = 0u;
     (void)stem::stats::jackknife_run(x.viewDouble(scratch), n, cols, evalFn, outCm, outK, sa);
 
-    return ops::fromBufferDouble(Dims(n, outK), outCm.as_ref(), mr);
+    return numkit::fromBufferDouble(Dims(n, outK), outCm.as_ref(), mr);
 }
 
 // ── combnk ───────────────────────────────────────────────────────────────────
@@ -625,7 +625,7 @@ Value combnk(const Value &v, const Value &kVal, keel::Allocator *mr)
 
 Value cvpartition(const Value &nOrGroup, const Value &method, const Value &kOrP,
                   const Value &opt4, const Value &opt5, const Value &opt6,
-                  const Value &opt7, ops::RngContext *rng, keel::Allocator *mr)
+                  const Value &opt7, sys::RngContext *rng, keel::Allocator *mr)
 {
     (void)opt4;
     (void)opt5;
@@ -752,7 +752,7 @@ Value test(const Value &c, const Value &k, keel::Allocator *mr)
     return cvPartitionMaskImpl(c, true, k, "test", mr);
 }
 
-Value repartition(const Value &c, ops::RngContext *rng, keel::Allocator *mr)
+Value repartition(const Value &c, sys::RngContext *rng, keel::Allocator *mr)
 {
     if (!c.isStruct() || !c.hasField("ImplFoldId_") || !c.hasField("Type")) {
         throw Error("repartition: argument must be a cvpartition object",
@@ -782,7 +782,7 @@ Value repartition(const Value &c, ops::RngContext *rng, keel::Allocator *mr)
     keel::transform(newIds.as_ref(), [](keel::i32 id) {
         return keel::as<keel::f64>(id);
     }, foldDbl);
-    out.field("ImplFoldId_") = ops::fromBufferDouble(Dims(nObs, 1u), foldDbl.as_ref(), mr);
+    out.field("ImplFoldId_") = numkit::fromBufferDouble(Dims(nObs, 1u), foldDbl.as_ref(), mr);
     out.field("IsStratified_") = Value::logicalScalar(stratified, mr);
     return out;
 }

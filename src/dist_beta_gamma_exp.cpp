@@ -7,8 +7,8 @@
 #include <keel/ref.h>
 #include <keel/tuple.h>
 
-#include <numkit/ops/rng.hpp>
-#include <numkit/ops/transform.hpp>
+#include <numkit/sys/rng.hpp>
+#include <numkit/sys/transform.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/value.hpp>
@@ -70,30 +70,30 @@ inline void emitStatPair(keel::Tuple<Value, Value> pair, keel::MutArrayRef<Value
 
 Value betapdf(const Value &x, const Value &a, const Value &b, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::beta_pdf, mr, "betapdf", x, a, b);
+    return sys::mapSameNumelDouble(stem::stats::beta_pdf, mr, "betapdf", x, a, b);
 }
 
 Value betacdf(const Value &x, const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     bool upper = false;
     (void)stripUpper(opts, upper);
-    Value out = ops::mapSameNumelDouble(stem::stats::beta_cdf, mr, "betacdf", x, a, b);
-    if (upper) ops::applyUpperComplementInPlace(out);
+    Value out = sys::mapSameNumelDouble(stem::stats::beta_cdf, mr, "betacdf", x, a, b);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value betainv(const Value &p, const Value &a, const Value &b, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::beta_inv, mr, "betainv", p, a, b);
+    return sys::mapSameNumelDouble(stem::stats::beta_inv, mr, "betainv", p, a, b);
 }
 
 Value betarnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts,
-              ops::RngContext *rng, keel::Allocator *mr)
+              sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [](ops::RngContext &r, keel::f64 pa, keel::f64 pb) {
+        [](sys::RngContext &r, keel::f64 pa, keel::f64 pb) {
             if (!(pa > 0.0 && pb > 0.0)) return keel::Limits<keel::f64>::quiet_nan();
             return keel::random::beta_f64(r, pa, pb);
         },
@@ -102,7 +102,7 @@ Value betarnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts,
 
 void betastat(const Value &a, const Value &b, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(ops::mapStatPairSameNumel(stem::stats::beta_stat, mr, "betastat", a, b), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::beta_stat, mr, "betastat", a, b), outs);
 }
 
 Value betastat(const Value &a, const Value &b, keel::Allocator *mr)
@@ -116,7 +116,7 @@ Value betastat(const Value &a, const Value &b, keel::Allocator *mr)
 
 Value gampdf(const Value &x, const Value &a, const Value &b, keel::Allocator *mr)
 {
-    return ops::mapSameNumelDouble(stem::stats::gam_pdf, mr, "gampdf", x, a, b);
+    return sys::mapSameNumelDouble(stem::stats::gam_pdf, mr, "gampdf", x, a, b);
 }
 
 Value gamcdf(const Value &x, const Value &a, const Value &b,
@@ -134,8 +134,8 @@ Value gamcdf(const Value &x, const Value &a, const Value &b,
     }
     Value hb;
     const Value &bVal = bIsUpper ? (hb = Value::scalar(1.0, mr), hb) : defaultParam(b, 1.0, mr, hb);
-    Value out = ops::mapSameNumelDouble(stem::stats::gam_cdf, mr, "gamcdf", x, a, bVal);
-    if (upper) ops::applyUpperComplementInPlace(out);
+    Value out = sys::mapSameNumelDouble(stem::stats::gam_cdf, mr, "gamcdf", x, a, bVal);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -144,33 +144,33 @@ Value gaminv(const Value &p, const Value &a, const Value &b,
 {
     (void)pcov;
     (void)alpha;
-    return ops::mapSameNumelDouble(stem::stats::gam_inv, mr, "gaminv", p, a, b);
+    return sys::mapSameNumelDouble(stem::stats::gam_inv, mr, "gaminv", p, a, b);
 }
 
 Value gamrnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts,
-             ops::RngContext *rng, keel::Allocator *mr)
+             sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
     const stem::stats::RngStreams streams = rngBridge.streams();
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [&streams](ops::RngContext &, keel::f64 pa, keel::f64 pb) {
+        [&streams](sys::RngContext &, keel::f64 pa, keel::f64 pb) {
             if (!(pb > 0.0)) return keel::Limits<keel::f64>::quiet_nan();
             return pb * stem::stats::rand_gamma_unit(streams, pa);
         },
         opts, mr, "gamrnd", a, b);
 }
 
-Value randg(keel::ArrayRef<Value> opts, ops::RngContext *rng, keel::Allocator *mr)
+Value randg(keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
     const stem::stats::RngStreams streams = rngBridge.streams();
     Value hShape;
     const Value &shape = opts.empty() ? (hShape = Value::scalar(1.0, mr), hShape) : opts[0];
     const keel::ArrayRef<Value> sizeOpts = (opts.size() > 1u) ? opts.slice(1u) : keel::ArrayRef<Value>{};
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [&streams](ops::RngContext &, keel::f64 a) {
+        [&streams](sys::RngContext &, keel::f64 a) {
             return stem::stats::rand_gamma_unit(streams, a);
         },
         sizeOpts, mr, "randg", shape);
@@ -179,7 +179,7 @@ Value randg(keel::ArrayRef<Value> opts, ops::RngContext *rng, keel::Allocator *m
 void gamstat(const Value &a, const Value &b, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     Value hb;
-    emitStatPair(ops::mapStatPairSameNumel(stem::stats::gam_stat, mr, "gamstat", a,
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::gam_stat, mr, "gamstat", a,
                                            defaultParam(b, 1.0, mr, hb)),
                  outs);
 }
@@ -196,7 +196,7 @@ Value gamstat(const Value &a, const Value &b, keel::Allocator *mr)
 Value exppdf(const Value &x, const Value &mu, keel::Allocator *mr)
 {
     Value hmu;
-    return ops::mapSameNumelDouble(stem::stats::exp_pdf, mr, "exppdf", x, defaultParam(mu, 1.0, mr, hmu));
+    return sys::mapSameNumelDouble(stem::stats::exp_pdf, mr, "exppdf", x, defaultParam(mu, 1.0, mr, hmu));
 }
 
 Value expcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -205,9 +205,9 @@ Value expcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     bool upper = false;
     const keel::ArrayRef<Value> a = stripUpper(opts, upper);
     Value hmu;
-    Value out = ops::mapSameNumelDouble(stem::stats::exp_cdf, mr, "expcdf", x,
+    Value out = sys::mapSameNumelDouble(stem::stats::exp_cdf, mr, "expcdf", x,
                                         optParam(a, 0u, 1.0, mr, hmu));
-    if (upper) ops::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -216,15 +216,15 @@ Value expinv(const Value &p, const Value &mu, const Value &pcov, const Value &al
     (void)pcov;
     (void)alpha;
     Value hmu;
-    return ops::mapSameNumelDouble(stem::stats::exp_inv, mr, "expinv", p, defaultParam(mu, 1.0, mr, hmu));
+    return sys::mapSameNumelDouble(stem::stats::exp_inv, mr, "expinv", p, defaultParam(mu, 1.0, mr, hmu));
 }
 
-Value exprnd(const Value &mu, keel::ArrayRef<Value> opts, ops::RngContext *rng, keel::Allocator *mr)
+Value exprnd(const Value &mu, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [](ops::RngContext &r, keel::f64 m) {
+        [](sys::RngContext &r, keel::f64 m) {
             if (!(m > 0.0)) return keel::Limits<keel::f64>::quiet_nan();
             const keel::f64 u = r.nextUniform();
             const keel::f64 safe = (u > 0.0) ? u : keel::Limits<keel::f64>::kMin;
@@ -235,7 +235,7 @@ Value exprnd(const Value &mu, keel::ArrayRef<Value> opts, ops::RngContext *rng, 
 
 void expstat(const Value &mu, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(ops::mapStatPairSameNumel(stem::stats::exp_stat, mr, "expstat", mu), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::exp_stat, mr, "expstat", mu), outs);
 }
 
 Value expstat(const Value &mu, keel::Allocator *mr)
@@ -250,7 +250,7 @@ Value expstat(const Value &mu, keel::Allocator *mr)
 Value lognpdf(const Value &x, const Value &mu, const Value &sigma, keel::Allocator *mr)
 {
     Value hmu, hsig;
-    return ops::mapSameNumelDouble(stem::stats::logn_pdf, mr, "lognpdf", x,
+    return sys::mapSameNumelDouble(stem::stats::logn_pdf, mr, "lognpdf", x,
                                      defaultParam(mu, 0.0, mr, hmu),
                                      defaultParam(sigma, 1.0, mr, hsig));
 }
@@ -261,10 +261,10 @@ Value logncdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     bool upper = false;
     const keel::ArrayRef<Value> a = stripUpper(opts, upper);
     Value hmu, hsig;
-    Value out = ops::mapSameNumelDouble(stem::stats::logn_cdf, mr, "logncdf", x,
+    Value out = sys::mapSameNumelDouble(stem::stats::logn_cdf, mr, "logncdf", x,
                                         optParam(a, 0u, 0.0, mr, hmu),
                                         optParam(a, 1u, 1.0, mr, hsig));
-    if (upper) ops::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -274,19 +274,19 @@ Value logninv(const Value &p, const Value &mu, const Value &sigma,
     (void)pcov;
     (void)alpha;
     Value hmu, hsig;
-    return ops::mapSameNumelDouble(stem::stats::logn_inv, mr, "logninv", p,
+    return sys::mapSameNumelDouble(stem::stats::logn_inv, mr, "logninv", p,
                                      defaultParam(mu, 0.0, mr, hmu),
                                      defaultParam(sigma, 1.0, mr, hsig));
 }
 
 Value lognrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts,
-              ops::RngContext *rng, keel::Allocator *mr)
+              sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
     Value hmu, hsig;
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [](ops::RngContext &r, keel::f64 m, keel::f64 s) {
+        [](sys::RngContext &r, keel::f64 m, keel::f64 s) {
             if (!(s > 0.0)) return keel::Limits<keel::f64>::quiet_nan();
             return keel::exp(m + s * r.nextNormal());
         },
@@ -297,7 +297,7 @@ Value lognrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts,
 
 void lognstat(const Value &mu, const Value &sigma, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(ops::mapStatPairSameNumel(stem::stats::logn_stat, mr, "lognstat", mu, sigma), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::logn_stat, mr, "lognstat", mu, sigma), outs);
 }
 
 Value lognstat(const Value &mu, const Value &sigma, keel::Allocator *mr)
@@ -312,7 +312,7 @@ Value lognstat(const Value &mu, const Value &sigma, keel::Allocator *mr)
 Value wblpdf(const Value &x, const Value &a, const Value &b, keel::Allocator *mr)
 {
     Value ha, hb;
-    return ops::mapSameNumelDouble(stem::stats::wbl_pdf, mr, "wblpdf", x,
+    return sys::mapSameNumelDouble(stem::stats::wbl_pdf, mr, "wblpdf", x,
                                      defaultParam(a, 1.0, mr, ha),
                                      defaultParam(b, 1.0, mr, hb));
 }
@@ -323,10 +323,10 @@ Value wblcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     bool upper = false;
     const keel::ArrayRef<Value> s = stripUpper(opts, upper);
     Value ha, hb;
-    Value out = ops::mapSameNumelDouble(stem::stats::wbl_cdf, mr, "wblcdf", x,
+    Value out = sys::mapSameNumelDouble(stem::stats::wbl_cdf, mr, "wblcdf", x,
                                         optParam(s, 0u, 1.0, mr, ha),
                                         optParam(s, 1u, 1.0, mr, hb));
-    if (upper) ops::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -336,19 +336,19 @@ Value wblinv(const Value &p, const Value &a, const Value &b,
     (void)pcov;
     (void)alpha;
     Value ha, hb;
-    return ops::mapSameNumelDouble(stem::stats::wbl_inv, mr, "wblinv", p,
+    return sys::mapSameNumelDouble(stem::stats::wbl_inv, mr, "wblinv", p,
                                      defaultParam(a, 1.0, mr, ha),
                                      defaultParam(b, 1.0, mr, hb));
 }
 
 Value wblrnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts,
-             ops::RngContext *rng, keel::Allocator *mr)
+             sys::RngContext *rng, keel::Allocator *mr)
 {
     detail::LocalRngBridge rngBridge(rng);
     Value ha, hb;
-    return ops::sampleRngSameNumel(
+    return sys::sampleRngSameNumel(
         *rngBridge.active,
-        [](ops::RngContext &r, keel::f64 pa, keel::f64 pb) {
+        [](sys::RngContext &r, keel::f64 pa, keel::f64 pb) {
             if (!(pa > 0.0 && pb > 0.0)) return keel::Limits<keel::f64>::quiet_nan();
             return keel::random::weibull_f64(r, pb, pa);
         },
@@ -359,7 +359,7 @@ Value wblrnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts,
 
 void wblstat(const Value &a, const Value &b, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(ops::mapStatPairSameNumel(stem::stats::wbl_stat, mr, "wblstat", a, b), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::wbl_stat, mr, "wblstat", a, b), outs);
 }
 
 Value wblstat(const Value &a, const Value &b, keel::Allocator *mr)

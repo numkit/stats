@@ -17,10 +17,9 @@ include(FetchContent)
 set(_numkit_prebuilt_dir "${CMAKE_CURRENT_SOURCE_DIR}/../numkit/build")
 find_library(_numkit_lib_value NAMES numkit_value PATHS "${_numkit_prebuilt_dir}/_deps/numkit_value" "${_numkit_prebuilt_dir}/_deps/numkit_value/Release" NO_DEFAULT_PATH)
 find_library(_numkit_lib_sys   NAMES numkit_sys   PATHS "${_numkit_prebuilt_dir}/_deps/numkit_sys"   "${_numkit_prebuilt_dir}/_deps/numkit_sys/Release"   NO_DEFAULT_PATH)
-find_library(_numkit_lib_ops   NAMES numkit_ops   PATHS "${_numkit_prebuilt_dir}/_deps/numkit_ops"   "${_numkit_prebuilt_dir}/_deps/numkit_ops/Release"   NO_DEFAULT_PATH)
 find_library(_numkit_lib_hwy   NAMES hwy          PATHS "${_numkit_prebuilt_dir}/_deps/highway-build" "${_numkit_prebuilt_dir}/_deps/highway-build/Release" NO_DEFAULT_PATH)
 
-if(NOT TARGET numkit_value AND _numkit_lib_value AND _numkit_lib_sys AND _numkit_lib_ops AND _numkit_lib_hwy AND EXISTS "${_numkit_prebuilt_dir}/_deps/highway-src/hwy/highway.h")
+if(NOT TARGET numkit_value AND _numkit_lib_value AND _numkit_lib_sys AND _numkit_lib_hwy AND EXISTS "${_numkit_prebuilt_dir}/_deps/highway-src/hwy/highway.h")
     message(STATUS "Using prebuilt foundation libraries from ${_numkit_prebuilt_dir}")
     find_package(Threads REQUIRED)
     add_library(numkit_value STATIC IMPORTED GLOBAL)
@@ -43,15 +42,6 @@ if(NOT TARGET numkit_value AND _numkit_lib_value AND _numkit_lib_sys AND _numkit
         IMPORTED_LOCATION "${_numkit_lib_hwy}"
         INTERFACE_INCLUDE_DIRECTORIES "${_numkit_prebuilt_dir}/_deps/highway-src"
     )
-
-    add_library(numkit_ops STATIC IMPORTED GLOBAL)
-    set_target_properties(numkit_ops PROPERTIES
-        IMPORTED_LOCATION "${_numkit_lib_ops}"
-        INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../ops/include"
-        INTERFACE_COMPILE_DEFINITIONS "NUMKIT_WITH_SIMD=1;NUMKIT_WITH_THREADS=1"
-        INTERFACE_LINK_LIBRARIES "numkit_value;hwy;Threads::Threads"
-    )
-    add_library(numkit::ops ALIAS numkit_ops)
 endif()
 
 # Dependency: numkit/value
@@ -91,21 +81,6 @@ if(NOT TARGET numkit_sys)
     endif()
 endif()
 
-# Dependency: numkit/ops
-if(NOT TARGET numkit_ops)
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../ops/CMakeLists.txt")
-        message(STATUS "Using local numkit/ops from ${CMAKE_CURRENT_SOURCE_DIR}/../ops")
-        add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../ops" _deps/numkit_ops)
-    else()
-        FetchContent_Declare(
-            numkit_ops
-            GIT_REPOSITORY https://github.com/numkit/ops.git
-            GIT_TAG main
-        )
-        FetchContent_MakeAvailable(numkit_ops)
-    endif()
-endif()
-
 # Dependency: numkit/linalg
 if(NOT TARGET numkit_linalg)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../linalg/CMakeLists.txt")
@@ -142,6 +117,30 @@ if(NOT TARGET stem::stats)
         GIT_TAG        92d5544861bb04d40ed1bd988815bb64b6e08c5e
     )
     FetchContent_MakeAvailable(stem_stats)
+endif()
+
+# Dependency: stem::interp
+if(NOT TARGET stem::interp)
+    find_package(stem_interp QUIET CONFIG)
+    if(TARGET stem::stem_interp AND NOT TARGET stem::interp)
+        add_library(stem::interp ALIAS stem::stem_interp)
+    endif()
+endif()
+if(NOT TARGET stem::interp)
+    set(STEM_INTERP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_STEM_INTERP)
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../stemcpp/interp/CMakeLists.txt")
+            set(FETCHCONTENT_SOURCE_DIR_STEM_INTERP "${CMAKE_CURRENT_SOURCE_DIR}/../../../stemcpp/interp" CACHE PATH "Local stem_interp checkout")
+        elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../stemcpp/interp/CMakeLists.txt")
+            set(FETCHCONTENT_SOURCE_DIR_STEM_INTERP "${CMAKE_CURRENT_SOURCE_DIR}/../../stemcpp/interp" CACHE PATH "Local stem_interp checkout")
+        endif()
+    endif()
+    FetchContent_Declare(
+        stem_interp
+        GIT_REPOSITORY https://github.com/stemcpp/interp.git
+        GIT_TAG        321a33eb735892f0daf92c43558b92d230aac78d
+    )
+    FetchContent_MakeAvailable(stem_interp)
 endif()
 
 set(STATS_SOURCES
@@ -190,8 +189,8 @@ target_include_directories(numkit_stats
 )
 
 target_link_libraries(numkit_stats
-    PUBLIC numkit_value numkit_sys numkit_ops numkit_linalg numkit_value_c
-    PRIVATE stem::stats
+    PUBLIC numkit_value numkit_sys numkit_linalg numkit_value_c
+    PRIVATE stem::stats stem::interp
 )
 
 if(NUMKIT_WITH_SIMD)
@@ -228,7 +227,7 @@ if(NUMKIT_BUILD_TESTS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
             set_target_properties(numkit PROPERTIES
                 IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/../numkit/build/Release/numkit.lib"
                 INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../numkit/include"
-                INTERFACE_LINK_LIBRARIES "numkit_value;numkit_sys;numkit_ops"
+                INTERFACE_LINK_LIBRARIES "numkit_value;numkit_sys"
             )
         else()
             set(NUMKIT_BUILD_CLI OFF CACHE BOOL "" FORCE)

@@ -16,9 +16,9 @@
 #include <keel/vmath.h>
 #include <stem/stats.h>
 
-#include <numkit/ops/coercions.hpp>
-#include <numkit/ops/slice_iter.hpp>
-#include <numkit/ops/value_factory.hpp>
+#include <numkit/sys/coercions.hpp>
+#include <numkit/value/slice_iter.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
@@ -151,7 +151,7 @@ void computeTopKFromPdist2(const Value &full, keel::usize k, bool largest,
     const keel::ArrayRef<keel::f64> fullView = full.viewDouble(scratch);
     keel::Array<keel::usize> order(mx, 0u, sa);
 
-    ops::forEachSliceAlongDim<keel::f64>(
+    numkit::forEachSliceAlongDim<keel::f64>(
         full.dims(), 1, fullView,
         [&](keel::usize colIdx, keel::ArrayRef<keel::f64> colSlice) {
             keel::iota(order, keel::usize{0});
@@ -206,7 +206,7 @@ Value pdist(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
                         0, 0, "pdist", "", "numkit:pdist:singular");
         }
     }
-    return (x.type() == ValueType::SINGLE) ? ops::narrowDoubleToSingle(out, mr) : out;
+    return (x.type() == ValueType::SINGLE) ? sys::narrowDoubleToSingle(out, mr) : out;
 }
 
 // ── pdist2 ───────────────────────────────────────────────────────────────────
@@ -360,7 +360,7 @@ Value mahal(const Value &y, const Value &x, keel::Allocator *mr)
 // ── kmeans ───────────────────────────────────────────────────────────────────
 
 void kmeans(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
-            ops::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+            sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (outs.empty()) return;
     const keel::i32 k = keel::as<keel::i32>(argcheck::expectedReal(kVal, 2, "k", "kmeans"));
@@ -441,9 +441,9 @@ void kmeans(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
         }
     });
 
-    outs[0] = ops::fromIndices0Based(Dims(n, 1u), bestIdx.as_ref(), mr);
-    if (outs.size() > 1u) outs[1] = ops::fromBufferDouble(Dims(ku, d), bestC.as_ref(), mr);
-    if (outs.size() > 2u) outs[2] = ops::fromBufferDouble(Dims(ku, 1u), bestSumd.as_ref(), mr);
+    outs[0] = numkit::fromIndices0Based(Dims(n, 1u), bestIdx.as_ref(), mr);
+    if (outs.size() > 1u) outs[1] = numkit::fromBufferDouble(Dims(ku, d), bestC.as_ref(), mr);
+    if (outs.size() > 2u) outs[2] = numkit::fromBufferDouble(Dims(ku, 1u), bestSumd.as_ref(), mr);
     if (outs.size() > 3u) {
         Value dMat = Value::matrix(n, ku, ValueType::DOUBLE, mr);
         if (n > 0u && d > 0u) {
@@ -459,7 +459,7 @@ void kmeans(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
 }
 
 Value kmeans(const Value &x, const Value &k, keel::ArrayRef<Value> opts,
-             ops::RngContext *rng, keel::Allocator *mr)
+             sys::RngContext *rng, keel::Allocator *mr)
 {
     Value out;
     kmeans(x, k, opts, rng, keel::MutArrayRef<Value>(&out, 1u), mr);
@@ -469,7 +469,7 @@ Value kmeans(const Value &x, const Value &k, keel::ArrayRef<Value> opts,
 // ── evalclusters ─────────────────────────────────────────────────────────────
 
 Value evalclusters(const Value &x, const Value &clust, const Value &criterion,
-                   keel::ArrayRef<Value> opts, ops::RngContext *rng, keel::Allocator *mr)
+                   keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
 {
     if (!x.isNumeric() || x.isEmpty()) {
         throw Error("evalclusters: X must be a nonempty numeric matrix",
@@ -541,7 +541,7 @@ Value evalclusters(const Value &x, const Value &clust, const Value &criterion,
     } else if (precomputed) {
         const keel::ArrayRef<keel::f64> cv = clust.viewDouble(scratch);
         klist.reserve(clust.dims().cols());
-        ops::forEachSliceAlongDim<keel::f64>(
+        numkit::forEachSliceAlongDim<keel::f64>(
             clust.dims(), 1, cv,
             [&](keel::usize, keel::ArrayRef<keel::f64> col) {
                 const keel::i32 maxLbl = keel::accumulate(
@@ -586,7 +586,7 @@ Value evalclusters(const Value &x, const Value &clust, const Value &criterion,
         kd[j] = keel::as<keel::f64>(k);
         Value idx;
         if (precomputed) {
-            idx = ops::fromBufferDouble(Dims(n, 1u), clustView.slice(j * n, n), mr);
+            idx = numkit::fromBufferDouble(Dims(n, 1u), clustView.slice(j * n, n), mr);
         } else if (useKmeans) {
             idx = kmeans(x, Value::scalar(keel::as<keel::f64>(k), mr), {}, rng, mr);
         } else {
@@ -634,7 +634,7 @@ Value evalclusters(const Value &x, const Value &clust, const Value &criterion,
 // ── kmedoids ─────────────────────────────────────────────────────────────────
 
 void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
-              ops::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+              sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (outs.empty()) return;
     const keel::i32 k = keel::as<keel::i32>(argcheck::expectedReal(kVal, 2, "k", "kmedoids"));
@@ -714,11 +714,11 @@ void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
         }
     });
 
-    outs[0] = ops::fromIndices0Based(Dims(n, 1u), bestIdx.as_ref(), mr);
+    outs[0] = numkit::fromIndices0Based(Dims(n, 1u), bestIdx.as_ref(), mr);
     Value cOut;
     if (outs.size() > 1u || outs.size() > 3u) {
         cOut = Value::matrix(ku, d, ValueType::DOUBLE, mr);
-        ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+        numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
             x.dims(), 1, ku, x.viewDouble(scratch),
             keel::MutArrayRef<keel::f64>(cOut.doubleDataMut(), ku * d),
             [&](keel::usize, keel::ArrayRef<keel::f64> xCol, keel::MutArrayRef<keel::f64> cCol) {
@@ -728,7 +728,7 @@ void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
             });
     }
     if (outs.size() > 1u) outs[1] = (outs.size() > 3u) ? cOut : keel::move(cOut);
-    if (outs.size() > 2u) outs[2] = ops::fromBufferDouble(Dims(ku, 1u), bestSumd.as_ref(), mr);
+    if (outs.size() > 2u) outs[2] = numkit::fromBufferDouble(Dims(ku, 1u), bestSumd.as_ref(), mr);
     if (outs.size() > 3u) {
         Value dOut = Value::matrix(n, ku, ValueType::DOUBLE, mr);
         if (d > 0u) {
@@ -741,7 +741,7 @@ void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
         }
         outs[3] = keel::move(dOut);
     }
-    if (outs.size() > 4u) outs[4] = ops::fromIndices0Based(Dims(ku, 1u), bestMed.as_ref(), mr);
+    if (outs.size() > 4u) outs[4] = numkit::fromIndices0Based(Dims(ku, 1u), bestMed.as_ref(), mr);
     if (outs.size() > 5u) {
         Value info = Value::structure(mr);
         info.field("algorithm") = Value::fromString(algorithm, mr);
@@ -754,7 +754,7 @@ void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
 }
 
 Value kmedoids(const Value &x, const Value &k, keel::ArrayRef<Value> opts,
-               ops::RngContext *rng, keel::Allocator *mr)
+               sys::RngContext *rng, keel::Allocator *mr)
 {
     Value out;
     kmedoids(x, k, opts, rng, keel::MutArrayRef<Value>(&out, 1u), mr);

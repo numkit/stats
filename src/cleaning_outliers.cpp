@@ -10,8 +10,8 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 #include <keel/vmath.h>
-#include <numkit/ops/coercions.hpp>
-#include <numkit/ops/slice_iter.hpp>
+#include <numkit/sys/coercions.hpp>
+#include <numkit/value/slice_iter.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
@@ -315,7 +315,7 @@ OutlierPlan parseOutlierPlan(const Value &a, keel::ArrayRef<Value> opts, bool fo
             throw Error("isoutlier: 'MaxNumOutliers' is supported only for the 'gesd' method",
                         0, 0, "isoutlier", "", "numkit:isoutlier:maxNumGesdOnly");
         }
-        const keel::i32 effDim = (p.dim > 0) ? p.dim : ops::defaultWorkingDim(a.dims());
+        const keel::i32 effDim = (p.dim > 0) ? p.dim : numkit::defaultWorkingDim(a.dims());
         const keel::usize dlen = a.dims().dim(effDim - 1);
         if (keel::as<keel::usize>(p.maxOut) > dlen) {
             throw Error("isoutlier: MaxNumOutliers must not exceed the length of the operating dimension",
@@ -399,7 +399,7 @@ OutlierResult executeIsOutlier(const Value &a, OutlierPlan &p, bool wantThreshol
 {
     keel::i32 dim = p.dim;
     if (dim == 0) {
-        dim = ops::defaultWorkingDim(a.dims());
+        dim = numkit::defaultWorkingDim(a.dims());
         if (dim > 2) dim = 2;
     }
     const keel::usize r = a.dims().dim(0);
@@ -452,7 +452,7 @@ OutlierResult executeIsOutlier(const Value &a, OutlierPlan &p, bool wantThreshol
     keel::Array<keel::usize> colSeq(runLen, scratch.allocator());
     keel::iota(colSeq.begin(), colSeq.end(), keel::usize{0});
 
-    ops::transformSlicesAlongDim<keel::f64, keel::u8>(
+    numkit::transformSlicesAlongDim<keel::f64, keel::u8>(
         Dims(r, cols), along2 ? 2 : 1, runLen, aView, keel::MutArrayRef<keel::u8>(mask.logicalDataMut(), mask.numel()),
         [&](keel::usize k, keel::ArrayRef<keel::f64> run, keel::MutArrayRef<keel::u8> outMask) {
             SliceStats st = detectSlice(
@@ -487,9 +487,9 @@ OutlierResult executeIsOutlier(const Value &a, OutlierPlan &p, bool wantThreshol
     out.hi = keel::move(hiM);
     out.center = keel::move(ceM);
     if (wantThresholds && a.type() == ValueType::SINGLE) {
-        out.lo = ops::narrowDoubleToSingle(out.lo, mr);
-        out.hi = ops::narrowDoubleToSingle(out.hi, mr);
-        out.center = ops::narrowDoubleToSingle(out.center, mr);
+        out.lo = sys::narrowDoubleToSingle(out.lo, mr);
+        out.hi = sys::narrowDoubleToSingle(out.hi, mr);
+        out.center = sys::narrowDoubleToSingle(out.center, mr);
     }
     return out;
 }
@@ -612,7 +612,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
         keel::mem_copy(ind.logicalDataMut(), m.data(), n);
     } else if (dim == 1) {
         keel::Array<keel::usize> cnt(r, 0u, scratch.allocator());
-        ops::forEachSliceAlongDim<keel::u8>(
+        numkit::forEachSliceAlongDim<keel::u8>(
             Dims(r, c), 2, m, [&](keel::usize rowIdx, keel::ArrayRef<keel::u8> rowSlice) {
                 cnt[rowIdx] = keel::count_if(rowSlice, [](keel::u8 v) { return v != 0u; });
             });
@@ -625,7 +625,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
         keel::mem_copy(ind.logicalDataMut(), rm.data(), r);
     } else {
         keel::Array<keel::usize> cnt(c, 0u, scratch.allocator());
-        ops::forEachSliceAlongDim<keel::u8>(
+        numkit::forEachSliceAlongDim<keel::u8>(
             Dims(r, c), 1, m, [&](keel::usize colIdx, keel::ArrayRef<keel::u8> colSlice) {
                 cnt[colIdx] = keel::count_if(colSlice, [](keel::u8 v) { return v != 0u; });
             });
@@ -755,7 +755,7 @@ Value filloutliers(const Value &a, const Value &fillmethod,
     keel::Array<keel::usize> idxSeq(sliceLen, scratch.allocator());
     keel::iota(idxSeq.begin(), idxSeq.end(), keel::usize{0});
 
-    ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
         Dims(r, c), (r == 1u) ? 2 : 1, sliceLen, srcView, out.asMutArrayRef<keel::f64>(),
         [&](keel::usize, keel::ArrayRef<keel::f64> inSlice, keel::MutArrayRef<keel::f64> outSlice) {
             keel::fill_n(mask.data(), sliceLen, keel::u8{0});

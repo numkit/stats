@@ -11,10 +11,9 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 #include <keel/vmath.h>
-#include <numkit/ops/coercions.hpp>
-#include <numkit/ops/helpers.hpp>
-#include <numkit/ops/reductions.hpp>
-#include <numkit/ops/slice_iter.hpp>
+#include <numkit/sys/coercions.hpp>
+#include <numkit/sys/reductions.hpp>
+#include <numkit/value/slice_iter.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
@@ -62,7 +61,7 @@ Value realViewDouble(const Value &x, const char *fn, keel::Allocator *mr)
                     0, 0, fn, "", keel::format("numkit:{}:badType", fn));
     }
     if (x.type() == ValueType::DOUBLE) return x;
-    return ops::toDoubleArray(x, mr);
+    return sys::toDoubleArray(x, mr);
 }
 
 MovPlan parseMovExtras(keel::ArrayRef<Value> opts, keel::usize start, const char *fn,
@@ -204,7 +203,7 @@ void decodeMovingWindow(const Value &k, const char *fn, MovPlan &plan,
 Value movingRunDouble(const Value &xd, stem::stats::MovingOp op, keel::i64 kb, keel::i64 kf,
                       keel::i32 normFlag, const MovPlan &plan, keel::Allocator *mr)
 {
-    const keel::i32 dim = ops::resolveDim(xd, plan.dim, plan.fn_name);
+    const keel::i32 dim = sys::resolveDim(xd, plan.dim, plan.fn_name);
     if (xd.isEmpty()) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
 
     const keel::ArrayRef<keel::f64> spRef =
@@ -267,7 +266,7 @@ Value movingRunDouble(const Value &xd, stem::stats::MovingOp op, keel::i64 kb, k
     Value out = Value::forDims(outDims, ValueType::DOUBLE, mr);
     if (outAxisLen == 0u) return out;
 
-    ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
         xd.dims(), dim, outAxisLen, srcRef, out.asMutArrayRef<keel::f64>(),
         [&](keel::usize, keel::ArrayRef<keel::f64> inSlice, keel::MutArrayRef<keel::f64> outSlice) {
             (void)stem::stats::moving_1d(
@@ -280,7 +279,7 @@ Value movingRunDouble(const Value &xd, stem::stats::MovingOp op, keel::i64 kb, k
 Value finalizeMovingType(const Value &outDouble, ValueType origType, bool preserveInt,
                          bool preserveLogical, bool roundInts, keel::Allocator *mr)
 {
-    if (origType == ValueType::SINGLE) return ops::narrowDoubleToSingle(outDouble, mr);
+    if (origType == ValueType::SINGLE) return sys::narrowDoubleToSingle(outDouble, mr);
     if (preserveInt && isIntegerType(origType)) {
         if (roundInts) {
             Value rounded = Value::forDims(outDouble.dims(), ValueType::DOUBLE, mr);
@@ -344,7 +343,7 @@ Value movmeanReal(const Value &a, const Value & /*k*/, const MovPlan &plan,
     const ValueType ot = a.type();
     const Value xd = realViewDouble(a, "movmean", mr);
     Value out = movingRunDouble(xd, stem::stats::MovingOp::Mean, kb, kf, 0, plan, mr);
-    return (ot == ValueType::SINGLE) ? ops::narrowDoubleToSingle(out, mr) : out;
+    return (ot == ValueType::SINGLE) ? sys::narrowDoubleToSingle(out, mr) : out;
 }
 
 Value smoothGaussianRun(const Value &x, keel::i64 kb, keel::i64 kf, keel::f64 sigma,
@@ -362,7 +361,7 @@ Value smoothGaussianRun(const Value &x, keel::i64 kb, keel::i64 kf, keel::f64 si
         return out;
     }
     const keel::usize axisLen = x.dims().dim(dim - 1);
-    ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
         x.dims(), dim, axisLen, srcRef, out.asMutArrayRef<keel::f64>(),
         [&](keel::usize, keel::ArrayRef<keel::f64> s, keel::MutArrayRef<keel::f64> o) {
             (void)stem::stats::smooth_gaussian(s, kb, kf, sigma, false, o);
@@ -397,7 +396,7 @@ Value smoothSgolayRun(const Value &x, keel::i32 frameLen, keel::i32 deg,
         if (res.is_ok()) bMat = keel::move(*res);
     }
     const keel::usize fu = keel::as<keel::usize>(fe);
-    ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
         x.dims(), dim, axisLen, srcRef, out.asMutArrayRef<keel::f64>(),
         [&](keel::usize, keel::ArrayRef<keel::f64> s, keel::MutArrayRef<keel::f64> o) {
             if (fe < deg + 1 || s.size() < fu || bMat.empty()) {
@@ -426,7 +425,7 @@ Value smoothLocalRegRun(const Value &x, keel::i32 frameLen, keel::i32 deg,
 
     const keel::usize axisLen = x.dims().dim(dim - 1);
     const keel::i32 fe = keel::clamp<keel::i32>(frameLen, 1, keel::as<keel::i32>(axisLen));
-    ops::transformSlicesAlongDim<keel::f64, keel::f64>(
+    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
         x.dims(), dim, axisLen, srcRef, out.asMutArrayRef<keel::f64>(),
         [&](keel::usize, keel::ArrayRef<keel::f64> s, keel::MutArrayRef<keel::f64> o) {
             if (s.size() < keel::as<keel::usize>(fe) || fe < 2) {
@@ -515,7 +514,7 @@ Value movvar(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::A
     decodeMovingWindow(k, "movvar", plan, kb, kf);
     const Value xd = realViewDouble(a, "movvar", mr);
     Value out = movingRunDouble(xd, stem::stats::MovingOp::Var, kb, kf, normFlag, plan, mr);
-    return (ot == ValueType::SINGLE) ? ops::narrowDoubleToSingle(out, mr) : out;
+    return (ot == ValueType::SINGLE) ? sys::narrowDoubleToSingle(out, mr) : out;
 }
 
 Value movstd(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -538,7 +537,7 @@ Value movstd(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::A
     if (out.numel() > 0u) {
         keel::vmath::sqrt(out.doubleData(), out.doubleDataMut(), out.numel());
     }
-    return (ot == ValueType::SINGLE) ? ops::narrowDoubleToSingle(out, mr) : out;
+    return (ot == ValueType::SINGLE) ? sys::narrowDoubleToSingle(out, mr) : out;
 }
 
 Value movmad(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -592,7 +591,7 @@ Value smoothdata(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr
 
     const ValueType ot = a.type();
     const Value xd = realViewDouble(a, "smoothdata", mr);
-    const keel::i32 d = ops::resolveDim(xd, 0, "smoothdata");
+    const keel::i32 d = sys::resolveDim(xd, 0, "smoothdata");
     Value out;
     if (m == "gaussian") {
         const keel::usize kw = keel::as<keel::usize>(k);
@@ -605,7 +604,7 @@ Value smoothdata(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr
     } else {
         out = smoothLocalRegRun(xd, k, (m == "loess") ? 2 : 1, d, mr);
     }
-    return (ot == ValueType::SINGLE) ? ops::narrowDoubleToSingle(out, mr) : out;
+    return (ot == ValueType::SINGLE) ? sys::narrowDoubleToSingle(out, mr) : out;
 }
 
 void hampel(const Value &x, const Value &k, const Value &nsigma,
@@ -649,11 +648,11 @@ void hampel(const Value &x, const Value &k, const Value &nsigma,
 
     const bool single = (ot == ValueType::SINGLE);
     if (!outs.empty()) {
-        outs[0] = single ? ops::narrowDoubleToSingle(y, mr) : keel::move(y);
+        outs[0] = single ? sys::narrowDoubleToSingle(y, mr) : keel::move(y);
     }
     if (outs.size() >= 2u) outs[1] = keel::move(imask);
-    if (outs.size() >= 3u) outs[2] = single ? ops::narrowDoubleToSingle(xmed, mr) : keel::move(xmed);
-    if (outs.size() >= 4u) outs[3] = single ? ops::narrowDoubleToSingle(xsig, mr) : keel::move(xsig);
+    if (outs.size() >= 3u) outs[2] = single ? sys::narrowDoubleToSingle(xmed, mr) : keel::move(xmed);
+    if (outs.size() >= 4u) outs[3] = single ? sys::narrowDoubleToSingle(xsig, mr) : keel::move(xsig);
 }
 
 Value hampel(const Value &x, const Value &k, const Value &nsigma, keel::Allocator *mr)

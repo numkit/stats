@@ -19,11 +19,10 @@
 #include <keel/string.h>
 #include <keel/vmath.h>
 
-#include <numkit/ops/helpers.hpp>
-#include <numkit/ops/value_factory.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -685,7 +684,7 @@ void crosstab(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         keel::for_each(xv, [&](keel::f64 xk) {
             if (!keel::is_nan(xk)) ++cnt[lookupSortedIdx(ux, xk)];
         });
-        outs[0] = ops::fromVectorDouble(cnt.as_ref(), false, mr);
+        outs[0] = numkit::fromVectorDouble(cnt.as_ref(), false, mr);
         if (outs.size() > 1u) outs[1] = Value::scalar(0.0, mr);
         if (outs.size() > 2u) outs[2] = Value::scalar(1.0, mr);
         if (outs.size() > 3u) {
