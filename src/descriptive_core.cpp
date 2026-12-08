@@ -18,10 +18,8 @@
 #include <keel/string.h>
 #include <keel/vmath.h>
 
-#include <numkit/builtin/detail/datafun/var_reduction.hpp>
 #include <numkit/ops/coercions.hpp>
 #include <numkit/ops/helpers.hpp>
-#include <numkit/ops/nan_reductions.hpp>
 #include <numkit/ops/reductions.hpp>
 #include <numkit/ops/slice_iter.hpp>
 #include <numkit/ops/vecdim.hpp>
@@ -173,12 +171,12 @@ Value coreVarOrStd(const Value &x, keel::i32 normFlag, keel::i32 dim, bool sqrtI
     }
     if (x.isEmpty()) return emptyReductionFill(x, dim, keel::kNaN, false, mr);
     if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE) {
-        const keel::f64 v = builtin::varianceTwoPass(x.doubleData(), x.numel(), normFlag);
+        const keel::f64 v = keel::vmath::variance_two_pass(x.doubleData(), x.numel(), normFlag);
         return Value::scalar(sqrtIt ? keel::sqrt(v) : v, mr);
     }
     const keel::i32 d = ops::resolveDim(x, dim, sqrtIt ? "std" : "var");
     Value r = ops::applyAlongDim(x, d, [normFlag, sqrtIt](keel::usize, keel::f64 *s, keel::usize n) {
-        const keel::f64 v = builtin::varianceTwoPass(s, n, normFlag);
+        const keel::f64 v = keel::vmath::variance_two_pass(s, n, normFlag);
         return sqrtIt ? keel::sqrt(v) : v;
     }, mr);
     return ops::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
@@ -264,7 +262,8 @@ void varStdImpl(const Value &x, const Value &w, const Value &dimArg, const Value
             return;
         }
         const auto xv = x.viewDouble(scratch);
-        const keel::f64 v = omitNan ? ops::nanVarianceTwoPass(xv.data(), xv.size(), normFlag) : builtin::varianceTwoPass(xv.data(), xv.size(), normFlag);
+        const keel::f64 v = omitNan ? keel::vmath::nan_variance_two_pass(xv.data(), xv.size(), normFlag)
+                                    : keel::vmath::variance_two_pass(xv.data(), xv.size(), normFlag);
         outs[0] = ops::narrowDoubleToSingleIf(Value::scalar(sqrtIt ? keel::sqrt(v) : v, mr), x.type() == ValueType::SINGLE, mr);
         return;
     }

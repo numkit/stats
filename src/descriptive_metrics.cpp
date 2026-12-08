@@ -20,7 +20,6 @@
 
 #include <numkit/ops/coercions.hpp>
 #include <numkit/ops/helpers.hpp>
-#include <numkit/ops/nan_reductions.hpp>
 #include <numkit/ops/reductions.hpp>
 #include <numkit/ops/slice_iter.hpp>
 #include <numkit/ops/vecdim.hpp>
@@ -90,7 +89,7 @@ template <typename Fn>
         const auto *it = wantMax ? keel::max_element(s, s + n) : keel::min_element(s, s + n);
         return *it;
     }
-    return wantMax ? ops::nanMaxScan(s, n) : ops::nanMinScan(s, n);
+    return wantMax ? keel::vmath::nan_max<keel::f64>(s, n) : keel::vmath::nan_min<keel::f64>(s, n);
 }
 
 void boundsOne(const Value &x, keel::i32 dim, bool omitNan, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
