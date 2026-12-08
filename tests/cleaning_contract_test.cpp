@@ -6,7 +6,7 @@
 #include <numkit/core/standard_engine.hpp>
 #include <keel/math.h>
 #include <numkit/core/engine.hpp>
-#include <numkit/stats/descriptive/descriptive.hpp>
+#include <numkit/stats.hpp>
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -90,7 +90,8 @@ TEST_F(CleaningTest, DetrendDirectCppPathUnified)
     // Direct C++ crosses the same float gate as the interpreter.
     numkit::Value x = engine.eval("int8([1 2 3])");
     try {
-        numkit::stats::detrend_of(x, 1, nullptr);
+        const numkit::Value opt[1] = {numkit::Value::scalar(1.0)};
+        numkit::stats::detrend(x, keel::ArrayRef<numkit::Value>(opt, 1u), nullptr);
         FAIL() << "expected numkit::Error";
     } catch (const numkit::Error &e) {
         EXPECT_EQ(std::string(e.identifier()), "numkit:detrend:invalidType");
@@ -156,7 +157,7 @@ TEST_F(CleaningTest, IsoutlierDirectCppGate)
 {
     numkit::Value x = engine.eval("int8([1 2 3])");
     try {
-        numkit::stats::isoutlier_of(x, nullptr);
+        numkit::stats::isoutlier(x);
         FAIL() << "expected numkit::Error";
     } catch (const numkit::Error &e) {
         EXPECT_EQ(std::string(e.identifier()), "numkit:isoutlier:invalidType");

@@ -4,7 +4,7 @@
 // (don't break the green baseline); remove `DISABLED_` to turn into a live
 // regression guard. Asserts MATLAB R2025b-correct behaviour.
 
-#include <numkit/stats/descriptive/descriptive.hpp>
+#include <numkit/stats.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
@@ -367,7 +367,8 @@ TEST_F(StatsKnownBug, DetrendCharRejected)
 {
     eval("s = 'ab';");
     try {
-        stats::detrend_of(*engine.getVariable("s"), 1, engine.allocator());
+        const numkit::Value opt[1] = {numkit::Value::scalar(1.0)};
+        (void)stats::detrend(*engine.getVariable("s"), keel::ArrayRef<numkit::Value>(opt, 1u), engine.allocator());
         FAIL() << "C++ path should reject a char input";
     } catch (const numkit::Error &e) {
         EXPECT_EQ(std::string_view(e.identifier()).rfind("numkit:detrend:", 0), 0u) << e.identifier().c_str() << ": " << e.what();

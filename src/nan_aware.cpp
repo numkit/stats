@@ -1,0 +1,297 @@
+// modules/stats/src/nan_aware.cpp
+//
+// NaN-aware descriptive reductions: nansum, nanmean, nanmedian, nanmax, nanmin,
+// nanvar, nanstd, nancov.
+
+#include "stats_internal.hpp"
+#include <numkit/stats.hpp>
+
+#include <keel/algo.h>
+#include <keel/arena.h>
+#include <keel/array.h>
+#include <keel/core.h>
+#include <keel/format.h>
+#include <keel/math.h>
+#include <keel/memory.h>
+#include <keel/ref.h>
+
+#include <numkit/ops/coercions.hpp>
+#include <numkit/ops/nan_reductions.hpp>
+#include <numkit/ops/reductions.hpp>
+#include <numkit/ops/vecdim.hpp>
+#include <numkit/value/argcheck.hpp>
+#include <numkit/value/error.hpp>
+#include <numkit/value/value.hpp>
+
+namespace numkit::stats {
+namespace {
+
+[[nodiscard]] keel::f64 medianSlice(keel::f64 *data, keel::usize n) noexcept
+{
+    if (n == 0u) return keel::kNaN;
+    if (n == 1u) return data[0];
+    const keel::usize mid = n / 2u;
+    keel::nth_element(data, data + mid, data + n);
+    if ((n & 1u) == 1u) return data[mid];
+    const keel::f64 upper = data[mid];
+    const keel::f64 lower = *keel::max_element(data, data + mid);
+    return 0.5 * (lower + upper);
+}
+
+[[nodiscard]] keel::i32 parseNormFlagVal(const Value &w, keel::usize argPos, const char *fn)
+{
+    if (w.isUnset() || w.isEmpty()) return 0;
+    const keel::i32 pos = keel::as<keel::i32>(argPos);
+    const keel::f64 wv = argcheck::expectedReal(w, pos, "w", fn);
+    argcheck::expectedFlag01(wv, pos, "w", fn);
+    return keel::as<keel::i32>(wv);
+}
+
+template <typename Fn>
+[[nodiscard]] Value runNanDimOrVecdim(const Value &x, const Value &dimArg, const char *fn,
+                                      bool narrowSingle, Fn &&scalarOrCollapsed,
+                                      keel::Allocator *mr)
+{
+    keel::i32 dim = 0;
+    vecdim::DimSet vecdimSet;
+    if (!dimArg.isUnset())
+        vecdim::parseDimSlot(x, dimArg, fn, dim, vecdimSet);
+
+    Value res;
+    if (!vecdimSet.empty()) {
+        Value c = vecdim::collapseDims(x, vecdimSet, mr);
+        res = vecdim::expandReduced(
+            scalarOrCollapsed(c, keel::as<keel::i32>(c.dims().ndim())),
+            x, vecdimSet, mr);
+    } else {
+        res = scalarOrCollapsed(x, dim);
+    }
+    if (narrowSingle && x.type() == ValueType::SINGLE && !res.isComplex())
+        res = ops::narrowDoubleToSingle(res, mr);
+    return res;
+}
+
+[[nodiscard]] Value nansumImpl(const Value &x, keel::i32 dim, keel::Allocator *mr)
+{
+    if (x.isEmpty()) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+    if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE)
+        return Value::scalar(ops::nanSumScan(x.doubleData(), x.numel()), mr);
+
+    const keel::i32 d = ops::resolveDim(x, dim, "nansum");
+    return ops::applyAlongDim(x, d,
+        [](keel::usize, keel::f64 *slice, keel::usize n) {
+            return ops::nanSumScan(slice, n);
+        }, mr);
+}
+
+[[nodiscard]] Value nanmeanImpl(const Value &x, keel::i32 dim, keel::Allocator *mr)
+{
+    if (x.isEmpty()) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+    if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE) {
+        const auto r = ops::nanSumCountScan(x.doubleData(), x.numel());
+        return Value::scalar(r.count > 0u ? r.sum / keel::as<keel::f64>(r.count) : keel::kNaN, mr);
+    }
+
+    const keel::i32 d = ops::resolveDim(x, dim, "nanmean");
+    return ops::applyAlongDim(x, d,
+        [](keel::usize, keel::f64 *slice, keel::usize n) {
+            const auto r = ops::nanSumCountScan(slice, n);
+            return r.count > 0u ? r.sum / keel::as<keel::f64>(r.count) : keel::kNaN;
+        }, mr);
+}
+
+[[nodiscard]] Value nanmedianImpl(const Value &x, keel::i32 dim, keel::Allocator *mr)
+{
+    const keel::i32 d = ops::resolveDim(x, dim, "nanmedian");
+    return ops::applyAlongDim(x, d,
+        [](keel::usize, keel::f64 *slice, keel::usize n) {
+            const keel::usize k = ops::compactNonNan(slice, n);
+            return medianSlice(slice, k);
+        }, mr);
+}
+
+[[nodiscard]] Value nanmaxImpl(const Value &x, keel::i32 dim, keel::Allocator *mr)
+{
+    if (x.isEmpty()) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+    if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE)
+        return Value::scalar(ops::nanMaxScan(x.doubleData(), x.numel()), mr);
+
+    const keel::i32 d = ops::resolveDim(x, dim, "nanmax");
+    return ops::applyAlongDim(x, d,
+        [](keel::usize, keel::f64 *slice, keel::usize n) {
+            return ops::nanMaxScan(slice, n);
+        }, mr);
+}
+
+[[nodiscard]] Value nanminImpl(const Value &x, keel::i32 dim, keel::Allocator *mr)
+{
+    if (x.isEmpty()) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+    if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE)
+        return Value::scalar(ops::nanMinScan(x.doubleData(), x.numel()), mr);
+
+    const keel::i32 d = ops::resolveDim(x, dim, "nanmin");
+    return ops::applyAlongDim(x, d,
+        [](keel::usize, keel::f64 *slice, keel::usize n) {
+            return ops::nanMinScan(slice, n);
+        }, mr);
+}
+
+[[nodiscard]] Value nanvarImpl(const Value &x, keel::i32 normFlag, keel::i32 dim, keel::Allocator *mr)
+{
+    if (x.isEmpty()) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+    if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE)
+        return Value::scalar(ops::nanVarianceTwoPass(x.doubleData(), x.numel(), normFlag), mr);
+
+    const keel::i32 d = ops::resolveDim(x, dim, "nanvar");
+    return ops::applyAlongDim(x, d,
+        [normFlag](keel::usize, keel::f64 *slice, keel::usize n) {
+            return ops::nanVarianceTwoPass(slice, n, normFlag);
+        }, mr);
+}
+
+[[nodiscard]] Value nanstdImpl(const Value &x, keel::i32 normFlag, keel::i32 dim, keel::Allocator *mr)
+{
+    if (x.isEmpty()) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+    if ((x.dims().isVector() || x.isScalar()) && x.type() == ValueType::DOUBLE)
+        return Value::scalar(keel::sqrt(ops::nanVarianceTwoPass(x.doubleData(), x.numel(), normFlag)), mr);
+
+    const keel::i32 d = ops::resolveDim(x, dim, "nanstd");
+    return ops::applyAlongDim(x, d,
+        [normFlag](keel::usize, keel::f64 *slice, keel::usize n) {
+            return keel::sqrt(ops::nanVarianceTwoPass(slice, n, normFlag));
+        }, mr);
+}
+
+[[nodiscard]] Value nancovMatrix(keel::MatRef<keel::f64> mat, keel::i32 normFlag,
+                                 bool returnScalar, keel::Allocator *mr)
+{
+    const keel::usize p = mat.cols();
+    Value out = returnScalar
+        ? Value::scalar(0.0, mr)
+        : Value::matrix(p, p, ValueType::DOUBLE, mr);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto err = stem::stats::nan_cov_matrix(
+        mat, normFlag,
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), p * p), p, p),
+        scratch.allocator());
+    if (err.is_err())
+        throw Error("nancov: covariance computation failed", 0, 0, "nancov", "", "numkit:nancov:failed");
+    return out;
+}
+
+} // namespace
+
+Value nansum(const Value &x, const Value &dim, keel::Allocator *mr)
+{
+    return runNanDimOrVecdim(
+        x, dim, "nansum", true,
+        [mr](const Value &v, keel::i32 d) { return nansumImpl(v, d, mr); },
+        mr);
+}
+
+Value nanmean(const Value &x, const Value &dim, keel::Allocator *mr)
+{
+    return runNanDimOrVecdim(
+        x, dim, "nanmean", true,
+        [mr](const Value &v, keel::i32 d) { return nanmeanImpl(v, d, mr); },
+        mr);
+}
+
+Value nanmedian(const Value &x, const Value &dim, keel::Allocator *mr)
+{
+    return runNanDimOrVecdim(
+        x, dim, "nanmedian", true,
+        [mr](const Value &v, keel::i32 d) { return nanmedianImpl(v, d, mr); },
+        mr);
+}
+
+Value nanmax(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    const Value *dimPtr = nullptr;
+    if (opts.size() == 1u && !opts[0].isEmpty()) dimPtr = &opts[0];
+    else if (opts.size() >= 2u && !opts[1].isEmpty()) dimPtr = &opts[1];
+    const Value emptyArg;
+    return runNanDimOrVecdim(
+        x, dimPtr ? *dimPtr : emptyArg, "nanmax", false,
+        [mr](const Value &v, keel::i32 d) { return nanmaxImpl(v, d, mr); },
+        mr);
+}
+
+Value nanmin(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    const Value *dimPtr = nullptr;
+    if (opts.size() == 1u && !opts[0].isEmpty()) dimPtr = &opts[0];
+    else if (opts.size() >= 2u && !opts[1].isEmpty()) dimPtr = &opts[1];
+    const Value emptyArg;
+    return runNanDimOrVecdim(
+        x, dimPtr ? *dimPtr : emptyArg, "nanmin", false,
+        [mr](const Value &v, keel::i32 d) { return nanminImpl(v, d, mr); },
+        mr);
+}
+
+Value nanvar(const Value &x, const Value &w, const Value &dim, keel::Allocator *mr)
+{
+    const keel::i32 normFlag = parseNormFlagVal(w, 2u, "nanvar");
+    return runNanDimOrVecdim(
+        x, dim, "nanvar", false,
+        [normFlag, mr](const Value &v, keel::i32 d) { return nanvarImpl(v, normFlag, d, mr); },
+        mr);
+}
+
+Value nanstd(const Value &x, const Value &w, const Value &dim, keel::Allocator *mr)
+{
+    const keel::i32 normFlag = parseNormFlagVal(w, 2u, "nanstd");
+    return runNanDimOrVecdim(
+        x, dim, "nanstd", false,
+        [normFlag, mr](const Value &v, keel::i32 d) { return nanstdImpl(v, normFlag, d, mr); },
+        mr);
+}
+
+Value nancov(const Value &x, const Value &y, keel::Allocator *mr)
+{
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+
+    if (y.isUnset()) {
+        if (x.isEmpty()) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+        const auto xv = x.viewDouble(scratch);
+        const bool isVec = x.dims().isVector() || x.isScalar();
+        const keel::usize n = isVec ? x.numel() : x.dims().rows();
+        const keel::usize p = isVec ? 1u : x.dims().cols();
+        if (!isVec && x.dims().ndim() > 2u)
+            throw Error("nancov: 3-D and higher arrays are not supported",
+                        0, 0, "nancov", "", "numkit:nancov:notMatrix");
+        return nancovMatrix(keel::MatRef<keel::f64>(xv, n, p), 0, isVec, mr);
+    }
+
+    const bool secondIsScalar = (y.numel() == 1u) && !y.isEmpty();
+    if (secondIsScalar) {
+        const keel::i32 normFlag = parseNormFlagVal(y, 2u, "nancov");
+        if (x.isEmpty()) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+        const auto xv = x.viewDouble(scratch);
+        const bool isVec = x.dims().isVector() || x.isScalar();
+        const keel::usize n = isVec ? x.numel() : x.dims().rows();
+        const keel::usize p = isVec ? 1u : x.dims().cols();
+        if (!isVec && x.dims().ndim() > 2u)
+            throw Error("nancov: 3-D and higher arrays are not supported",
+                        0, 0, "nancov", "", "numkit:nancov:notMatrix");
+        return nancovMatrix(keel::MatRef<keel::f64>(xv, n, p), normFlag, isVec, mr);
+    }
+
+    if (!x.dims().isVector() || !y.dims().isVector())
+        throw Error("nancov: two-input form requires vector arguments",
+                    0, 0, "nancov", "", "numkit:nancov:notVector");
+    if (x.numel() != y.numel())
+        throw Error("nancov: x and y must have the same length",
+                    0, 0, "nancov", "", "numkit:nancov:lengthMismatch");
+    const keel::usize n = x.numel();
+    if (n == 0u) return Value::matrix(2u, 2u, ValueType::DOUBLE, mr);
+
+    const auto xv = x.viewDouble(scratch);
+    const auto yv = y.viewDouble(scratch);
+    keel::Array<keel::f64> combined(n * 2u, scratch.allocator());
+    keel::copy_n(xv.data(), n, combined.data());
+    keel::copy_n(yv.data(), n, combined.data() + n);
+    return nancovMatrix(keel::MatRef<keel::f64>(combined.as_ref(), n, 2u), 0, false, mr);
+}
+
+} // namespace numkit::stats

@@ -5,7 +5,7 @@
  * Supports both:
  *   1. Pre-resolved O(1) dispatch (`numkit_stats_resolve` + `numkit_stats_invoke`)
  *      with zero string hashing on the hot path.
- *   2. Dynamic name/method dispatch (`numkit_stats_call`) for MATLAB overloads,
+ *   2. Dynamic name/method dispatch (`numkit_stats_call`) for runtime overloads,
  *      Name-Value pairs, and toolbox object methods.
  */
 #ifndef NUMKIT_STATS_C_API_H
@@ -42,7 +42,7 @@ NUMKIT_STATS_API numkit_stats_ctx *numkit_stats_ctx_create(numkit_error *err);
 /* Destroy `stats` toolbox context and release its resources. */
 NUMKIT_STATS_API void numkit_stats_ctx_destroy(numkit_stats_ctx *ctx);
 
-/* Seed the `stats` context's random number stream (MATLAB `rng(seed)` semantics). */
+/* Seed the `stats` context's random number stream (`rng(seed)` semantics). */
 NUMKIT_STATS_API void numkit_stats_seed_rng(numkit_stats_ctx *ctx, uint64_t seed);
 
 /* Return 1 if function `name` is registered in `stats`, 0 otherwise. */

@@ -135,7 +135,7 @@ if(NOT TARGET stem::stats)
     endif()
 endif()
 if(NOT TARGET stem::stats)
-    set(STEM_STATS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    option(STEM_STATS_BUILD_TESTS "Build stem_stats tests" OFF)
     if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_STEM_STATS)
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../stemcpp/stats/CMakeLists.txt")
             set(FETCHCONTENT_SOURCE_DIR_STEM_STATS "${CMAKE_CURRENT_SOURCE_DIR}/../../../stemcpp/stats" CACHE PATH "Local stem_stats checkout")
@@ -146,71 +146,44 @@ if(NOT TARGET stem::stats)
     FetchContent_Declare(
         stem_stats
         GIT_REPOSITORY https://github.com/stemcpp/stats.git
-        GIT_TAG        207a0b4f23a106ca631f12ea2daecf625e637a63
+        GIT_TAG        fb489762bead320ccf76e8012f6cee5d50fe4be1
     )
     FetchContent_MakeAvailable(stem_stats)
 endif()
 
-file(GLOB_RECURSE STATS_COMPUTE_SOURCES CONFIGURE_DEPENDS
-    "src/anova/*.cpp"
-    "src/cluster/*.cpp"
-    "src/copulas/*.cpp"
-    "src/descriptive/*.cpp"
-    "src/dim/*.cpp"
-    "src/distributions/*.cpp"
-    "src/fit/*.cpp"
-    "src/lda/*.cpp"
-    "src/moments/*.cpp"
-    "src/moving/*.cpp"
-    "src/mvdist/*.cpp"
-    "src/nan_aware/*.cpp"
-    "src/qmc/*.cpp"
-    "src/regress/*.cpp"
-    "src/resample/*.cpp"
-    "src/sampling/*.cpp"
-    "src/spline/*.cpp"
-    "src/test/*.cpp"
+set(STATS_SOURCES
+    src/anova.cpp
+    src/c_api.cpp
+    src/cleaning_missing.cpp
+    src/cleaning_outliers.cpp
+    src/cluster_dist_part.cpp
+    src/cluster_hier_search.cpp
+    src/descriptive_core.cpp
+    src/descriptive_corr_norm.cpp
+    src/descriptive_group_kde.cpp
+    src/descriptive_metrics.cpp
+    src/dist_beta_gamma_exp.cpp
+    src/dist_discrete.cpp
+    src/dist_extreme_radio.cpp
+    src/dist_multivariate.cpp
+    src/dist_norm_t_f.cpp
+    src/dist_objects.cpp
+    src/fit_likelihood_mle.cpp
+    src/fit_parametric.cpp
+    src/hypothesis_nonparam.cpp
+    src/hypothesis_param.cpp
+    src/module.cpp
+    src/moving.cpp
+    src/nan_aware.cpp
+    src/pca_lda_qmc_lhs.cpp
+    src/regress.cpp
+    src/regress_nl_lm.cpp
+    src/resample.cpp
+    src/splines.cpp
 )
 
-file(GLOB_RECURSE STATS_PLUGIN_SOURCES CONFIGURE_DEPENDS
-    "src/register/*.cpp"
-    "src/module.cpp"
-    "src/c_api.cpp"
-)
-
-if(NOT NUMKIT_WITH_SIMD)
-    list(FILTER STATS_COMPUTE_SOURCES EXCLUDE REGEX ".*_highway\\.cpp$")
-else()
-    list(FILTER STATS_COMPUTE_SOURCES EXCLUDE REGEX ".*_portable\\.cpp$")
-endif()
-
-add_library(numkit_stats_core STATIC ${STATS_COMPUTE_SOURCES})
-add_library(numkit::stats_core ALIAS numkit_stats_core)
-set_target_properties(numkit_stats_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
-
-target_include_directories(numkit_stats_core
-    PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
-
-target_link_libraries(numkit_stats_core PUBLIC numkit_value numkit_sys numkit_ops numkit_linalg stem::stats)
-
-if(NUMKIT_WITH_SIMD)
-    target_compile_definitions(numkit_stats_core PUBLIC NUMKIT_WITH_SIMD=1)
-    target_link_libraries(numkit_stats_core PRIVATE hwy hwy_contrib)
-endif()
-
-if(MSVC)
-    target_compile_options(numkit_stats_core PRIVATE /W4 /MP /bigobj)
-else()
-    target_compile_options(numkit_stats_core PRIVATE -Wall -Wextra -fPIC)
-endif()
-
-# Shared plugin module
-add_library(numkit_stats SHARED ${STATS_PLUGIN_SOURCES})
+# Shared plugin module (single target, no intermediate *_core archive)
+add_library(numkit_stats SHARED ${STATS_SOURCES})
 add_library(numkit::stats ALIAS numkit_stats)
 
 target_compile_definitions(numkit_stats PRIVATE NUMKIT_PLUGIN_BUILD=1)
@@ -221,10 +194,18 @@ target_include_directories(numkit_stats
         $<INSTALL_INTERFACE:include>
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/register
 )
 
-target_link_libraries(numkit_stats PUBLIC numkit_stats_core numkit_value_c)
+target_link_libraries(numkit_stats
+    PUBLIC numkit_value numkit_sys numkit_ops numkit_linalg numkit_value_c
+    PRIVATE stem::stats
+)
+
+if(NUMKIT_WITH_SIMD)
+    target_compile_definitions(numkit_stats PUBLIC NUMKIT_WITH_SIMD=1)
+    target_link_libraries(numkit_stats PRIVATE hwy hwy_contrib)
+endif()
+
 if(APPLE)
     set_target_properties(numkit_stats PROPERTIES
         BUILD_RPATH "@loader_path;@loader_path/..;@loader_path/../../lib;@loader_path/../../../lib"
@@ -310,7 +291,7 @@ if(NUMKIT_BUILD_TESTS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         ${CMAKE_CURRENT_SOURCE_DIR}/tests
     )
     target_link_libraries(numkit_stats_test PRIVATE
-        numkit_stats_core
+        numkit_stats
         numkit
         GTest::gtest_main
     )
