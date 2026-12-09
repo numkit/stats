@@ -447,12 +447,12 @@ Value movmean(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::
     keel::i64 kf = 0;
     decodeMovingWindow(k, "movmean", plan, kb, kf);
 
-    if (a.type() == ValueType::COMPLEX) {
+    if (a.isComplex()) {
         const keel::usize n = a.numel();
         Value re = Value::forDims(a.dims(), ValueType::DOUBLE, mr);
         Value im = Value::forDims(a.dims(), ValueType::DOUBLE, mr);
         if (n > 0u) {
-            keel::vmath::unpack_complex(a.complexData(), re.doubleDataMut(), im.doubleDataMut(), n);
+            keel::vmath::unpack_complex(a.viewComplex(scratch).data(), re.doubleDataMut(), im.doubleDataMut(), n);
         }
         Value outRe = movmeanReal(re, k, plan, kb, kf, mr);
         Value outIm = movmeanReal(im, k, plan, kb, kf, mr);
@@ -461,7 +461,7 @@ Value movmean(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::
             keel::vmath::pack_complex(outRe.doubleData(), outIm.doubleData(),
                                       out.complexDataMut(), out.numel());
         }
-        return out;
+        return sys::narrowDoubleToSingleIf(keel::move(out), a.type() == ValueType::COMPLEX_SINGLE, mr);
     }
 
     return movmeanReal(a, k, plan, kb, kf, mr);

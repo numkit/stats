@@ -12,6 +12,7 @@
 #include <keel/string.h>
 #include <keel/vmath.h>
 #include <numkit/stats.hpp>
+#include <numkit/sys/coercions.hpp>
 #include <numkit/value/arg_parser.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
@@ -158,6 +159,8 @@ void extractMissingMask(const Value &a, const Value *missingLocs,
         keel::mem_copy(mask.data(), missingLocs->logicalData(), n);
     } else if (a.type() == ValueType::COMPLEX) {
         keel::vmath::is_nan_mask(a.complexData(), mask.data(), n);
+    } else if (a.type() == ValueType::COMPLEX_SINGLE) {
+        keel::vmath::is_nan_mask<keel::c32>(a.complexSingleData(), mask.data(), n);
     } else if (a.type() == ValueType::SINGLE) {
         keel::vmath::is_nan_mask(a.singleData(), mask.data(), n);
     } else {
@@ -406,7 +409,7 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
             *samplePointsRaw, runLen, a.numel() == 0u, false, fn, scratch.allocator());
     }
 
-    const bool isComplex = (at == ValueType::COMPLEX);
+    const bool isComplex = a.isComplex();
     const bool outComplex = isComplex ||
                             (constRaw && constRaw->isComplex()) ||
                             (endRaw && endRaw->isComplex());
@@ -421,7 +424,7 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
                        outComplex ? &endIm : nullptr, scratch.allocator());
     }
 
-    const bool floaty = (at == ValueType::DOUBLE || at == ValueType::SINGLE || at == ValueType::COMPLEX);
+    const bool floaty = isFloatType(at);
     if (m.as_ref() == "knn" && !floaty && !distFnVal) {
         throw Error("fillmissing: built-in 'knn' distances require floating-point input",
                     0, 0, fn, "", "numkit:fillmissing:distanceNonFloatsNotSupported");
@@ -446,7 +449,7 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
     keel::Array<keel::f64> inRe(nA, scratch.allocator());
     keel::Array<keel::f64> inIm(outComplex ? nA : keel::usize{0}, 0.0, scratch.allocator());
     if (isComplex) {
-        keel::vmath::unpack_complex(a.complexData(), inRe.data(), inIm.data(), nA);
+        keel::vmath::unpack_complex(a.viewComplex(scratch).data(), inRe.data(), inIm.data(), nA);
     } else {
         inRe = a.toDoubleArray(scratch.allocator());
     }
@@ -546,12 +549,14 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
             outRe.as_mut_ref(), outIm.as_mut_ref(), filledRef, scratch.allocator());
     }
 
-    const bool single = (at == ValueType::SINGLE) && !outComplex;
+    const bool wantSingleOut = (at == ValueType::SINGLE || at == ValueType::COMPLEX_SINGLE);
+    const bool single = wantSingleOut && !outComplex;
     Value B = outComplex ? Value::complexMatrixUninit(r, c, mr)
             : single     ? Value::matrixUninit(r, c, ValueType::SINGLE, mr)
                          : Value::matrixUninit(r, c, ValueType::DOUBLE, mr);
     if (outComplex) {
         keel::vmath::pack_complex(outRe.data(), outIm.data(), B.complexDataMut(), nA);
+        B = sys::narrowDoubleToSingleIf(keel::move(B), wantSingleOut, mr);
     } else if (single) {
         keel::vmath::convert<keel::f64, keel::f32>(outRe.data(), B.singleDataMut(), nA);
     } else {
@@ -622,7 +627,7 @@ void rmmissing(const Value &a, keel::ArrayRef<Value> opts,
 
     if (outs.empty()) return;
 
-    const bool floaty = (t == ValueType::DOUBLE || t == ValueType::SINGLE || t == ValueType::COMPLEX);
+    const bool floaty = isFloatType(t);
     const keel::usize r = a.dims().dim(0);
     const keel::usize c = (a.dims().ndim() >= 2) ? a.dims().dim(1) : 1u;
     const bool isVec = (a.dims().isVector() || a.isScalar());
@@ -804,7 +809,8 @@ Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     const bool isRow = (d.ndim() == 2 && d.dim(0) == 1u);
     const keel::usize nLen = isRow ? a.numel() : d.dim(0);
     const keel::usize nCols = isRow ? 1u : (a.numel() / keel::max<keel::usize>(nLen, 1u));
-    const bool single = (a.type() == ValueType::SINGLE), complex = (a.type() == ValueType::COMPLEX);
+    const bool single = (a.type() == ValueType::SINGLE || a.type() == ValueType::COMPLEX_SINGLE);
+    const bool complex = a.isComplex();
 
     keel::Array<keel::f64> sVec(nLen, scratch.allocator());
     keel::f64 minS = 1.0;
@@ -829,7 +835,7 @@ Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     const bool hasExplicitBp = bpLogical || !bp.empty();
 
     Value out = Value::forDims(d, complex ? ValueType::COMPLEX : single ? ValueType::SINGLE : ValueType::DOUBLE, mr);
-    if (a.numel() == 0u) return out;
+    if (a.numel() == 0u) return sys::narrowDoubleToSingleIf(keel::move(out), single, mr);
 
     const Dims runDims(isRow ? 1u : nLen, isRow ? nLen : nCols);
     auto runDetrend = [&](keel::ArrayRef<keel::f64> srcRe, keel::MutArrayRef<keel::f64> dstRe) {
@@ -845,10 +851,11 @@ Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         const keel::usize total = a.numel();
         keel::Array<keel::f64> inRe(total, scratch.allocator()), inIm(total, scratch.allocator());
         keel::Array<keel::f64> outRe(total, scratch.allocator()), outIm(total, scratch.allocator());
-        keel::vmath::unpack_complex(a.complexData(), inRe.data(), inIm.data(), total);
+        keel::vmath::unpack_complex(a.viewComplex(scratch).data(), inRe.data(), inIm.data(), total);
         runDetrend(inRe.as_ref(), outRe.as_mut_ref());
         runDetrend(inIm.as_ref(), outIm.as_mut_ref());
         keel::vmath::pack_complex(outRe.data(), outIm.data(), out.complexDataMut(), total);
+        return sys::narrowDoubleToSingleIf(keel::move(out), single, mr);
     } else if (single) {
         const keel::usize total = a.numel();
         keel::Array<keel::f64> outRe(total, scratch.allocator());

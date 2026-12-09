@@ -334,7 +334,7 @@ void partialcorr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
     checkM(x, "X", false);
     if (y) { checkM(*y, "Y", true); checkM(*z, "Z", true); } else if (z) checkM(*z, "Z", true);
 
-    auto isFl = [](ValueType t) noexcept { return t == ValueType::DOUBLE || t == ValueType::SINGLE || t == ValueType::COMPLEX; };
+    auto isFl = [](ValueType t) noexcept { return isFloatType(t); };
     if (!isFl(x.type()) && !(y && isFl(y->type())) && !(z && isFl(z->type())))
         throw Error("partialcorr: inputs must be floats, namely single or double.", 0, 0, "partialcorr", "", "numkit:partialcorr:inputsMustBeFloats");
     const bool wantSingle = (x.type() == ValueType::SINGLE) || (y && y->type() == ValueType::SINGLE) || (z && z->type() == ValueType::SINGLE);
