@@ -5,8 +5,8 @@
 // median of a complex array orders by abs (ties by angle), same comparator
 // sort/max use; even n → mean of the two middle. MATLAB R2025b reference.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 class MedianComplexTest : public ::testing::Test

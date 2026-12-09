@@ -1,8 +1,8 @@
 // toolboxes/stats/tests/chi2gof_test.cpp
 // chi2gof.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

@@ -9,8 +9,8 @@
 // All hardcoded "upper" expected values are computed by hand as 1 - p
 // from the lower-tail value the function would otherwise return.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

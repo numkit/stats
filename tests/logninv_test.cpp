@@ -1,9 +1,9 @@
 // toolboxes/stats/tests/logninv_test.cpp
 // logninv.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

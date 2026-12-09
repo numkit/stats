@@ -4,7 +4,7 @@
 // v1 is a direct adapter alias; this test confirms the alias resolves
 // and that the underlying ksdensity machinery still works through it.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 #include <cmath>

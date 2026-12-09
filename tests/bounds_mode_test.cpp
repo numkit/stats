@@ -1,9 +1,9 @@
 // toolboxes/stats/tests/bounds_mode_test.cpp
 // — 'all' / vecdim dispatch.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 #include <cmath>
 

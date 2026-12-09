@@ -2,8 +2,8 @@
 // Joint regression tests for quantile / prctile / iqr. Hardcoded
 // expected values captured from MATLAB R2025b probe.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

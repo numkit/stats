@@ -3,7 +3,7 @@
 // Regression guard for crosstab() — contingency table + chi-square
 // independence test.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

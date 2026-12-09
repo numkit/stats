@@ -6,8 +6,8 @@
 // method, plus the 'Tail' option ('both' default / 'right' / 'left'). The DW
 // statistic was already correct. MATLAB R2025b reference values.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>

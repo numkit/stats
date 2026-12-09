@@ -1,8 +1,8 @@
 // toolboxes/stats/tests/ttest_extras_test.cpp
 // Reference values from MATLAB R2025b probe.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

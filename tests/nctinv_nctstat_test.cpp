@@ -2,7 +2,7 @@
 //
 // Regression guard for nctinv + nctstat.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
 #include <gtest/gtest.h>
 

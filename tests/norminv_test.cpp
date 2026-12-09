@@ -1,7 +1,7 @@
 // toolboxes/stats/tests/norminv_test.cpp
 // norminv. Reference values from MATLAB R2025b.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
 #include <gtest/gtest.h>
 

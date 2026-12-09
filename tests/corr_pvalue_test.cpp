@@ -8,8 +8,8 @@
 // diagonal is 1. MATLAB R2025b reference. (Large-n Spearman uses a
 // t-approximation -- MATLAB's AS 89 -- so only small-n exact is asserted.)
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 class CorrPValueTest : public ::testing::Test

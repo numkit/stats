@@ -4,7 +4,7 @@
 // stats fn; equivalent to cov(X, 'omitrows')). v1 implements 'complete'
 // mode only ('pairwise' is a documented gap).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
 #include <gtest/gtest.h>
 

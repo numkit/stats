@@ -3,8 +3,8 @@
 // Closes: betarnd, binornd, chi2rnd, exprnd, frnd, gamrnd, lognrnd,
 // normrnd, poissrnd, raylrnd, trnd, unidrnd, unifrnd, wblrnd.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

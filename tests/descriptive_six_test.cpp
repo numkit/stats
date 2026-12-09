@@ -2,7 +2,7 @@
 //
 // Regression guard for range / mad / geomean / harmmean / moment / trimmean.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

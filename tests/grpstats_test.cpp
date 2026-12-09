@@ -2,7 +2,7 @@
 //
 // Regression guard for grpstats() — per-group statistics.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

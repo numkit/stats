@@ -3,7 +3,7 @@
 // Regression guard for nearcorr() — nearest correlation matrix
 // (Higham 2002 alternating projections + Dykstra correction).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 #include <cmath>

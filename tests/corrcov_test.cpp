@@ -2,7 +2,7 @@
 //
 // Regression guard for corrcov() — correlation matrix from covariance.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
 #include <gtest/gtest.h>
 

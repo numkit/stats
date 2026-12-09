@@ -5,8 +5,8 @@
 // detrend of a complex array removes the trend from the real and imaginary
 // parts separately, then recombines. MATLAB R2025b reference values.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 class DetrendComplexTest : public ::testing::Test

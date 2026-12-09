@@ -5,8 +5,8 @@
 // regression guard. Asserts MATLAB R2025b-correct behaviour.
 
 #include <numkit/stats.hpp>
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

@@ -7,9 +7,9 @@
 // approach reports the FD value (~0.030, 0.098, -1.622) and not
 // MATLAB's analytical ACOV — documented as a known gap.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

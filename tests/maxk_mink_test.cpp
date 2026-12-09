@@ -2,8 +2,8 @@
 // ComparisonMethod real/auto/abs
 // all supported ('abs' added DEEP-PROBE c171).
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

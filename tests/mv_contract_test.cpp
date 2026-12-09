@@ -6,7 +6,7 @@
 
 #include <keel/core.h>
 #include <keel/math.h>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <numkit/core/engine.hpp>
 #include <numkit/stats.hpp>
 #include <gtest/gtest.h>

@@ -2,7 +2,7 @@
 //
 // Regression guard for gevfit — 3-parameter GEV MLE.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 #include <cmath>
 

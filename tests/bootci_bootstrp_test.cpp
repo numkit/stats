@@ -2,7 +2,7 @@
 //
 // Regression guard for bootci / bootstrp (function-handle based).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
 #include <gtest/gtest.h>
 #include <cmath>

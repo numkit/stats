@@ -6,8 +6,8 @@
 // values by inverting the same p-function, and kstest2 via Stephens' corrected
 // asymptotic. The KS statistic was already correct. MATLAB R2025b reference.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 class KstestExactTest : public ::testing::Test

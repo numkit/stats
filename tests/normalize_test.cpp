@@ -4,7 +4,7 @@
 // scale divisor, center reference) — previously parsed-and-ignored, so
 // every method used its default. vs MATLAB R2025b.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
 #include <gtest/gtest.h>
 

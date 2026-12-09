@@ -4,7 +4,7 @@
 // inconsistent / silhouette. One TEST_F per probed contract branch.
 
 #include <keel/core.h>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <numkit/core/engine.hpp>
 #include <numkit/stats.hpp>
 #include <gtest/gtest.h>

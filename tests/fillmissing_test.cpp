@@ -5,7 +5,7 @@
 // processing for the previously-flat 'previous'/'next'/'constant'
 // methods.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
 #include <gtest/gtest.h>
 

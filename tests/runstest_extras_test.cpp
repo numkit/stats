@@ -3,8 +3,8 @@
 // implemented; degenerate-case p-value for all-up sequences still
 // returns NaN, deferred).
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

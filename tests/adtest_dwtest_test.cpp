@@ -4,7 +4,7 @@
 //   adtest — Anderson-Darling normality (estimated parameters)
 //   dwtest — Durbin-Watson first-order autocorrelation
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 #include <cmath>

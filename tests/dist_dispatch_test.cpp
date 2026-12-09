@@ -3,7 +3,7 @@
 // Regression guard for the generic distribution dispatchers cdf/pdf/icdf/random.
 // Expected values from MATLAB R2025b. bugs/stats/distribution-dispatchers.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

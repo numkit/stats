@@ -2,7 +2,7 @@
 //
 // Regression guard for tabulate() — frequency table.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

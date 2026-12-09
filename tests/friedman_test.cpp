@@ -5,7 +5,7 @@
 // nk returns [p, Q, df] (statistic + df), not MATLAB's (tbl, stats); the
 // primary p matches MATLAB exactly.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
 #include <gtest/gtest.h>
 

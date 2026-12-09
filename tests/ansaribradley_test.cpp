@@ -3,7 +3,7 @@
 // Regression guard for ansaribradley — production-grade verification
 // against MATLAB R2025b reference values on deterministic data.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 #include <cmath>

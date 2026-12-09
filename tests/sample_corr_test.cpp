@@ -3,7 +3,7 @@
 // Regression guard for autocorr / crosscorr (Econometrics sample correlation).
 // Expected values from MATLAB R2025b. bugs/stats/autocorr.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

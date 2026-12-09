@@ -1,9 +1,9 @@
 // toolboxes/stats/tests/hygestat_test.cpp
 // Coverage for hygestat (vectorised in sweep 5dd32c38).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

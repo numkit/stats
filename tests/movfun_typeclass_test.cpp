@@ -5,8 +5,8 @@
 // PROMOTES integer/logical to double for these arithmetic moving functions
 // (class NOT preserved). Window 3, endpoints 'shrink'. Bit-exact MATLAB R2025b.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

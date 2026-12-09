@@ -2,7 +2,7 @@
 //
 // Regression guard for filloutliers — outlier detection + replacement.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

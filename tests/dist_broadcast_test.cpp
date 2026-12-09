@@ -25,8 +25,8 @@
 //   - hypergeom   (hygepdf/hygecdf/hygeinv)  — cycle 37 (discrete, 4-operand)
 // MATLAB R2025b reference values.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 class DistBroadcastTest : public ::testing::Test

@@ -3,7 +3,7 @@
 // Regression guards for fitlm, predict, and adftest after moving them from L2
 // runtime/containers.cpp into the L3 stats plugin (consuming L0 TablePayload).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

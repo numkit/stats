@@ -2,7 +2,7 @@
 //
 // Regression guards for the GLM family: glmfit + glmval.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 #include <cmath>

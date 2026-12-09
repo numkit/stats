@@ -5,7 +5,7 @@
 // class gates, median class preservation + missing-value aliases,
 // corrcoef name-value strictness, nan* 'all' flag and single contagion.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
 #include <gtest/gtest.h>
 

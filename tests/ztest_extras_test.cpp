@@ -1,8 +1,8 @@
 // toolboxes/stats/tests/ztest_extras_test.cpp
 // — Name-Value Alpha/Tail parsing.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

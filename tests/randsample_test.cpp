@@ -4,7 +4,7 @@
 // Weights that put all mass on one element make the result deterministic
 // regardless of RNG state, so these are stable. vs MATLAB R2025b.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

@@ -5,8 +5,8 @@
 // row 2 = upper, one column per parameter), reusing the matching *fit CI
 // machinery. Default Alpha = 0.05; an 'Alpha' option is honoured. MATLAB R2025b.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 class MlePciTest : public ::testing::Test

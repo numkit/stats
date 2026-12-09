@@ -3,9 +3,9 @@
 // Tests for B1 (moving stats: mov*, smoothdata, hampel) and B2
 // (descriptive extras: bounds, iqr, maxk, mink, rmse).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <cmath>
 #include <gtest/gtest.h>
 

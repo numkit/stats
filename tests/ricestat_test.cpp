@@ -2,9 +2,9 @@
 // Coverage for ricestat (MATLAB R2025b does not ship it).
 // Reference values from Octave statistics package.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

@@ -5,8 +5,8 @@
 // metrics return NaN (not 1) on a zero-norm / constant row. MATLAB R2025b
 // reference values.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 class PdistMetricsTest : public ::testing::Test

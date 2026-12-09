@@ -7,9 +7,9 @@
 //   per-point support violation → +Inf (not NaN)
 //   x < 0 OK as long as 1 + k*x/sigma > 0
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <keel/math.h>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

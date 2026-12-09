@@ -3,7 +3,7 @@
 // Regression guard for cholcov() — Cholesky-like factor of (possibly
 // singular) covariance matrix.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

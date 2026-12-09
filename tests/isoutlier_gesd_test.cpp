@@ -7,8 +7,8 @@
 // Grubbs-form critical value (handles masking). ThresholdFactor is the
 // significance level (default 0.05). MATLAB R2025b reference values.
 
-#include <numkit/core/standard_engine.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 class IsoutlierGesdTest : public ::testing::Test
