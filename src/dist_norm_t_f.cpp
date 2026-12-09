@@ -7,8 +7,8 @@
 #include <keel/ref.h>
 #include <keel/tuple.h>
 
-#include <numkit/sys/rng.hpp>
-#include <numkit/sys/transform.hpp>
+#include <numkit/sys/rng_context.hpp>
+#include <numkit/value/transform.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/value.hpp>
@@ -99,7 +99,7 @@ inline stem::stats::Moments ncfStatScalar(keel::f64 nu1, keel::f64 nu2, keel::f6
 Value normpdf(const Value &x, const Value &mu, const Value &sigma, keel::Allocator *mr)
 {
     Value hmu, hsig;
-    return sys::mapSameNumelDouble(stem::stats::norm_pdf, mr, "normpdf", x,
+    return numkit::mapSameNumelDouble(stem::stats::norm_pdf, mr, "normpdf", x,
                                      defaultParam(mu, 0.0, mr, hmu),
                                      defaultParam(sigma, 1.0, mr, hsig));
 }
@@ -110,7 +110,7 @@ Value normcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     bool upper = false;
     const keel::ArrayRef<Value> a = stripUpper(opts, upper);
     Value hmu, hsig;
-    Value out = sys::mapSameNumelDouble(stem::stats::norm_cdf, mr, "normcdf", x,
+    Value out = numkit::mapSameNumelDouble(stem::stats::norm_cdf, mr, "normcdf", x,
                                         optParam(a, 0u, 0.0, mr, hmu),
                                         optParam(a, 1u, 1.0, mr, hsig));
     if (upper) detail::applyUpperComplementInPlace(out);
@@ -123,7 +123,7 @@ Value norminv(const Value &p, const Value &mu, const Value &sigma,
     (void)pcov;
     (void)alpha;
     Value hmu, hsig;
-    return sys::mapSameNumelDouble(stem::stats::norm_inv, mr, "norminv", p,
+    return numkit::mapSameNumelDouble(stem::stats::norm_inv, mr, "norminv", p,
                                      defaultParam(mu, 0.0, mr, hmu),
                                      defaultParam(sigma, 1.0, mr, hsig));
 }
@@ -156,19 +156,19 @@ Value normstat(const Value &mu, const Value &sigma, keel::Allocator *mr)
 
 Value chi2pdf(const Value &x, const Value &v, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::chi2_pdf, mr, "chi2pdf", x, v);
+    return numkit::mapSameNumelDouble(stem::stats::chi2_pdf, mr, "chi2pdf", x, v);
 }
 
 Value chi2cdf(const Value &x, const Value &v, const Value &flag, keel::Allocator *mr)
 {
-    Value out = sys::mapSameNumelDouble(stem::stats::chi2_cdf, mr, "chi2cdf", x, v);
+    Value out = numkit::mapSameNumelDouble(stem::stats::chi2_cdf, mr, "chi2cdf", x, v);
     if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value chi2inv(const Value &p, const Value &v, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::chi2_inv, mr, "chi2inv", p, v);
+    return numkit::mapSameNumelDouble(stem::stats::chi2_inv, mr, "chi2inv", p, v);
 }
 
 Value chi2rnd(const Value &v, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
@@ -200,19 +200,19 @@ Value chi2stat(const Value &v, keel::Allocator *mr)
 
 Value tpdf(const Value &x, const Value &nu, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::t_pdf, mr, "tpdf", x, nu);
+    return numkit::mapSameNumelDouble(stem::stats::t_pdf, mr, "tpdf", x, nu);
 }
 
 Value tcdf(const Value &x, const Value &nu, const Value &flag, keel::Allocator *mr)
 {
-    Value out = sys::mapSameNumelDouble(stem::stats::t_cdf, mr, "tcdf", x, nu);
+    Value out = numkit::mapSameNumelDouble(stem::stats::t_cdf, mr, "tcdf", x, nu);
     if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value tinv(const Value &p, const Value &nu, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::t_inv, mr, "tinv", p, nu);
+    return numkit::mapSameNumelDouble(stem::stats::t_inv, mr, "tinv", p, nu);
 }
 
 Value trnd(const Value &nu, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
@@ -243,19 +243,19 @@ Value tstat(const Value &nu, keel::Allocator *mr)
 
 Value nctpdf(const Value &x, const Value &nu, const Value &delta, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::nct_pdf, mr, "nctpdf", x, nu, delta);
+    return numkit::mapSameNumelDouble(stem::stats::nct_pdf, mr, "nctpdf", x, nu, delta);
 }
 
 Value nctcdf(const Value &x, const Value &nu, const Value &delta, const Value &flag, keel::Allocator *mr)
 {
-    Value out = sys::mapSameNumelDouble(stem::stats::nct_cdf, mr, "nctcdf", x, nu, delta);
+    Value out = numkit::mapSameNumelDouble(stem::stats::nct_cdf, mr, "nctcdf", x, nu, delta);
     if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value nctinv(const Value &p, const Value &nu, const Value &delta, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::nct_inv, mr, "nctinv", p, nu, delta);
+    return numkit::mapSameNumelDouble(stem::stats::nct_inv, mr, "nctinv", p, nu, delta);
 }
 
 void nctstat(const Value &nu, const Value &delta, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
@@ -287,19 +287,19 @@ Value nctrnd(const Value &nu, const Value &delta, keel::ArrayRef<Value> opts,
 
 Value fpdf(const Value &x, const Value &v1, const Value &v2, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::f_pdf, mr, "fpdf", x, v1, v2);
+    return numkit::mapSameNumelDouble(stem::stats::f_pdf, mr, "fpdf", x, v1, v2);
 }
 
 Value fcdf(const Value &x, const Value &v1, const Value &v2, const Value &flag, keel::Allocator *mr)
 {
-    Value out = sys::mapSameNumelDouble(stem::stats::f_cdf, mr, "fcdf", x, v1, v2);
+    Value out = numkit::mapSameNumelDouble(stem::stats::f_cdf, mr, "fcdf", x, v1, v2);
     if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value finv(const Value &p, const Value &v1, const Value &v2, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::f_inv, mr, "finv", p, v1, v2);
+    return numkit::mapSameNumelDouble(stem::stats::f_inv, mr, "finv", p, v1, v2);
 }
 
 Value frnd(const Value &v1, const Value &v2, keel::ArrayRef<Value> opts,
@@ -333,20 +333,20 @@ Value fstat(const Value &v1, const Value &v2, keel::Allocator *mr)
 
 Value ncfpdf(const Value &x, const Value &v1, const Value &v2, const Value &delta, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::ncf_pdf, mr, "ncfpdf", x, v1, v2, delta);
+    return numkit::mapSameNumelDouble(stem::stats::ncf_pdf, mr, "ncfpdf", x, v1, v2, delta);
 }
 
 Value ncfcdf(const Value &x, const Value &v1, const Value &v2, const Value &delta,
              const Value &flag, keel::Allocator *mr)
 {
-    Value out = sys::mapSameNumelDouble(stem::stats::ncf_cdf, mr, "ncfcdf", x, v1, v2, delta);
+    Value out = numkit::mapSameNumelDouble(stem::stats::ncf_cdf, mr, "ncfcdf", x, v1, v2, delta);
     if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value ncfinv(const Value &p, const Value &v1, const Value &v2, const Value &delta, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::ncf_inv, mr, "ncfinv", p, v1, v2, delta);
+    return numkit::mapSameNumelDouble(stem::stats::ncf_inv, mr, "ncfinv", p, v1, v2, delta);
 }
 
 void ncfstat(const Value &v1, const Value &v2, const Value &delta,

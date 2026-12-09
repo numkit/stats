@@ -14,7 +14,7 @@
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/string.h>
-#include <numkit/sys/coercions.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -366,7 +366,7 @@ Value mvnpdf(const Value &x, const Value &mu, const Value &sigma, keel::Allocato
     if (err.code == keel::ErrorCode::Singular)
         fail("mvnpdf", pages > 1u ? "badMatrixSigmaMultiple" : "badMatrixSigma",
              "mvnpdf: SIGMA must be a square, symmetric, positive semi-definite matrix.");
-    return sys::narrowDoubleToSingleIf(out, single, mr);
+    return numkit::narrowDoubleToSingleIf(out, single, mr);
 }
 
 void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value &t,
@@ -459,11 +459,11 @@ void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value
             if (err.is_err()) fail("mvnrnd", "badCovariance2DPos", "mvnrnd: SIGMA must be positive semi-definite.");
         }
 
-        if (!outs.empty()) outs[0] = sys::narrowDoubleToSingleIf(outR, single, mr);
+        if (!outs.empty()) outs[0] = numkit::narrowDoubleToSingleIf(outR, single, mr);
         if (wantT) {
             Value outT = Value::matrix(rankOut, d, ValueType::DOUBLE, mr);
             if (rankOut > 0u) keel::copy_n(tOut.data(), rankOut * d, outT.doubleDataMut());
-            outs[1] = sys::narrowDoubleToSingleIf(outT, single, mr);
+            outs[1] = numkit::narrowDoubleToSingleIf(outT, single, mr);
         }
         return;
     }
@@ -513,8 +513,8 @@ void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value
                 keel::copy_n(tPage.data() + j * rankP, rankP, outT.doubleDataMut() + p * d * d + j * d);
         });
     });
-    if (!outs.empty()) outs[0] = sys::narrowDoubleToSingleIf(outR, single, mr);
-    if (wantT) outs[1] = sys::narrowDoubleToSingleIf(outT, single, mr);
+    if (!outs.empty()) outs[0] = numkit::narrowDoubleToSingleIf(outR, single, mr);
+    if (wantT) outs[1] = numkit::narrowDoubleToSingleIf(outT, single, mr);
 }
 
 Value mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value &t,
@@ -612,7 +612,7 @@ Value mvncdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         {}, scratch.allocator());
     if (err.is_err())
         fail("mvncdf", "badMatrixSigma", "mvncdf: SIGMA must be symmetric positive semi-definite.");
-    return sys::narrowDoubleToSingleIf(out, single, mr);
+    return numkit::narrowDoubleToSingleIf(out, single, mr);
 }
 
 Value mvtrnd(const Value &c, const Value &df, const Value &cases,
@@ -641,7 +641,7 @@ Value mvtrnd(const Value &c, const Value &df, const Value &cases,
 
     const bool single = (c.type() == ValueType::SINGLE) || (df.type() == ValueType::SINGLE);
     if (n == 0u || m1 == 0u)
-        return sys::narrowDoubleToSingleIf(Value::matrix(n, m1, ValueType::DOUBLE, mr), single, mr);
+        return numkit::narrowDoubleToSingleIf(Value::matrix(n, m1, ValueType::DOUBLE, mr), single, mr);
 
     detail::LocalRngBridge rngBridge(rng);
     const keel::MatRef<keel::f64> cRef(c.viewDouble(scratch), m1, m1);
@@ -651,7 +651,7 @@ Value mvtrnd(const Value &c, const Value &df, const Value &cases,
     if (scalarDf) {
         if (stem::stats::mvtrnd_sample(cRef, dfView[0], n, rngBridge.streams(), outRef, scratch.allocator()).is_err())
             fail("mvtrnd", "badCorrelationSymPos", "mvtrnd: C must be symmetric positive semi-definite.");
-        return sys::narrowDoubleToSingleIf(out, single, mr);
+        return numkit::narrowDoubleToSingleIf(out, single, mr);
     }
 
     keel::Array<keel::usize> rowIdx(n, scratch.allocator());
@@ -665,7 +665,7 @@ Value mvtrnd(const Value &c, const Value &df, const Value &cases,
             fail("mvtrnd", "badCorrelationSymPos", "mvtrnd: C must be symmetric positive semi-definite.");
         keel::for_each(colIdx.as_ref(), [&](keel::usize j) { outRef(r, j) = rowBuf[j]; });
     });
-    return sys::narrowDoubleToSingleIf(out, single, mr);
+    return numkit::narrowDoubleToSingleIf(out, single, mr);
 }
 
 Value mvtcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -738,14 +738,14 @@ Value mvtpdf(const Value &x, const Value &c, const Value &df, keel::Allocator *m
     const bool single = (x.type() == ValueType::SINGLE) || (c.type() == ValueType::SINGLE)
                         || (df.type() == ValueType::SINGLE);
     Value out = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
-    if (n == 0u) return sys::narrowDoubleToSingleIf(out, single, mr);
+    if (n == 0u) return numkit::narrowDoubleToSingleIf(out, single, mr);
     const keel::Error err = stem::stats::mvtpdf_batch(
         keel::MatRef<keel::f64>(x.viewDouble(scratch), n, d),
         keel::MatRef<keel::f64>(c.viewDouble(scratch), d, d),
         dfRef, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n), scratch.allocator());
     if (err.code == keel::ErrorCode::Singular)
         fail("mvtpdf", "badCorrelationSymPos", "mvtpdf: C must be symmetric positive semi-definite.");
-    return sys::narrowDoubleToSingleIf(out, single, mr);
+    return numkit::narrowDoubleToSingleIf(out, single, mr);
 }
 
 Value mnrnd(const Value &n, const Value &p, const Value &m,
@@ -803,11 +803,11 @@ Value mnpdf(const Value &x, const Value &p, keel::Allocator *mr)
 
     const keel::usize mOut = (m == 1u && mm > 1u) ? mm : m;
     Value out = Value::matrix(mOut, 1u, ValueType::DOUBLE, mr);
-    if (m == 0u || mm == 0u) return sys::narrowDoubleToSingleIf(out, single, mr);
+    if (m == 0u || mm == 0u) return numkit::narrowDoubleToSingleIf(out, single, mr);
     (void)stem::stats::mnpdf_batch(
         keel::MatRef<keel::f64>(xv, m, k), keel::MatRef<keel::f64>(pv, mm, kk),
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), mOut), scratch.allocator());
-    return sys::narrowDoubleToSingleIf(out, single, mr);
+    return numkit::narrowDoubleToSingleIf(out, single, mr);
 }
 
 void wishrnd(const Value &sigma, const Value &df, const Value &d,

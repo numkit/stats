@@ -15,7 +15,7 @@
 #include <keel/string.h>
 #include <stem/stats.h>
 
-#include <numkit/sys/coercions.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/slice_iter.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/stats.hpp>
@@ -234,7 +234,7 @@ Value randsample(const Value &nVal, const Value &kVal, keel::ArrayRef<Value> opt
         return popView[keel::as<keel::usize>(ix)];
     }, gathered);
     Value out = numkit::fromBufferDouble(outD, gathered.as_ref(), mr);
-    return (nVal.type() == ValueType::SINGLE) ? sys::narrowDoubleToSingle(out, mr) : out;
+    return (nVal.type() == ValueType::SINGLE) ? numkit::narrowDoubleToSingle(out, mr) : out;
 }
 
 // ── datasample ───────────────────────────────────────────────────────────────

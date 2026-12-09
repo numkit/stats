@@ -8,8 +8,8 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 
-#include <numkit/sys/rng.hpp>
-#include <numkit/sys/transform.hpp>
+#include <numkit/sys/rng_context.hpp>
+#include <numkit/value/transform.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
@@ -210,7 +210,7 @@ Value rnd3(const Value &p1, const Value &p2, const Value &p3,
 Value tlsPdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     requireMinParams(opts, 3u, "pdf");
-    return sys::mapSameNumelDouble(
+    return numkit::mapSameNumelDouble(
         [](keel::f64 xv, keel::f64 mu, keel::f64 sig, keel::f64 nu) {
             return (sig > 0.0) ? (stem::stats::t_pdf((xv - mu) / sig, nu) / sig)
                                : keel::Limits<keel::f64>::quiet_nan();
@@ -223,7 +223,7 @@ Value tlsCdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     bool upper = false;
     const keel::ArrayRef<Value> a = stripUpper(opts, upper);
     requireMinParams(a, 3u, "cdf");
-    Value out = sys::mapSameNumelDouble(
+    Value out = numkit::mapSameNumelDouble(
         [](keel::f64 xv, keel::f64 mu, keel::f64 sig, keel::f64 nu) {
             return (sig > 0.0) ? stem::stats::t_cdf((xv - mu) / sig, nu)
                                : keel::Limits<keel::f64>::quiet_nan();
@@ -236,7 +236,7 @@ Value tlsCdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 Value tlsIcdf(const Value &p, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     requireMinParams(opts, 3u, "icdf");
-    return sys::mapSameNumelDouble(
+    return numkit::mapSameNumelDouble(
         [](keel::f64 pv, keel::f64 mu, keel::f64 sig, keel::f64 nu) {
             return (sig > 0.0) ? (mu + sig * stem::stats::t_inv(pv, nu))
                                : keel::Limits<keel::f64>::quiet_nan();
@@ -248,7 +248,7 @@ Value tlsRnd(const Value &p1, const Value &p2, const Value &p3,
              keel::ArrayRef<Value> sz, sys::RngContext *rng, keel::Allocator *mr)
 {
     Value t = trnd(p3, sz, rng, mr);
-    return sys::mapSameNumelDouble(
+    return numkit::mapSameNumelDouble(
         [](keel::f64 y, keel::f64 mu, keel::f64 sig) {
             return (sig >= 0.0) ? (mu + sig * y) : keel::Limits<keel::f64>::quiet_nan();
         },
@@ -471,7 +471,7 @@ inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
 
     if (op == "pdf") {
         Value base = evalStructBase(spec, nparams, p1, p2, p3, "pdf", xVal, false, mr);
-        return sys::mapSameNumelDouble(
+        return numkit::mapSameNumelDouble(
             [tLo, tHi, normZ](keel::f64 xi, keel::f64 yi) {
                 return (xi < tLo || xi > tHi) ? 0.0 : (yi / normZ);
             },
@@ -479,7 +479,7 @@ inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
     }
     if (op == "cdf") {
         Value base = evalStructBase(spec, nparams, p1, p2, p3, "cdf", xVal, false, mr);
-        Value out = sys::mapSameNumelDouble(
+        Value out = numkit::mapSameNumelDouble(
             [tLo, tHi, pl, normZ](keel::f64 xi, keel::f64 fi) {
                 if (keel::is_nan(xi) || keel::is_nan(fi)) return keel::Limits<keel::f64>::quiet_nan();
                 if (xi <= tLo) return 0.0;
@@ -490,7 +490,7 @@ inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
         if (upper) detail::applyUpperComplementInPlace(out);
         return out;
     }
-    Value pScaled = sys::mapUnaryDouble(
+    Value pScaled = numkit::mapUnaryDouble(
         xVal,
         [pl, pu](keel::f64 pi) {
             return (pi < 0.0 || pi > 1.0) ? keel::Limits<keel::f64>::quiet_nan()

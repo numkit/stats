@@ -16,7 +16,7 @@
 #include <keel/vmath.h>
 #include <stem/stats.h>
 
-#include <numkit/sys/coercions.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/slice_iter.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/stats.hpp>
@@ -206,7 +206,7 @@ Value pdist(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
                         0, 0, "pdist", "", "numkit:pdist:singular");
         }
     }
-    return (x.type() == ValueType::SINGLE) ? sys::narrowDoubleToSingle(out, mr) : out;
+    return (x.type() == ValueType::SINGLE) ? numkit::narrowDoubleToSingle(out, mr) : out;
 }
 
 // ── pdist2 ───────────────────────────────────────────────────────────────────

@@ -12,7 +12,7 @@
 #include <keel/string.h>
 #include <keel/vmath.h>
 #include <numkit/stats.hpp>
-#include <numkit/sys/coercions.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/arg_parser.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
@@ -556,7 +556,7 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
                          : Value::matrixUninit(r, c, ValueType::DOUBLE, mr);
     if (outComplex) {
         keel::vmath::pack_complex(outRe.data(), outIm.data(), B.complexDataMut(), nA);
-        B = sys::narrowDoubleToSingleIf(keel::move(B), wantSingleOut, mr);
+        B = numkit::narrowDoubleToSingleIf(keel::move(B), wantSingleOut, mr);
     } else if (single) {
         keel::vmath::convert<keel::f64, keel::f32>(outRe.data(), B.singleDataMut(), nA);
     } else {
@@ -835,7 +835,7 @@ Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     const bool hasExplicitBp = bpLogical || !bp.empty();
 
     Value out = Value::forDims(d, complex ? ValueType::COMPLEX : single ? ValueType::SINGLE : ValueType::DOUBLE, mr);
-    if (a.numel() == 0u) return sys::narrowDoubleToSingleIf(keel::move(out), single, mr);
+    if (a.numel() == 0u) return numkit::narrowDoubleToSingleIf(keel::move(out), single, mr);
 
     const Dims runDims(isRow ? 1u : nLen, isRow ? nLen : nCols);
     auto runDetrend = [&](keel::ArrayRef<keel::f64> srcRe, keel::MutArrayRef<keel::f64> dstRe) {
@@ -855,7 +855,7 @@ Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         runDetrend(inRe.as_ref(), outRe.as_mut_ref());
         runDetrend(inIm.as_ref(), outIm.as_mut_ref());
         keel::vmath::pack_complex(outRe.data(), outIm.data(), out.complexDataMut(), total);
-        return sys::narrowDoubleToSingleIf(keel::move(out), single, mr);
+        return numkit::narrowDoubleToSingleIf(keel::move(out), single, mr);
     } else if (single) {
         const keel::usize total = a.numel();
         keel::Array<keel::f64> outRe(total, scratch.allocator());

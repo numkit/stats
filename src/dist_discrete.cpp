@@ -7,8 +7,8 @@
 #include <keel/ref.h>
 #include <keel/tuple.h>
 
-#include <numkit/sys/rng.hpp>
-#include <numkit/sys/transform.hpp>
+#include <numkit/sys/rng_context.hpp>
+#include <numkit/value/transform.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/value.hpp>
@@ -37,19 +37,19 @@ inline void emitStatPair(keel::Tuple<Value, Value> pair, keel::MutArrayRef<Value
 
 Value poisspdf(const Value &x, const Value &lambda, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::poiss_pdf, mr, "poisspdf", x, lambda);
+    return numkit::mapSameNumelDouble(stem::stats::poiss_pdf, mr, "poisspdf", x, lambda);
 }
 
 Value poisscdf(const Value &x, const Value &lambda, const Value &flag, keel::Allocator *mr)
 {
-    Value out = sys::mapSameNumelDouble(stem::stats::poiss_cdf, mr, "poisscdf", x, lambda);
+    Value out = numkit::mapSameNumelDouble(stem::stats::poiss_cdf, mr, "poisscdf", x, lambda);
     if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value poissinv(const Value &p, const Value &lambda, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::poiss_inv, mr, "poissinv", p, lambda);
+    return numkit::mapSameNumelDouble(stem::stats::poiss_inv, mr, "poissinv", p, lambda);
 }
 
 Value poissrnd(const Value &lambda, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
@@ -80,19 +80,19 @@ Value poisstat(const Value &lambda, keel::Allocator *mr)
 
 Value binopdf(const Value &x, const Value &n, const Value &p, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::bino_pdf, mr, "binopdf", x, n, p);
+    return numkit::mapSameNumelDouble(stem::stats::bino_pdf, mr, "binopdf", x, n, p);
 }
 
 Value binocdf(const Value &x, const Value &n, const Value &p, const Value &flag, keel::Allocator *mr)
 {
-    Value out = sys::mapSameNumelDouble(stem::stats::bino_cdf, mr, "binocdf", x, n, p);
+    Value out = numkit::mapSameNumelDouble(stem::stats::bino_cdf, mr, "binocdf", x, n, p);
     if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value binoinv(const Value &y, const Value &n, const Value &p, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::bino_inv, mr, "binoinv", y, n, p);
+    return numkit::mapSameNumelDouble(stem::stats::bino_inv, mr, "binoinv", y, n, p);
 }
 
 Value binornd(const Value &n, const Value &p, keel::ArrayRef<Value> opts,
@@ -124,19 +124,19 @@ Value binostat(const Value &n, const Value &p, keel::Allocator *mr)
 
 Value unidpdf(const Value &x, const Value &n, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::unid_pdf, mr, "unidpdf", x, n);
+    return numkit::mapSameNumelDouble(stem::stats::unid_pdf, mr, "unidpdf", x, n);
 }
 
 Value unidcdf(const Value &x, const Value &n, const Value &flag, keel::Allocator *mr)
 {
-    Value out = sys::mapSameNumelDouble(stem::stats::unid_cdf, mr, "unidcdf", x, n);
+    Value out = numkit::mapSameNumelDouble(stem::stats::unid_cdf, mr, "unidcdf", x, n);
     if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value unidinv(const Value &p, const Value &n, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::unid_inv, mr, "unidinv", p, n);
+    return numkit::mapSameNumelDouble(stem::stats::unid_inv, mr, "unidinv", p, n);
 }
 
 Value unidrnd(const Value &n, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
@@ -169,19 +169,19 @@ Value unidstat(const Value &n, keel::Allocator *mr)
 
 Value geopdf(const Value &x, const Value &p, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::geo_pdf, mr, "geopdf", x, p);
+    return numkit::mapSameNumelDouble(stem::stats::geo_pdf, mr, "geopdf", x, p);
 }
 
 Value geocdf(const Value &x, const Value &p, const Value &flag, keel::Allocator *mr)
 {
-    Value out = sys::mapSameNumelDouble(stem::stats::geo_cdf, mr, "geocdf", x, p);
+    Value out = numkit::mapSameNumelDouble(stem::stats::geo_cdf, mr, "geocdf", x, p);
     if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value geoinv(const Value &q, const Value &p, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::geo_inv, mr, "geoinv", q, p);
+    return numkit::mapSameNumelDouble(stem::stats::geo_inv, mr, "geoinv", q, p);
 }
 
 Value geornd(const Value &p, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
@@ -212,19 +212,19 @@ Value geostat(const Value &p, keel::Allocator *mr)
 
 Value nbinpdf(const Value &x, const Value &r, const Value &p, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::nbin_pdf, mr, "nbinpdf", x, r, p);
+    return numkit::mapSameNumelDouble(stem::stats::nbin_pdf, mr, "nbinpdf", x, r, p);
 }
 
 Value nbincdf(const Value &x, const Value &r, const Value &p, const Value &flag, keel::Allocator *mr)
 {
-    Value out = sys::mapSameNumelDouble(stem::stats::nbin_cdf, mr, "nbincdf", x, r, p);
+    Value out = numkit::mapSameNumelDouble(stem::stats::nbin_cdf, mr, "nbincdf", x, r, p);
     if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value nbininv(const Value &y, const Value &r, const Value &p, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::nbin_inv, mr, "nbininv", y, r, p);
+    return numkit::mapSameNumelDouble(stem::stats::nbin_inv, mr, "nbininv", y, r, p);
 }
 
 Value nbinrnd(const Value &r, const Value &p, keel::ArrayRef<Value> opts,
@@ -256,20 +256,20 @@ Value nbinstat(const Value &r, const Value &p, keel::Allocator *mr)
 
 Value hygepdf(const Value &x, const Value &m, const Value &k, const Value &n, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::hyge_pdf, mr, "hygepdf", x, m, k, n);
+    return numkit::mapSameNumelDouble(stem::stats::hyge_pdf, mr, "hygepdf", x, m, k, n);
 }
 
 Value hygecdf(const Value &x, const Value &m, const Value &k, const Value &n,
               const Value &flag, keel::Allocator *mr)
 {
-    Value out = sys::mapSameNumelDouble(stem::stats::hyge_cdf, mr, "hygecdf", x, m, k, n);
+    Value out = numkit::mapSameNumelDouble(stem::stats::hyge_cdf, mr, "hygecdf", x, m, k, n);
     if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value hygeinv(const Value &p, const Value &m, const Value &k, const Value &n, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::hyge_inv, mr, "hygeinv", p, m, k, n);
+    return numkit::mapSameNumelDouble(stem::stats::hyge_inv, mr, "hygeinv", p, m, k, n);
 }
 
 Value hygernd(const Value &m, const Value &k, const Value &n, keel::ArrayRef<Value> opts,

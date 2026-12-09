@@ -7,8 +7,8 @@
 #include <keel/ref.h>
 #include <keel/tuple.h>
 
-#include <numkit/sys/rng.hpp>
-#include <numkit/sys/transform.hpp>
+#include <numkit/sys/rng_context.hpp>
+#include <numkit/value/transform.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/value.hpp>
@@ -70,21 +70,21 @@ inline void emitStatPair(keel::Tuple<Value, Value> pair, keel::MutArrayRef<Value
 
 Value betapdf(const Value &x, const Value &a, const Value &b, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::beta_pdf, mr, "betapdf", x, a, b);
+    return numkit::mapSameNumelDouble(stem::stats::beta_pdf, mr, "betapdf", x, a, b);
 }
 
 Value betacdf(const Value &x, const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     bool upper = false;
     (void)stripUpper(opts, upper);
-    Value out = sys::mapSameNumelDouble(stem::stats::beta_cdf, mr, "betacdf", x, a, b);
+    Value out = numkit::mapSameNumelDouble(stem::stats::beta_cdf, mr, "betacdf", x, a, b);
     if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
 Value betainv(const Value &p, const Value &a, const Value &b, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::beta_inv, mr, "betainv", p, a, b);
+    return numkit::mapSameNumelDouble(stem::stats::beta_inv, mr, "betainv", p, a, b);
 }
 
 Value betarnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts,
@@ -116,7 +116,7 @@ Value betastat(const Value &a, const Value &b, keel::Allocator *mr)
 
 Value gampdf(const Value &x, const Value &a, const Value &b, keel::Allocator *mr)
 {
-    return sys::mapSameNumelDouble(stem::stats::gam_pdf, mr, "gampdf", x, a, b);
+    return numkit::mapSameNumelDouble(stem::stats::gam_pdf, mr, "gampdf", x, a, b);
 }
 
 Value gamcdf(const Value &x, const Value &a, const Value &b,
@@ -134,7 +134,7 @@ Value gamcdf(const Value &x, const Value &a, const Value &b,
     }
     Value hb;
     const Value &bVal = bIsUpper ? (hb = Value::scalar(1.0, mr), hb) : defaultParam(b, 1.0, mr, hb);
-    Value out = sys::mapSameNumelDouble(stem::stats::gam_cdf, mr, "gamcdf", x, a, bVal);
+    Value out = numkit::mapSameNumelDouble(stem::stats::gam_cdf, mr, "gamcdf", x, a, bVal);
     if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
@@ -144,7 +144,7 @@ Value gaminv(const Value &p, const Value &a, const Value &b,
 {
     (void)pcov;
     (void)alpha;
-    return sys::mapSameNumelDouble(stem::stats::gam_inv, mr, "gaminv", p, a, b);
+    return numkit::mapSameNumelDouble(stem::stats::gam_inv, mr, "gaminv", p, a, b);
 }
 
 Value gamrnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts,
@@ -196,7 +196,7 @@ Value gamstat(const Value &a, const Value &b, keel::Allocator *mr)
 Value exppdf(const Value &x, const Value &mu, keel::Allocator *mr)
 {
     Value hmu;
-    return sys::mapSameNumelDouble(stem::stats::exp_pdf, mr, "exppdf", x, defaultParam(mu, 1.0, mr, hmu));
+    return numkit::mapSameNumelDouble(stem::stats::exp_pdf, mr, "exppdf", x, defaultParam(mu, 1.0, mr, hmu));
 }
 
 Value expcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -205,7 +205,7 @@ Value expcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     bool upper = false;
     const keel::ArrayRef<Value> a = stripUpper(opts, upper);
     Value hmu;
-    Value out = sys::mapSameNumelDouble(stem::stats::exp_cdf, mr, "expcdf", x,
+    Value out = numkit::mapSameNumelDouble(stem::stats::exp_cdf, mr, "expcdf", x,
                                         optParam(a, 0u, 1.0, mr, hmu));
     if (upper) detail::applyUpperComplementInPlace(out);
     return out;
@@ -216,7 +216,7 @@ Value expinv(const Value &p, const Value &mu, const Value &pcov, const Value &al
     (void)pcov;
     (void)alpha;
     Value hmu;
-    return sys::mapSameNumelDouble(stem::stats::exp_inv, mr, "expinv", p, defaultParam(mu, 1.0, mr, hmu));
+    return numkit::mapSameNumelDouble(stem::stats::exp_inv, mr, "expinv", p, defaultParam(mu, 1.0, mr, hmu));
 }
 
 Value exprnd(const Value &mu, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::Allocator *mr)
@@ -250,7 +250,7 @@ Value expstat(const Value &mu, keel::Allocator *mr)
 Value lognpdf(const Value &x, const Value &mu, const Value &sigma, keel::Allocator *mr)
 {
     Value hmu, hsig;
-    return sys::mapSameNumelDouble(stem::stats::logn_pdf, mr, "lognpdf", x,
+    return numkit::mapSameNumelDouble(stem::stats::logn_pdf, mr, "lognpdf", x,
                                      defaultParam(mu, 0.0, mr, hmu),
                                      defaultParam(sigma, 1.0, mr, hsig));
 }
@@ -261,7 +261,7 @@ Value logncdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     bool upper = false;
     const keel::ArrayRef<Value> a = stripUpper(opts, upper);
     Value hmu, hsig;
-    Value out = sys::mapSameNumelDouble(stem::stats::logn_cdf, mr, "logncdf", x,
+    Value out = numkit::mapSameNumelDouble(stem::stats::logn_cdf, mr, "logncdf", x,
                                         optParam(a, 0u, 0.0, mr, hmu),
                                         optParam(a, 1u, 1.0, mr, hsig));
     if (upper) detail::applyUpperComplementInPlace(out);
@@ -274,7 +274,7 @@ Value logninv(const Value &p, const Value &mu, const Value &sigma,
     (void)pcov;
     (void)alpha;
     Value hmu, hsig;
-    return sys::mapSameNumelDouble(stem::stats::logn_inv, mr, "logninv", p,
+    return numkit::mapSameNumelDouble(stem::stats::logn_inv, mr, "logninv", p,
                                      defaultParam(mu, 0.0, mr, hmu),
                                      defaultParam(sigma, 1.0, mr, hsig));
 }
@@ -312,7 +312,7 @@ Value lognstat(const Value &mu, const Value &sigma, keel::Allocator *mr)
 Value wblpdf(const Value &x, const Value &a, const Value &b, keel::Allocator *mr)
 {
     Value ha, hb;
-    return sys::mapSameNumelDouble(stem::stats::wbl_pdf, mr, "wblpdf", x,
+    return numkit::mapSameNumelDouble(stem::stats::wbl_pdf, mr, "wblpdf", x,
                                      defaultParam(a, 1.0, mr, ha),
                                      defaultParam(b, 1.0, mr, hb));
 }
@@ -323,7 +323,7 @@ Value wblcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     bool upper = false;
     const keel::ArrayRef<Value> s = stripUpper(opts, upper);
     Value ha, hb;
-    Value out = sys::mapSameNumelDouble(stem::stats::wbl_cdf, mr, "wblcdf", x,
+    Value out = numkit::mapSameNumelDouble(stem::stats::wbl_cdf, mr, "wblcdf", x,
                                         optParam(s, 0u, 1.0, mr, ha),
                                         optParam(s, 1u, 1.0, mr, hb));
     if (upper) detail::applyUpperComplementInPlace(out);
@@ -336,7 +336,7 @@ Value wblinv(const Value &p, const Value &a, const Value &b,
     (void)pcov;
     (void)alpha;
     Value ha, hb;
-    return sys::mapSameNumelDouble(stem::stats::wbl_inv, mr, "wblinv", p,
+    return numkit::mapSameNumelDouble(stem::stats::wbl_inv, mr, "wblinv", p,
                                      defaultParam(a, 1.0, mr, ha),
                                      defaultParam(b, 1.0, mr, hb));
 }

@@ -10,7 +10,7 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 #include <keel/vmath.h>
-#include <numkit/sys/coercions.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/slice_iter.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
@@ -487,9 +487,9 @@ OutlierResult executeIsOutlier(const Value &a, OutlierPlan &p, bool wantThreshol
     out.hi = keel::move(hiM);
     out.center = keel::move(ceM);
     if (wantThresholds && a.type() == ValueType::SINGLE) {
-        out.lo = sys::narrowDoubleToSingle(out.lo, mr);
-        out.hi = sys::narrowDoubleToSingle(out.hi, mr);
-        out.center = sys::narrowDoubleToSingle(out.center, mr);
+        out.lo = numkit::narrowDoubleToSingle(out.lo, mr);
+        out.hi = numkit::narrowDoubleToSingle(out.hi, mr);
+        out.center = numkit::narrowDoubleToSingle(out.center, mr);
     }
     return out;
 }

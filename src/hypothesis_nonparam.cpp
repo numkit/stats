@@ -3,7 +3,7 @@
 #include "stats_internal.hpp"
 #include <numkit/stats.hpp>
 
-#include <numkit/sys/coercions.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/arg_parser.hpp>
 #include <numkit/value/argcheck.hpp>
