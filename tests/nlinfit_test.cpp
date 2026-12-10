@@ -63,6 +63,29 @@ TEST_F(NlinfitTest, MSEDefinitionMatches)
     EXPECT_LT(evalScalar("err"), 1e-12);
 }
 
+TEST_F(NlinfitTest, RowBeta0PreservesShapeAndAcceptsOptionsAndFuncName)
+{
+    eval("x = (1:10)';"
+         "y = 2.0 * x + 1.0;"
+         "fun = @(b, x) b(1) * x + b(2);"
+         "beta_row = nlinfit(x, y, fun, [0.5, 0.5], []);"
+         "opts = struct('MaxIter', 100, 'TolFun', 1e-10, 'TolX', 1e-10);"
+         "beta_opts = nlinfit(x, y, fun, [0.5, 0.5], opts);"
+         "w = ones(10, 1);"
+         "[beta_w, Rw] = nlinfit(x, y, fun, [0.5; 0.5], 'Weights', w);"
+         "function yhat = nl_lin_mod(b, x)\n  yhat = b(1) * x + b(2);\nend\n"
+         "beta_name = nlinfit(x, y, 'nl_lin_mod', [0.5; 0.5]);");
+    EXPECT_EQ(static_cast<int>(evalScalar("size(beta_row, 1)")), 1);
+    EXPECT_EQ(static_cast<int>(evalScalar("size(beta_row, 2)")), 2);
+    EXPECT_NEAR(evalScalar("beta_row(1)"), 2.0, 1e-6);
+    EXPECT_NEAR(evalScalar("beta_row(2)"), 1.0, 1e-6);
+    EXPECT_NEAR(evalScalar("beta_opts(1)"), 2.0, 1e-6);
+    EXPECT_NEAR(evalScalar("beta_w(1)"), 2.0, 1e-6);
+    EXPECT_EQ(static_cast<int>(evalScalar("numel(Rw)")), 10);
+    EXPECT_NEAR(evalScalar("beta_name(1)"), 2.0, 1e-6);
+    EXPECT_NEAR(evalScalar("beta_name(2)"), 1.0, 1e-6);
+}
+
 // ── nlparci ─────────────────────────────────────────────────────────
 
 TEST_F(NlinfitTest, ParciContainsTrueBetaUnderNoise)

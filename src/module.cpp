@@ -264,12 +264,13 @@ constexpr BuiltinEntry kStatsEntries[] = {
     entryMulti<"gplike", 2u, 2u, 2u, &gplike>(),
     entryMultiOptsCtx<"mle", 1u, 1u, 2u, &mle>(),
     entry<"fitdist", &fitdist, 0u>(),
-    // Cluster Analysis, Dimensionality Reduction & Classification (20)
+    // Cluster Analysis, Dimensionality Reduction & Classification (21)
     entry<"pdist", &pdist, 1u>(),
     entryMultiOpts<"pdist2", 2u, 2u, 2u, &pdist2>(),
     entry<"squareform", &squareform, 1u>(),
     entry<"mahal", &mahal>(),
     entryMultiOptsRng<"kmeans", 2u, 2u, 4u, &kmeans>(),
+    entryMultiRng<"fcm", 2u, 3u, 3u, &fcm>(),
     entry<"evalclusters", &evalclusters, 3u>(),
     entryMultiOptsRng<"kmedoids", 2u, 2u, 6u, &kmedoids>(),
     entryMultiOpts<"dbscan", 3u, 3u, 2u, &dbscan>(),
@@ -361,7 +362,6 @@ constexpr BuiltinEntry kStatsEntries[] = {
 void install(PluginContext &ctx)
 {
     ctx.registerFunctions("stats", keel::ArrayRef<BuiltinEntry>(kStatsEntries));
-    detail::installNlinfitScript(ctx);
 }
 
 } // namespace numkit::stats

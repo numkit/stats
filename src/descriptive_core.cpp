@@ -624,34 +624,27 @@ Value corrcoefFromCovMat(const Value &C, keel::Allocator *mr)
 void computeCorrConfAndP(const Value &R, const Value *MCounts, keel::f64 nConst, keel::f64 alpha,
                          keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    if (outs.size() < 2u) return;
     const keel::usize p = R.dims().rows();
-    const keel::f64 *rd = R.doubleData(), *mc = MCounts ? MCounts->doubleData() : nullptr;
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    if (outs.size() >= 2u) {
-        outs[1] = Value::matrix(p, p, ValueType::DOUBLE, mr);
-        keel::f64 *pd = outs[1].doubleDataMut();
-        eachIndex(p * p, scratch.allocator(), [&](keel::usize k) {
-            const keel::f64 r = rd[k], nij = mc ? mc[k] : nConst;
-            if ((k % p) == (k / p)) pd[k] = keel::is_nan(r) ? keel::kNaN : 1.0;
-            else if (keel::is_nan(r) || nij <= 2.0) pd[k] = keel::kNaN;
-            else if (keel::abs(r) >= 1.0) pd[k] = 0.0;
-            else pd[k] = 2.0 * stem::stats::t_cdf(-keel::abs(r * keel::sqrt((nij - 2.0) / (1.0 - r * r))), nij - 2.0);
-        });
-    }
+    const keel::MatRef<keel::f64> rMat(keel::ArrayRef<keel::f64>(R.doubleData(), p * p), p, p);
+    const keel::MatRef<keel::f64> mcMat = MCounts
+        ? keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(MCounts->doubleData(), p * p), p, p)
+        : keel::MatRef<keel::f64>{};
+    const keel::usize nObs = MCounts ? 0u : keel::as<keel::usize>(keel::max(0.0, nConst));
+
+    outs[1] = Value::matrix(p, p, ValueType::DOUBLE, mr);
+    const keel::MutMatRef<keel::f64> pMat(keel::MutArrayRef<keel::f64>(outs[1].doubleDataMut(), p * p), p, p);
+    keel::MutMatRef<keel::f64> rlMat, ruMat;
     if (outs.size() >= 3u) {
         outs[2] = Value::matrix(p, p, ValueType::DOUBLE, mr);
-        Value RU = Value::matrix(p, p, ValueType::DOUBLE, mr);
-        keel::f64 *rl = outs[2].doubleDataMut(), *ru = RU.doubleDataMut();
-        const keel::f64 zc = stem::stats::norm_inv(1.0 - alpha / 2.0, 0.0, 1.0);
-        eachIndex(p * p, scratch.allocator(), [&](keel::usize k) {
-            const keel::f64 r = rd[k], nij = mc ? mc[k] : nConst;
-            if (keel::is_nan(r)) { rl[k] = ru[k] = keel::kNaN; return; }
-            if (keel::abs(r) >= 1.0) { rl[k] = ru[k] = r; return; }
-            const keel::f64 se = (nij > 3.0) ? (1.0 / keel::sqrt(nij - 3.0)) : keel::Limits<keel::f64>::infinity(), z = keel::atanh(r);
-            rl[k] = keel::tanh(z - zc * se); ru[k] = keel::tanh(z + zc * se);
-        });
-        if (outs.size() >= 4u) outs[3] = keel::move(RU);
+        rlMat = keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(outs[2].doubleDataMut(), p * p), p, p);
     }
+    if (outs.size() >= 4u) {
+        outs[3] = Value::matrix(p, p, ValueType::DOUBLE, mr);
+        ruMat = keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(outs[3].doubleDataMut(), p * p), p, p);
+    }
+    (void)stem::stats::corr_pearson_stats_matrix(
+        rMat, mcMat, nObs, alpha, stem::stats::CorrTail::Both, true, pMat, rlMat, ruMat);
 }
 
 keel::usize countCompleteRowsMat(keel::MatRef<keel::f64> m, keel::Allocator *alloc)

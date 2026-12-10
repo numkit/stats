@@ -24,9 +24,6 @@
 
 namespace numkit::stats::detail {
 
-/// @brief Register the embedded `.m` wrapper for `nlinfit` when running inside the engine.
-void installNlinfitScript(PluginContext &ctx);
-
 /// @brief Invoke a user callback stored inside a @ref Value via @p ctx.
 inline Value invokeCallbackScalar(PluginContext *ctx,
                                   const Value &fnVal,

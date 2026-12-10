@@ -77,6 +77,8 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
     if (s == "log" || s == "exp") return stem::stats::GlmLink::Log;
     if (s == "reciprocal") return stem::stats::GlmLink::Reciprocal;
     if (s == "probit") return stem::stats::GlmLink::Probit;
+    if (s == "comploglog") return stem::stats::GlmLink::ComplLogLog;
+    if (s == "loglog") return stem::stats::GlmLink::LogLog;
     throw Error(keel::format("{}: unrecognized link '{}'", fnName, raw),
                 0, 0, fnName, "", keel::format("numkit:{}:{}", fnName, tag));
 }
@@ -425,97 +427,60 @@ void glmval(const Value &b, const Value &x, const Value &link, keel::ArrayRef<Va
     if (!scalarBeta && b.numel() != wantCoef)
         throw Error("glmval: length(beta) mismatch", 0, 0, "glmval", "", "numkit:glmval:shapeMismatch");
 
-    const auto invLink = [&](keel::f64 eta) -> keel::f64 {
-        if (useCustom) {
-            Value etaVal = Value::scalar(eta, mr);
-            return detail::invokeCallbackScalar(ctx, invHandle, {&etaVal, 1u}, "glmval", mr).toScalar();
-        }
-        switch (lk) {
-        case stem::stats::GlmLink::Identity: return eta;
-        case stem::stats::GlmLink::Logit: return 1.0 / (1.0 + keel::exp(-eta));
-        case stem::stats::GlmLink::Log: return keel::exp(eta);
-        case stem::stats::GlmLink::Reciprocal: return 1.0 / eta;
-        case stem::stats::GlmLink::Probit: return 0.5 * keel::erfc(-eta / keel::sqrt(2.0));
-        }
-        return eta;
-    };
-
     const auto bv = b.viewDouble(scratch), nvv = nv.viewDouble(scratch), offv = offset.viewDouble(scratch);
     const auto xm = xWork.viewMatDouble(scratch);
-    auto nvAt = [&](keel::usize r) { return nv.isScalar() ? nvv[0] : nvv[r]; };
-    auto offAt = [&](keel::usize r) { return offset.isScalar() ? offv[0] : offv[r]; };
+    stem::stats::GlmValOptions gOpts;
+    gOpts.has_constant = isconst;
+    gOpts.simultaneous = simultaneous;
+    gOpts.confidence = clev;
+    gOpts.offset = offv;
+    gOpts.binomial_size = nvv;
 
-    if (scalarBeta && !wantBounds) {
-        Value out = Value::matrix(rows, wantCoef, ValueType::DOUBLE, mr);
-        keel::Array<keel::usize> cellIdx(rows * wantCoef, scratch.allocator());
-        keel::iota(cellIdx.as_mut_ref(), keel::usize{0});
-        keel::for_each(cellIdx.as_ref(), [&](keel::usize idx) {
-            const keel::usize r = idx % rows, j = idx / rows;
-            const keel::f64 xj = (isconst && j == 0u) ? 1.0 : xm.data()[r + (isconst ? j - 1u : j) * rows];
-            out.doubleDataMut()[idx] = nvAt(r) * invLink(bv[0] * xj + offAt(r));
-        });
-        outs[0] = keel::move(out);
-        return;
+    keel::Array<keel::f64> covBuf(scratch.allocator());
+    keel::MatRef<keel::f64> covMat;
+    if (wantBounds) {
+        covBuf.resize(wantCoef * wantCoef, 0.0);
+        if (statsVal.hasField("covb") && statsVal.field("covb").numel() == wantCoef * wantCoef) {
+            keel::copy_n(statsVal.field("covb").viewDouble(scratch).data(), wantCoef * wantCoef, covBuf.data());
+        } else if (statsVal.hasField("se") && statsVal.field("se").numel() == wantCoef) {
+            const auto se = statsVal.field("se").viewDouble(scratch);
+            const bool hasCorr = statsVal.hasField("coeffcorr") && statsVal.field("coeffcorr").numel() == wantCoef * wantCoef;
+            const keel::MatRef<keel::f64> corrMat = hasCorr
+                ? keel::MatRef<keel::f64>(statsVal.field("coeffcorr").viewDouble(scratch), wantCoef, wantCoef)
+                : keel::MatRef<keel::f64>{};
+            keel::MutMatRef<keel::f64> covMut(covBuf.as_mut_ref(), wantCoef, wantCoef);
+            if (!stem::stats::glm_covb_from_se(se, corrMat, covMut).is_ok())
+                throw Error("glmval: STATS needs 'covb' or ('se' and 'coeffcorr')", 0, 0, "glmval", "", "numkit:glmval:needSTATS");
+        } else throw Error("glmval: STATS needs 'covb' or ('se' and 'coeffcorr')", 0, 0, "glmval", "", "numkit:glmval:needSTATS");
+        covMat = keel::MatRef<keel::f64>(covBuf.as_ref(), wantCoef, wantCoef);
+        gOpts.dfe = statsVal.hasField("dfe") ? statsVal.field("dfe").toScalar() : keel::Limits<keel::f64>::infinity();
+        gOpts.estdisp = statsVal.hasField("estdisp") ? (statsVal.field("estdisp").toScalar() != 0.0) : keel::is_finite(gOpts.dfe);
     }
 
-    Value yhat = Value::matrix(rows, 1u, ValueType::DOUBLE, mr);
-    keel::Array<keel::f64> etaVec(rows, 0.0, scratch.allocator());
-    keel::Array<keel::usize> rowIdx(rows, scratch.allocator()), colIdx(cols, scratch.allocator());
-    keel::iota(rowIdx.as_mut_ref(), keel::usize{0});
-    keel::iota(colIdx.as_mut_ref(), keel::usize{0});
-    const keel::usize coefOffset = isconst ? 1u : 0u;
-    keel::for_each(rowIdx.as_ref(), [&](keel::usize r) {
-        const keel::f64 base = (isconst ? bv[0] : 0.0) + offAt(r);
-        const keel::f64 eta = keel::accumulate(colIdx.begin(), colIdx.end(), base, [&](keel::f64 a, keel::usize j) {
-            return a + xm.data()[r + j * rows] * bv[j + coefOffset];
-        });
-        etaVec[r] = eta;
-        yhat.doubleDataMut()[r] = nvAt(r) * invLink(eta);
-    });
-    outs[0] = yhat;
-    if (!wantBounds) return;
+    const keel::usize yCols = (scalarBeta && !wantBounds) ? wantCoef : 1u;
+    Value yhat = Value::matrix(rows, yCols, ValueType::DOUBLE, mr);
+    Value dylo = (outs.size() > 1u) ? Value::matrix(rows, 1u, ValueType::DOUBLE, mr) : Value();
+    Value dyhi = (outs.size() > 2u) ? Value::matrix(rows, 1u, ValueType::DOUBLE, mr) : Value();
+    keel::MutArrayRef<keel::f64> yRef(yhat.doubleDataMut(), rows * yCols);
+    keel::MutArrayRef<keel::f64> dloRef = (outs.size() > 1u)
+        ? keel::MutArrayRef<keel::f64>(dylo.doubleDataMut(), rows) : keel::MutArrayRef<keel::f64>{};
+    keel::MutArrayRef<keel::f64> dhiRef = (outs.size() > 2u)
+        ? keel::MutArrayRef<keel::f64>(dyhi.doubleDataMut(), rows) : keel::MutArrayRef<keel::f64>{};
 
-    keel::Array<keel::f64> covMat(wantCoef * wantCoef, 0.0, scratch.allocator());
-    if (statsVal.hasField("covb") && statsVal.field("covb").numel() == wantCoef * wantCoef) {
-        keel::copy_n(statsVal.field("covb").viewDouble(scratch).data(), wantCoef * wantCoef, covMat.data());
-    } else if (statsVal.hasField("se") && statsVal.field("se").numel() == wantCoef) {
-        const auto se = statsVal.field("se").viewDouble(scratch);
-        const bool hasCorr = statsVal.hasField("coeffcorr") && statsVal.field("coeffcorr").numel() == wantCoef * wantCoef;
-        const auto corr = hasCorr ? statsVal.field("coeffcorr").viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-        keel::Array<keel::usize> mIdx(wantCoef * wantCoef, scratch.allocator());
-        keel::iota(mIdx.as_mut_ref(), keel::usize{0});
-        keel::for_each(mIdx.as_ref(), [&](keel::usize idx) {
-            const keel::usize j = idx % wantCoef, k = idx / wantCoef;
-            covMat[idx] = se[j] * se[k] * (hasCorr ? corr[idx] : (j == k ? 1.0 : 0.0));
-        });
-    } else throw Error("glmval: STATS needs 'covb' or ('se' and 'coeffcorr')", 0, 0, "glmval", "", "numkit:glmval:needSTATS");
+    keel::Error err = keel::Error::ok();
+    if (useCustom) {
+        auto customInv = [&](keel::f64 eta) -> keel::f64 {
+            Value etaVal = Value::scalar(eta, mr);
+            return detail::invokeCallbackScalar(ctx, invHandle, {&etaVal, 1u}, "glmval", mr).toScalar();
+        };
+        err = stem::stats::glmval_custom(bv, xm, customInv, gOpts, covMat, yRef, dloRef, dhiRef);
+    } else {
+        err = stem::stats::glmval(bv, xm, lk, gOpts, covMat, yRef, dloRef, dhiRef);
+    }
+    if (!err.is_ok())
+        throw Error(keel::format("glmval: {}", keel::error_message(err)), 0, 0, "glmval", "", "numkit:glmval:failed");
 
-    const keel::f64 dfe = statsVal.hasField("dfe") ? statsVal.field("dfe").toScalar() : keel::Limits<keel::f64>::infinity();
-    const bool estdisp = statsVal.hasField("estdisp") ? (statsVal.field("estdisp").toScalar() != 0.0) : keel::is_finite(dfe);
-    const keel::f64 alpha = 1.0 - clev, pDf = keel::as<keel::f64>(wantCoef);
-    const keel::f64 crit = !simultaneous
-        ? ((estdisp && keel::is_finite(dfe)) ? stem::stats::t_inv(1.0 - alpha / 2.0, dfe) : stem::stats::norm_inv(1.0 - alpha / 2.0, 0.0, 1.0))
-        : ((estdisp && keel::is_finite(dfe)) ? keel::sqrt(pDf * stem::stats::f_inv(1.0 - alpha, pDf, dfe)) : keel::sqrt(stem::stats::chi2_inv(1.0 - alpha, pDf)));
-
-    Value dylo = Value::matrix(rows, 1u, ValueType::DOUBLE, mr), dyhi = Value::matrix(rows, 1u, ValueType::DOUBLE, mr);
-    keel::Array<keel::f64> xr(wantCoef, 0.0, scratch.allocator());
-    keel::Array<keel::usize> wIdx(wantCoef, scratch.allocator());
-    keel::iota(wIdx.as_mut_ref(), keel::usize{0});
-    keel::for_each(rowIdx.as_ref(), [&](keel::usize r) {
-        if (isconst) xr[0] = 1.0;
-        keel::for_each(colIdx.as_ref(), [&](keel::usize j) { xr[j + coefOffset] = xm.data()[r + j * rows]; });
-        const keel::f64 varEta = keel::accumulate(wIdx.begin(), wIdx.end(), 0.0, [&](keel::f64 acc, keel::usize j) {
-            return acc + xr[j] * keel::accumulate(wIdx.begin(), wIdx.end(), 0.0, [&](keel::f64 s2, keel::usize k) {
-                return s2 + covMat[j + k * wantCoef] * xr[k];
-            });
-        });
-        const keel::f64 seEta = keel::sqrt(keel::max(0.0, varEta));
-        const keel::f64 y1 = nvAt(r) * invLink(etaVec[r] - crit * seEta);
-        const keel::f64 y2 = nvAt(r) * invLink(etaVec[r] + crit * seEta);
-        const keel::f64 yh = yhat.doubleData()[r];
-        dylo.doubleDataMut()[r] = yh - keel::min(y1, y2);
-        dyhi.doubleDataMut()[r] = keel::max(y1, y2) - yh;
-    });
+    outs[0] = keel::move(yhat);
     if (outs.size() > 1u) outs[1] = keel::move(dylo);
     if (outs.size() > 2u) outs[2] = keel::move(dyhi);
 }

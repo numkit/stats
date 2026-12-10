@@ -57,41 +57,6 @@ inline void emitStatPair(keel::Tuple<Value, Value> pair, keel::MutArrayRef<Value
     if (outs.size() >= 2u) outs[1] = keel::move(v);
 }
 
-inline stem::stats::Moments nctStatScalar(keel::f64 nu, keel::f64 delta) noexcept
-{
-    const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
-    if (!(nu > 0.0) || keel::is_nan(delta)) return {nan, nan};
-    if (keel::is_inf(nu)) return {delta, 1.0};
-    keel::f64 m = nan;
-    keel::f64 v = nan;
-    if (nu > 1.0) {
-        const keel::f64 logRatio = keel::lgamma(0.5 * (nu - 1.0)) - keel::lgamma(0.5 * nu);
-        m = delta * keel::sqrt(0.5 * nu) * keel::exp(logRatio);
-    }
-    if (nu > 2.0) {
-        v = nu * (1.0 + delta * delta) / (nu - 2.0) - m * m;
-    }
-    return {m, v};
-}
-
-inline stem::stats::Moments ncfStatScalar(keel::f64 nu1, keel::f64 nu2, keel::f64 delta) noexcept
-{
-    const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
-    if (!(nu1 > 0.0) || !(nu2 > 0.0) || !(delta >= 0.0)) return {nan, nan};
-    keel::f64 m = nan;
-    keel::f64 v = nan;
-    if (nu2 > 2.0) {
-        m = nu2 * (nu1 + delta) / (nu1 * (nu2 - 2.0));
-    }
-    if (nu2 > 4.0) {
-        const keel::f64 ratio = nu2 / nu1;
-        const keel::f64 num = (nu1 + delta) * (nu1 + delta) + (nu1 + 2.0 * delta) * (nu2 - 2.0);
-        const keel::f64 den = (nu2 - 2.0) * (nu2 - 2.0) * (nu2 - 4.0);
-        v = 2.0 * ratio * ratio * num / den;
-    }
-    return {m, v};
-}
-
 } // namespace
 
 // ── Normal ──────────────────────────────────────────────────────────────────
@@ -260,7 +225,7 @@ Value nctinv(const Value &p, const Value &nu, const Value &delta, keel::Allocato
 
 void nctstat(const Value &nu, const Value &delta, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(detail::mapStatPairSameNumel(nctStatScalar, mr, "nctstat", nu, delta), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::nct_stat, mr, "nctstat", nu, delta), outs);
 }
 
 Value nctstat(const Value &nu, const Value &delta, keel::Allocator *mr)
@@ -352,7 +317,7 @@ Value ncfinv(const Value &p, const Value &v1, const Value &v2, const Value &delt
 void ncfstat(const Value &v1, const Value &v2, const Value &delta,
              keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    emitStatPair(detail::mapStatPairSameNumel(ncfStatScalar, mr, "ncfstat", v1, v2, delta), outs);
+    emitStatPair(detail::mapStatPairSameNumel(stem::stats::ncf_stat, mr, "ncfstat", v1, v2, delta), outs);
 }
 
 Value ncfstat(const Value &v1, const Value &v2, const Value &delta, keel::Allocator *mr)

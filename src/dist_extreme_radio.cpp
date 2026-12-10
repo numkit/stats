@@ -101,10 +101,7 @@ Value evrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts,
     return sys::sampleRngSameNumel(
         *rngBridge.active,
         [](sys::RngContext &r, keel::f64 m, keel::f64 s) {
-            if (!(s > 0.0)) return keel::Limits<keel::f64>::quiet_nan();
-            const keel::f64 u = r.genRes53();
-            const keel::f64 safe = (u > 0.0) ? u : keel::Limits<keel::f64>::kMin;
-            return m + s * keel::log(-keel::log(safe));
+            return keel::random::extreme_value_f64(r, m, s);
         },
         opts, mr, "evrnd", mu, sigma);
 }
@@ -208,11 +205,7 @@ Value gprnd(const Value &k, const Value &sigma, const Value &theta, keel::ArrayR
     return sys::sampleRngSameNumel(
         *rngBridge.active,
         [](sys::RngContext &r, keel::f64 pk, keel::f64 ps, keel::f64 pt) {
-            if (!(ps > 0.0)) return keel::Limits<keel::f64>::quiet_nan();
-            keel::f64 u = r.genRes53();
-            if (u <= 0.0) u = keel::Limits<keel::f64>::kMin;
-            return (pk == 0.0) ? (pt - ps * keel::log(u))
-                               : (pt + ps * (keel::pow(u, -pk) - 1.0) / pk);
+            return keel::random::generalized_pareto_f64(r, pk, ps, pt);
         },
         opts, mr, "gprnd", k, sigma, theta);
 }
@@ -269,8 +262,7 @@ Value nakarnd(const Value &mu, const Value &omega, keel::ArrayRef<Value> opts,
     return sys::sampleRngSameNumel(
         *rngBridge.active,
         [](sys::RngContext &r, keel::f64 pm, keel::f64 po) {
-            if (!(pm > 0.0 && po > 0.0)) return keel::Limits<keel::f64>::quiet_nan();
-            return keel::sqrt(keel::random::gamma_f64(r, pm, po / pm));
+            return keel::random::nakagami_f64(r, pm, po);
         },
         opts, mr, "nakarnd", mu, omega);
 }
@@ -328,10 +320,7 @@ Value ricernd(const Value &s, const Value &sigma, keel::ArrayRef<Value> opts,
     return sys::sampleRngSameNumel(
         *rngBridge.active,
         [](sys::RngContext &r, keel::f64 ps, keel::f64 psig) {
-            if (!(ps >= 0.0 && psig > 0.0)) return keel::Limits<keel::f64>::quiet_nan();
-            const keel::f64 a = keel::random::normal_f64(r, ps, psig);
-            const keel::f64 b = keel::random::normal_f64(r, 0.0, psig);
-            return keel::sqrt(a * a + b * b);
+            return keel::random::rician_f64(r, ps, psig);
         },
         opts, mr, "ricernd", s, sigma);
 }
@@ -486,10 +475,7 @@ Value raylrnd(const Value &b, keel::ArrayRef<Value> opts, sys::RngContext *rng, 
     return sys::sampleRngSameNumel(
         *rngBridge.active,
         [](sys::RngContext &r, keel::f64 pb) {
-            if (!(pb > 0.0)) return (pb == 0.0) ? 0.0 : keel::Limits<keel::f64>::quiet_nan();
-            const keel::f64 z1 = r.nextNormal();
-            const keel::f64 z2 = r.nextNormal();
-            return keel::sqrt(z1 * z1 + z2 * z2) * pb;
+            return keel::random::rayleigh_f64(r, pb);
         },
         opts, mr, "raylrnd", b);
 }

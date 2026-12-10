@@ -64,6 +64,7 @@ const std::vector<Case> kBounds = {
     {"exppdf", 2},
     {"expstat", 1},
     {"fcdf", 4},
+    {"fcm", 3},
     {"finv", 3},
     {"fncmb", 4},
     {"fnder", 2},

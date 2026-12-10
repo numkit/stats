@@ -19,6 +19,7 @@
 #include <keel/number.h>
 #include <keel/ref.h>
 #include <keel/string.h>
+#include <keel/vmath.h>
 #include <stem/stats.h>
 
 namespace numkit::stats {
@@ -39,11 +40,11 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
 }
 
 void evalNonlinearModel(PluginContext *ctx, const Value &modelfun, const Value &x,
-                        keel::ArrayRef<keel::f64> beta, keel::usize expectedN,
-                        const char *caller, keel::MutArrayRef<keel::f64> outY,
-                        keel::Allocator *mr)
+                        keel::ArrayRef<keel::f64> beta, const Dims &betaDims,
+                        keel::usize expectedN, const char *caller,
+                        keel::MutArrayRef<keel::f64> outY, keel::Allocator *mr)
 {
-    Value bVal = Value::matrix(beta.size(), 1u, ValueType::DOUBLE, mr);
+    Value bVal = Value::forDimsUninit(betaDims, ValueType::DOUBLE, mr);
     if (!beta.empty()) keel::copy_n(beta.data(), beta.size(), bVal.doubleDataMut());
     const Value callArgs[2] = {bVal, x};
     const Value res = detail::invokeCallbackScalar(
@@ -54,6 +55,14 @@ void evalNonlinearModel(PluginContext *ctx, const Value &modelfun, const Value &
         throw Error(keel::format("{}: model returned {} values, expected {}", caller, rv.size(), expectedN),
                     0, 0, caller, "", keel::format("numkit:{}:modelSizeMismatch", caller));
     if (expectedN > 0u) keel::copy_n(rv.data(), expectedN, outY.data());
+}
+
+void evalNonlinearModel(PluginContext *ctx, const Value &modelfun, const Value &x,
+                        keel::ArrayRef<keel::f64> beta, keel::usize expectedN,
+                        const char *caller, keel::MutArrayRef<keel::f64> outY,
+                        keel::Allocator *mr)
+{
+    evalNonlinearModel(ctx, modelfun, x, beta, Dims(beta.size(), 1u), expectedN, caller, outY, mr);
 }
 
 void parseNlparciNvRec(keel::ArrayRef<Value> opts, keel::usize idx,
@@ -80,95 +89,21 @@ void parseNlparciNvRec(keel::ArrayRef<Value> opts, keel::usize idx,
     parseNlparciNvRec(opts, idx + 2u, jVal, sigmaVal, alpha);
 }
 
-const char *kNlinfitMSource = R"NKM(
-function [beta, R, J, CovB, MSE] = nlinfit(X, y, fun, beta0)
-  if ~(strcmp(class(fun), 'function_handle') || iscell(fun))
-    error('numkit:nlinfit:notFuncHandle', 'nlinfit: `fun` must be a function handle');
-  end
-  n = numel(y);
-  p = numel(beta0);
-  if p == 0
-    error('numkit:nlinfit:emptyBeta0', 'nlinfit: beta0 cannot be empty');
-  end
-  beta = beta0(:);
-  yv = y(:);
-  r = yv - NUMKIT_nlinfit_model(fun, beta, X);
-  sse = sum(r.^2);
-  lambda = 1e-3; max_iter = 200; tol_fun = 1e-10; tol_x = 1e-10;
-  for iter = 1:max_iter
-    J = NUMKIT_nlinfit_jac(fun, beta, n, p, X);
-    M = J' * J;
-    for i = 1:p
-      M(i,i) = M(i,i) * (1 + lambda);
-    end
-    g = J' * r;
-    dbeta = M \ g;
-    beta_new = beta + dbeta;
-    step_norm = sqrt(sum(dbeta.^2));
-    beta_norm = sqrt(sum(beta_new.^2));
-    r_new = yv - NUMKIT_nlinfit_model(fun, beta_new, X);
-    sse_new = sum(r_new.^2);
-    if sse_new < sse
-      rel = step_norm / (beta_norm + 1e-12);
-      relf = (sse - sse_new) / (sse + 1e-12);
-      beta = beta_new;
-      r = r_new;
-      sse = sse_new;
-      lambda = lambda * 0.1;
-      if rel < tol_x || relf < tol_fun, break; end
-    else
-      lambda = lambda * 10;
-      if lambda > 1e16, break; end
-    end
-  end
-  J = NUMKIT_nlinfit_jac(fun, beta, n, p, X);
-  if n > p, mse = sse / (n - p); else, mse = sse; end
-  CovB = mse * inv(J' * J);
-  R = r;
-  MSE = mse;
-end
-
-function yhat = NUMKIT_nlinfit_model(fun, beta, X)
-  yhat = fun(beta, X);
-  yhat = yhat(:);
-end
-
-function J = NUMKIT_nlinfit_jac(fun, beta, n, p, X)
-  J = zeros(n, p);
-  for j = 1:p
-    scale = max(abs(beta(j)), 1);
-    h = 1e-7 * scale;
-    bp = beta; bp(j) = beta(j) + h;
-    bm = beta; bm(j) = beta(j) - h;
-    fp = NUMKIT_nlinfit_model(fun, bp, X);
-    fm = NUMKIT_nlinfit_model(fun, bm, X);
-    inv2h = 1 / (2 * h);
-    J(:, j) = (fp - fm) * inv2h;
-  end
-end
-)NKM";
-
 } // namespace
-
-namespace detail {
-
-void installNlinfitScript(PluginContext &ctx)
-{
-    ctx.registerBuiltinMSource(kNlinfitMSource);
-}
-
-} // namespace detail
 
 // --- 1. nlinfit ---
 
 void nlinfit(const Value &x, const Value &y, const Value &modelfun, const Value &beta0,
-             keel::ArrayRef<Value> /*opts*/, PluginContext *ctx,
+             keel::ArrayRef<Value> opts, PluginContext *ctx,
              keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     argcheck::checkNargout(outs.size(), 5, "nlinfit");
     requireRealData(x, "nlinfit", "X", 1);
     requireRealData(y, "nlinfit", "y", 2);
-    if (!modelfun.isFuncHandle())
+    Value fnVal = modelfun;
+    if (argcheck::isTextScalar(modelfun) && !modelfun.asStringRef().empty())
+        fnVal = Value::funcHandle(modelfun.asStringRef(), mr);
+    if (!fnVal.isFuncHandle())
         throw Error("nlinfit: `fun` must be a function handle", 0, 0, "nlinfit", "", "numkit:nlinfit:notFuncHandle");
     requireRealData(beta0, "nlinfit", "beta0", 4);
 
@@ -176,8 +111,46 @@ void nlinfit(const Value &x, const Value &y, const Value &modelfun, const Value 
     const keel::usize p = beta0.numel();
     if (p == 0u)
         throw Error("nlinfit: beta0 cannot be empty", 0, 0, "nlinfit", "", "numkit:nlinfit:emptyBeta0");
+    if (n == 0u)
+        throw Error("nlinfit: y cannot be empty", 0, 0, "nlinfit", "", "numkit:nlinfit:emptyY");
 
-    Value betaOut = Value::matrix(p, 1u, ValueType::DOUBLE, mr);
+    keel::usize nvStart = 0u;
+    keel::i32 maxIter = 200;
+    keel::f64 tolFun = 1e-10;
+    keel::f64 tolX = 1e-10;
+    Value weightsVal;
+    Value optsStruct;
+    auto readStatset = [&](const Value &st) {
+        if (!st.isStruct()) return;
+        if (const Value *v = st.tryFieldIgnoreCase("MaxIter"); v && !v->isEmpty())
+            maxIter = argcheck::expectedInteger(argcheck::expectedReal(*v, 5, "MaxIter", "nlinfit"), 5, "MaxIter", "nlinfit");
+        if (const Value *v = st.tryFieldIgnoreCase("TolFun"); v && !v->isEmpty())
+            tolFun = argcheck::expectedReal(*v, 5, "TolFun", "nlinfit");
+        if (const Value *v = st.tryFieldIgnoreCase("TolX"); v && !v->isEmpty())
+            tolX = argcheck::expectedReal(*v, 5, "TolX", "nlinfit");
+    };
+    if (!opts.empty() && (opts[0].isEmpty() || opts[0].isStruct())) {
+        readStatset(opts[0]);
+        nvStart = 1u;
+    }
+    if (nvStart < opts.size()) {
+        Value ignoredOpt;
+        argcheck::ArgParser ap(opts.slice(nvStart), "nlinfit", keel::as<keel::i32>(5u + nvStart));
+        ap.parse(
+            argcheck::optValue(weightsVal, "Weights"),
+            argcheck::optInt(maxIter, "MaxIter"),
+            argcheck::optReal(tolFun, "TolFun"),
+            argcheck::optReal(tolX, "TolX"),
+            argcheck::optValue(optsStruct, "Options"),
+            argcheck::optValue(ignoredOpt, "ErrorModel")
+        );
+        if (!optsStruct.isUnset() && !optsStruct.isEmpty()) readStatset(optsStruct);
+    }
+    if (maxIter <= 0 || !(tolFun > 0.0) || !(tolX > 0.0))
+        throw Error("nlinfit: MaxIter, TolFun, and TolX must be positive", 0, 0, "nlinfit", "", "numkit:nlinfit:badOptions");
+
+    const Dims betaDims = beta0.dims();
+    Value betaOut = Value::forDimsUninit(betaDims, ValueType::DOUBLE, mr);
     Value rOut = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
     Value jOut = Value::matrix(n, p, ValueType::DOUBLE, mr);
     Value covOut = Value::matrix(p, p, ValueType::DOUBLE, mr);
@@ -186,12 +159,31 @@ void nlinfit(const Value &x, const Value &y, const Value &modelfun, const Value 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto yv = y.viewDouble(scratch);
     const auto b0v = beta0.viewDouble(scratch);
+
+    bool hasWeights = false;
+    keel::Array<keel::f64> sqrtW(scratch.allocator());
+    keel::Array<keel::f64> yWeighted(scratch.allocator());
+    if (!weightsVal.isUnset() && !weightsVal.isEmpty()) {
+        requireRealData(weightsVal, "nlinfit", "Weights", 5);
+        if (weightsVal.numel() != n)
+            throw Error("nlinfit: Weights length must match y", 0, 0, "nlinfit", "", "numkit:nlinfit:badWeights");
+        const auto wv = weightsVal.viewDouble(scratch);
+        if (!keel::all_of(wv, [](keel::f64 w) noexcept { return keel::is_finite(w) && w >= 0.0; }))
+            throw Error("nlinfit: Weights must be finite and non-negative", 0, 0, "nlinfit", "", "numkit:nlinfit:badWeights");
+        hasWeights = true;
+        sqrtW.resize(n);
+        keel::transform(wv, [](keel::f64 w) noexcept { return keel::sqrt(w); }, sqrtW.as_mut_ref());
+        yWeighted.resize(n);
+        keel::vmath::mul<keel::f64>(yv.data(), sqrtW.data(), yWeighted.data(), n);
+    }
+
     const auto evalFn = [&](keel::ArrayRef<keel::f64> bCur, keel::MutArrayRef<keel::f64> yCur) {
-        evalNonlinearModel(ctx, modelfun, x, bCur, n, "nlinfit", yCur, mr);
+        evalNonlinearModel(ctx, fnVal, x, bCur, betaDims, n, "nlinfit", yCur, mr);
+        if (hasWeights) keel::vmath::mul<keel::f64>(yCur.data(), sqrtW.data(), yCur.data(), n);
     };
 
     const keel::Error err = stem::stats::nlinfit_lm(
-        yv, b0v, evalFn,
+        hasWeights ? yWeighted.as_ref() : yv, b0v, evalFn,
         keel::MutArrayRef<keel::f64>(betaOut.doubleDataMut(), p),
         keel::MutArrayRef<keel::f64>(rOut.doubleDataMut(), n),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(jOut.doubleDataMut(), n * p), n, p),
@@ -199,6 +191,40 @@ void nlinfit(const Value &x, const Value &y, const Value &modelfun, const Value 
         mse, scratch.allocator());
     if (!err.is_ok())
         throw Error(keel::format("nlinfit: {}", keel::error_message(err)), 0, 0, "nlinfit", "", "numkit:nlinfit:failed");
+
+    if (hasWeights && outs.size() > 1u) {
+        keel::Array<keel::f64> yhatUnw(n, 0.0, scratch.allocator());
+        evalNonlinearModel(ctx, fnVal, x, keel::ArrayRef<keel::f64>(betaOut.doubleData(), p),
+                           betaDims, n, "nlinfit", yhatUnw.as_mut_ref(), mr);
+        keel::vmath::sub<keel::f64>(yv.data(), yhatUnw.data(), rOut.doubleDataMut(), n);
+        if (outs.size() > 2u) {
+            keel::Array<keel::f64> bp(p, 0.0, scratch.allocator());
+            keel::Array<keel::f64> bm(p, 0.0, scratch.allocator());
+            keel::Array<keel::f64> fp(n, 0.0, scratch.allocator());
+            keel::Array<keel::f64> fm(n, 0.0, scratch.allocator());
+            keel::Array<keel::usize> pIdx(p, scratch.allocator());
+            keel::Array<keel::usize> nIdx(n, scratch.allocator());
+            keel::iota(pIdx.as_mut_ref(), keel::usize{0});
+            keel::iota(nIdx.as_mut_ref(), keel::usize{0});
+            keel::copy_n(betaOut.doubleData(), p, bp.data());
+            keel::copy_n(betaOut.doubleData(), p, bm.data());
+            keel::f64 *jd = jOut.doubleDataMut();
+            keel::for_each(pIdx.as_ref(), [&](keel::usize col) {
+                const keel::f64 bOrig = betaOut.doubleData()[col];
+                const keel::f64 h = 1e-7 * keel::max(keel::abs(bOrig), 1.0);
+                bp[col] = bOrig + h;
+                bm[col] = bOrig - h;
+                evalNonlinearModel(ctx, fnVal, x, bp.as_ref(), betaDims, n, "nlinfit", fp.as_mut_ref(), mr);
+                evalNonlinearModel(ctx, fnVal, x, bm.as_ref(), betaDims, n, "nlinfit", fm.as_mut_ref(), mr);
+                bp[col] = bOrig;
+                bm[col] = bOrig;
+                const keel::f64 inv2h = 0.5 / h;
+                keel::for_each(nIdx.as_ref(), [&](keel::usize row) {
+                    jd[row + col * n] = (fp[row] - fm[row]) * inv2h;
+                });
+            });
+        }
+    }
 
     outs[0] = keel::move(betaOut);
     if (outs.size() > 1u) outs[1] = keel::move(rOut);

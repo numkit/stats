@@ -158,6 +158,19 @@ TEST(StatsCppApiTest, ClusterPcaHypothesisAnovaAndRegress)
     EXPECT_EQ(centers.dims().rows(), 2u);
     EXPECT_EQ(centers.dims().cols(), 2u);
 
+    const keel::f64 fcmPts[12] = {0.0, 0.1, 0.2, 10.0, 10.1, 10.2,
+                                  0.0, 0.1, 0.2, 10.0, 10.1, 10.2};
+    auto [fCenters, fU, fObj] = stats::fcm<3>(matColMajor(6u, 2u, fcmPts), Value::scalar(2.0));
+    EXPECT_EQ(fCenters.dims().rows(), 2u);
+    EXPECT_EQ(fCenters.dims().cols(), 2u);
+    EXPECT_EQ(fU.dims().rows(), 2u);
+    EXPECT_EQ(fU.dims().cols(), 6u);
+    EXPECT_GE(fObj.dims().rows(), 1u);
+    EXPECT_EQ(fObj.dims().cols(), 1u);
+    for (keel::usize c = 0u; c < 6u; ++c) {
+        EXPECT_NEAR(fU.doubleData()[0u + c * 2u] + fU.doubleData()[1u + c * 2u], 1.0, 1e-12);
+    }
+
     const keel::f64 pcaData[8] = {1.0, 2.0, 3.0, 4.0, 2.0, 4.1, 5.9, 8.0};
     auto [coeff, score, latent] = stats::pca<3>(matColMajor(4u, 2u, pcaData));
     EXPECT_EQ(coeff.dims().rows(), 2u);
@@ -204,4 +217,6 @@ TEST(StatsCppApiTest, InstallRegistersAllManifestBuiltins)
     EXPECT_TRUE(ctx.hasFunction("stats", "kde"));
     EXPECT_TRUE(ctx.hasFunction("stats", "fitlm"));
     EXPECT_TRUE(ctx.hasFunction("stats", "copulacdf"));
+    EXPECT_TRUE(ctx.hasFunction("stats", "fcm"));
+    EXPECT_TRUE(ctx.hasFunction("stats", "nlinfit"));
 }

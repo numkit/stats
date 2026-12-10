@@ -114,7 +114,7 @@ if(NOT TARGET stem::stats)
     FetchContent_Declare(
         stem_stats
         GIT_REPOSITORY https://github.com/stemcpp/stats.git
-        GIT_TAG        3c948b17e823d3c844bdfdf27ef8a3bf917f4e08
+        GIT_TAG        2e20ff22525d7d16cc331d5db201926d7bb623cb
     )
     FetchContent_MakeAvailable(stem_stats)
 endif()
@@ -138,7 +138,7 @@ if(NOT TARGET stem::interp)
     FetchContent_Declare(
         stem_interp
         GIT_REPOSITORY https://github.com/stemcpp/interp.git
-        GIT_TAG        c9b8309d59a03ddb9f8f3d02403f9ca88e7bf805
+        GIT_TAG        0eab5281e4a1bfde6cff5af32fbc8437a77a2e9c
     )
     FetchContent_MakeAvailable(stem_interp)
 endif()
@@ -160,6 +160,7 @@ set(STATS_SOURCES
     src/dist_multivariate.cpp
     src/dist_norm_t_f.cpp
     src/dist_objects.cpp
+    src/fcm.cpp
     src/fit_likelihood_mle.cpp
     src/fit_parametric.cpp
     src/hypothesis_nonparam.cpp

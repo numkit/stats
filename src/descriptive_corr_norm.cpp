@@ -149,14 +149,11 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
     return out;
 }
 
-[[nodiscard]] keel::f64 pearsonTailP(keel::i32 tail, keel::f64 r, keel::usize n) noexcept
+[[nodiscard]] constexpr stem::stats::CorrTail toCorrTail(keel::i32 tail) noexcept
 {
-    if (keel::is_nan(r) || n <= 2u) return keel::kNaN;
-    if (keel::abs(r) >= 1.0) return (tail == 0) ? 0.0 : ((tail == 1) ? (r > 0.0 ? 0.0 : 1.0) : (r < 0.0 ? 0.0 : 1.0));
-    const keel::f64 df = keel::as<keel::f64>(n - 2u), t = r * keel::sqrt(df / (1.0 - r * r));
-    if (tail == 1) return stem::stats::t_cdf(-t, df);
-    if (tail == 2) return stem::stats::t_cdf(t, df);
-    return 2.0 * stem::stats::t_cdf(-keel::abs(t), df);
+    if (tail == 1) return stem::stats::CorrTail::Right;
+    if (tail == 2) return stem::stats::CorrTail::Left;
+    return stem::stats::CorrTail::Both;
 }
 
 void emitPartialResult(Value R, bool crossCorr, keel::i32 tail, keel::usize dfObs, bool wantSingle,
@@ -165,13 +162,10 @@ void emitPartialResult(Value R, bool crossCorr, keel::i32 tail, keel::usize dfOb
     if (outs.size() >= 2u) {
         const keel::usize dx = R.dims().rows(), dy = R.dims().cols();
         Value P = Value::matrix(dx, dy, ValueType::DOUBLE, mr);
-        const keel::f64 *rd = R.doubleData();
-        keel::f64 *pd = P.doubleDataMut();
-        keel::ArenaTemp sc = keel::get_scratch(mr);
-        eachIndex(dx * dy, sc.allocator(), [&](keel::usize idx) {
-            if (!crossCorr && (idx % dx) == (idx / dx)) { pd[idx] = keel::is_nan(rd[idx]) ? keel::kNaN : 1.0; return; }
-            pd[idx] = (dfObs >= 3u && !keel::is_nan(rd[idx])) ? pearsonTailP(tail, rd[idx], dfObs) : keel::kNaN;
-        });
+        (void)stem::stats::corr_pearson_stats_matrix(
+            keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(R.doubleData(), dx * dy), dx, dy),
+            {}, dfObs, 0.05, toCorrTail(tail), !crossCorr,
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(P.doubleDataMut(), dx * dy), dx, dy));
         outs[1] = numkit::narrowDoubleToSingleIf(keel::move(P), wantSingle, mr);
     }
     outs[0] = numkit::narrowDoubleToSingleIf(keel::move(R), wantSingle, mr);
@@ -409,7 +403,9 @@ void partialcorr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
                 scratch.allocator());
             if (keel::abs(rij) > 1.0) rij = (rij > 0.0) ? 1.0 : -1.0;
             rd[idx] = rij;
-            if (pd) pd[idx] = (df >= 1 && !keel::is_nan(rij)) ? pearsonTailP(tail, rij, keel::as<keel::usize>(df) + 2u) : keel::kNaN;
+            if (pd) pd[idx] = (df >= 1 && !keel::is_nan(rij))
+                ? stem::stats::corr_pearson_pval(toCorrTail(tail), rij, keel::as<keel::usize>(df) + 2u)
+                : keel::kNaN;
         });
         if (!y) eachIndex(dx * dx, scratch.allocator(), [&](keel::usize idx) {
             const keel::usize i = idx % dx, j = idx / dx;

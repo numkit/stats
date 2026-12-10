@@ -3414,6 +3414,34 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 [[nodiscard]] inline ValueOut<N> kmeans(const Value &x, const Value &k, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; kmeans(x, k, opts, rng, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
+/// @brief Fuzzy C-Means clustering (`[centers, U, obj_fcn] = fcm(data, cluster_n[, options])`).
+/// @param data       Observation matrix (`n x p`).
+/// @param clusterN   Number of clusters (`>= 1`).
+/// @param options    Optional options vector `[exponent, max_iter, min_impro]` or struct.
+/// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
+/// @param outs       Output array slice determining the number of computed outputs.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void fcm(const Value &data, const Value &clusterN, const Value &options, sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param data       Observation matrix (`n x p`).
+/// @param clusterN   Number of clusters (`>= 1`).
+/// @param options    Optional options vector `[exponent, max_iter, min_impro]` or struct.
+/// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
+[[nodiscard]] NUMKIT_STATS_API Value fcm(const Value &data, const Value &clusterN, const Value &options = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param data       Observation matrix (`n x p`).
+/// @param clusterN   Number of clusters (`>= 1`).
+/// @param options    Optional options vector `[exponent, max_iter, min_impro]` or struct.
+/// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> fcm(const Value &data, const Value &clusterN, const Value &options = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; fcm(data, clusterN, options, rng, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+
 /// @brief Evaluate optimal number of clusters (`eva = evalclusters(X, clust, criterion, ...)`).
 /// @param x          Observation matrix.
 /// @param clust      Clustering algorithm name or matrix.
