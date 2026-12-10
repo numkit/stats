@@ -1073,7 +1073,7 @@ TEST_P(ReductionDimTest, Sum4DAlongDim1)
 TEST_P(ReductionDimTest, Sum4DAlongDim4)
 {
     eval("A = reshape(1:120, [2, 3, 4, 5]); s = sum(A, 4);");
-    EXPECT_DOUBLE_EQ(evalScalar("ndims(s);"), 4.0);
+    EXPECT_DOUBLE_EQ(evalScalar("ndims(s);"), 3.0);
     EXPECT_DOUBLE_EQ(evalScalar("size(s, 4);"), 1.0);
     // s(1,1,1,1) = sum_l A(1,1,1,l) = 1 + 25 + 49 + 73 + 97 = 245
     EXPECT_DOUBLE_EQ(evalScalar("s(1, 1, 1, 1);"), 245.0);
@@ -1324,7 +1324,7 @@ TEST_P(ReductionDimTest, MaxInt64Reduction)
 TEST_P(ReductionDimTest, MinMax4DInt16AlongDim4)
 {
     eval("A = int16(reshape(1:24, [2, 3, 2, 2])); [v, i] = max(A, [], 4);");
-    EXPECT_DOUBLE_EQ(evalScalar("ndims(v);"),     4.0);
+    EXPECT_DOUBLE_EQ(evalScalar("ndims(v);"),     3.0);
     EXPECT_DOUBLE_EQ(evalScalar("size(v, 4);"),   1.0);
     EXPECT_DOUBLE_EQ(evalScalar("isinteger(v);"), 1.0);
     // v(1,1,1,1) = max(A(1,1,1,1), A(1,1,1,2)) = max(1, 13) = 13
@@ -1505,7 +1505,7 @@ TEST_P(ReductionDimTest, Mean4DLogicalAlongDim4)
     eval("A = logical(reshape(mod(1:24, 2), [2, 3, 2, 2])); m = mean(A, 4);");
     EXPECT_DOUBLE_EQ(evalScalar("ndims(A);"),   4.0);
     EXPECT_DOUBLE_EQ(evalScalar("size(A, 4);"), 2.0);
-    EXPECT_DOUBLE_EQ(evalScalar("ndims(m);"),   4.0);
+    EXPECT_DOUBLE_EQ(evalScalar("ndims(m);"),   3.0);
     EXPECT_DOUBLE_EQ(evalScalar("size(m, 4);"), 1.0);
     // mean of two 0/1 values along axis 4 must be in [0, 1]
     double v = evalScalar("m(1, 1, 1, 1);");
@@ -1515,7 +1515,7 @@ TEST_P(ReductionDimTest, Mean4DLogicalAlongDim4)
 TEST_P(ReductionDimTest, Sum4DUint8AlongDim4)
 {
     eval("A = uint8(reshape(1:24, [2, 3, 2, 2])); m = sum(A, 4);");
-    EXPECT_DOUBLE_EQ(evalScalar("ndims(m);"),   4.0);
+    EXPECT_DOUBLE_EQ(evalScalar("ndims(m);"),   3.0);
     EXPECT_DOUBLE_EQ(evalScalar("size(m, 4);"), 1.0);
     // m(1,1,1,1) = A(1,1,1,1) + A(1,1,1,2) = 1 + 13 = 14
     EXPECT_DOUBLE_EQ(evalScalar("m(1, 1, 1, 1);"), 14.0);
@@ -1636,7 +1636,7 @@ TEST_P(ReductionDimTest, Mode4DInt16AlongDim4)
     // Each slice along dim 4 has length 2; reshape gives all-distinct
     // values so each slice ties at count=1 → smallest of the two wins.
     eval("A = int16(reshape(1:24, [2, 3, 2, 2])); [m, f] = mode(A, 4);");
-    EXPECT_DOUBLE_EQ(evalScalar("ndims(m);"),     4.0);
+    EXPECT_DOUBLE_EQ(evalScalar("ndims(m);"),     3.0);
     EXPECT_DOUBLE_EQ(evalScalar("size(m, 4);"),   1.0);
     EXPECT_DOUBLE_EQ(evalScalar("isinteger(m);"), 1.0);
     // A(1,1,1,1)=1, A(1,1,1,2)=13 → mode = min(1,13) = 1, count=1
@@ -1794,7 +1794,7 @@ TEST_P(ReductionDimTest, SumNativeOnSingleStaysSingle)
 TEST_P(ReductionDimTest, SumNative4DAlongDim)
 {
     eval("A = int32(reshape(1:24, [2, 3, 2, 2])); s = sum(A, 4, 'native');");
-    EXPECT_DOUBLE_EQ(evalScalar("ndims(s);"),     4.0);
+    EXPECT_DOUBLE_EQ(evalScalar("ndims(s);"),     3.0);
     EXPECT_DOUBLE_EQ(evalScalar("size(s, 4);"),   1.0);
     EXPECT_DOUBLE_EQ(evalScalar("isinteger(s);"), 1.0);
     // s(1,1,1,1) = A(1,1,1,1) + A(1,1,1,2) = 1 + 13 = 14
