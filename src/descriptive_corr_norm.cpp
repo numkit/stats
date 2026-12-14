@@ -24,6 +24,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/slice_iter.hpp>
+#include <numkit/value/shape_ops.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/value_type.hpp>
@@ -131,7 +132,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
     const auto mv = M.viewDouble(scratch);
     keel::f64 *od = out.doubleDataMut();
     eachIndex(p, scratch.allocator(), [&](keel::usize c) {
-        (void)keel::vmath::compact_mask(mv.slice(c * n, n), mask, {od + c * keptCount, keptCount});
+        keel::discard(keel::vmath::compact_mask(mv.slice(c * n, n), mask, {od + c * keptCount, keptCount}));
     });
     return out;
 }
@@ -144,7 +145,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
     const auto mv = M.viewDouble(scratch);
     keel::f64 *od = out.doubleDataMut();
     eachIndex(p, scratch.allocator(), [&](keel::usize c) {
-        (void)stem::stats::tiedrank(mv.slice(c * n, n), {od + c * n, n}, scratch.allocator());
+        keel::discard(stem::stats::tiedrank(mv.slice(c * n, n), {od + c * n, n}, scratch.allocator()));
     });
     return out;
 }
@@ -162,10 +163,10 @@ void emitPartialResult(Value R, bool crossCorr, keel::i32 tail, keel::usize dfOb
     if (outs.size() >= 2u) {
         const keel::usize dx = R.dims().rows(), dy = R.dims().cols();
         Value P = Value::matrix(dx, dy, ValueType::DOUBLE, mr);
-        (void)stem::stats::corr_pearson_stats_matrix(
+        keel::discard(stem::stats::corr_pearson_stats_matrix(
             keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(R.doubleData(), dx * dy), dx, dy),
             {}, dfObs, 0.05, toCorrTail(tail), !crossCorr,
-            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(P.doubleDataMut(), dx * dy), dx, dy));
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(P.doubleDataMut(), dx * dy), dx, dy)));
         outs[1] = numkit::narrowDoubleToSingleIf(keel::move(P), wantSingle, mr);
     }
     outs[0] = numkit::narrowDoubleToSingleIf(keel::move(R), wantSingle, mr);
@@ -298,8 +299,8 @@ void corr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> o
     Value P = wantP ? Value::matrix(p1, p2, ValueType::DOUBLE, mr) : Value();
     const auto xv = x.viewDouble(scratch), yv = twoArg ? yPtr->viewDouble(scratch) : xv;
     keel::MutMatRef<keel::f64> pm = wantP ? keel::MutMatRef<keel::f64>({P.doubleDataMut(), p1 * p2}, p1, p2) : keel::MutMatRef<keel::f64>{};
-    (void)stem::stats::corr_weighted_matrix({xv, n, p1}, {yv, n, p2}, !twoArg, wtsRef, kind, rowsMode,
-                                            {{R.doubleDataMut(), p1 * p2}, p1, p2}, pm, tail, scratch.allocator());
+    keel::discard(stem::stats::corr_weighted_matrix({xv, n, p1}, {yv, n, p2}, !twoArg, wtsRef, kind, rowsMode,
+                                            {{R.doubleDataMut(), p1 * p2}, p1, p2}, pm, tail, scratch.allocator()));
     if (wantP && !wtsRef.empty()) P = nanMat(p1, p2, false, mr);
     outs[0] = numkit::narrowDoubleToSingleIf(keel::move(R), anySingle, mr);
     if (wantP) outs[1] = numkit::narrowDoubleToSingleIf(keel::move(P), anySingle, mr);
@@ -365,7 +366,7 @@ void partialcorr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
         if (m < 2u) { outs[0] = nanMat(dx, dx, wantSingle, mr); if (wantP) outs[1] = nanMat(dx, dx, wantSingle, mr); return; }
         if (ct == 2) Xw = rankColumnsMat(Xw, mr);
         Value R = Value::matrix(dx, dx, ValueType::DOUBLE, mr);
-        (void)stem::stats::partialcorr_xx({Xw.viewDouble(scratch), m, dx}, {{R.doubleDataMut(), dx * dx}, dx, dx}, scratch.allocator());
+        keel::discard(stem::stats::partialcorr_xx({Xw.viewDouble(scratch), m, dx}, {{R.doubleDataMut(), dx * dx}, dx, dx}, scratch.allocator()));
         emitPartialResult(keel::move(R), false, tail, (dx >= 2u && m >= dx) ? (m - (dx - 2u)) : 0u, wantSingle, outs, mr);
         return;
     }
@@ -387,20 +388,20 @@ void partialcorr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
             const keel::usize m = keel::as<keel::usize>(keel::count(keep.begin(), keep.end(), keel::u8{1u}));
             if (m < 2u) { rd[idx] = keel::kNaN; if (pd) pd[idx] = keel::kNaN; return; }
             Value xS = Value::matrix(m, 1u, ValueType::DOUBLE, mr), yS = Value::matrix(m, 1u, ValueType::DOUBLE, mr), zS = compactMatrixByMask(*z, keep.as_ref(), m, mr);
-            (void)keel::vmath::compact_mask(xv.slice(i * n, n), keep.as_ref(), {xS.doubleDataMut(), m});
-            (void)keel::vmath::compact_mask(yv.slice(j * n, n), keep.as_ref(), {yS.doubleDataMut(), m});
+            keel::discard(keel::vmath::compact_mask(xv.slice(i * n, n), keep.as_ref(), {xS.doubleDataMut(), m}));
+            keel::discard(keel::vmath::compact_mask(yv.slice(j * n, n), keep.as_ref(), {yS.doubleDataMut(), m}));
             if (ct == 2) { xS = rankColumnsMat(xS, mr); yS = rankColumnsMat(yS, mr); zS = rankColumnsMat(zS, mr); }
             const auto zSV = zS.viewDouble(scratch);
             const keel::i64 df = keel::as<keel::i64>(m) - keel::as<keel::i64>(stem::stats::centered_rank({zSV, m, dz}, scratch.allocator())) - 2;
             if (df < 0) { rd[idx] = keel::kNaN; if (pd) pd[idx] = keel::kNaN; return; }
             if (!y && i == j) { rd[idx] = 1.0; if (pd) pd[idx] = 1.0; return; }
             keel::f64 rij = 0.0;
-            (void)stem::stats::partialcorr_xyz(
+            keel::discard(stem::stats::partialcorr_xyz(
                 keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(xS.doubleData(), m), m, 1u),
                 keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(yS.doubleData(), m), m, 1u),
                 keel::MatRef<keel::f64>(zSV, m, dz),
                 keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(&rij, 1u), 1u, 1u),
-                scratch.allocator());
+                scratch.allocator()));
             if (keel::abs(rij) > 1.0) rij = (rij > 0.0) ? 1.0 : -1.0;
             rd[idx] = rij;
             if (pd) pd[idx] = (df >= 1 && !keel::is_nan(rij))
@@ -443,7 +444,7 @@ void partialcorr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
     if (df < 0) { outs[0] = nanMat(dx, dy, wantSingle, mr); if (wantP) outs[1] = nanMat(dx, dy, wantSingle, mr); return; }
     Value R = Value::matrix(dx, dy, ValueType::DOUBLE, mr);
     const auto yView = y ? Yv.viewDouble(scratch) : xView;
-    (void)stem::stats::partialcorr_xyz({xView, m, dx}, {yView, m, dy}, {zView, m, dz}, {{R.doubleDataMut(), dx * dy}, dx, dy}, scratch.allocator());
+    keel::discard(stem::stats::partialcorr_xyz({xView, m, dx}, {yView, m, dy}, {zView, m, dz}, {{R.doubleDataMut(), dx * dy}, dx, dy}, scratch.allocator()));
     emitPartialResult(keel::move(R), y != nullptr, tail, keel::as<keel::usize>(df) + 2u, wantSingle, outs, mr);
 }
 Value partialcorr(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr) { Value o; partialcorr(x, opts, {&o, 1u}, mr); return o; }
@@ -463,9 +464,9 @@ Value partialcorri(const Value &Y, const Value &X, const Value &Z, keel::ArrayRe
     if (n == 0u || pY == 0u || pX == 0u) return Rout;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto zv = (hasZ && pZ > 0u) ? Z.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    (void)stem::stats::partialcorri({Y.viewDouble(scratch), n, pY}, {X.viewDouble(scratch), n, pX},
+    keel::discard(stem::stats::partialcorri({Y.viewDouble(scratch), n, pY}, {X.viewDouble(scratch), n, pX},
                                     (hasZ && pZ > 0u) ? keel::MatRef<keel::f64>(zv, n, pZ) : keel::MatRef<keel::f64>{},
-                                    {{Rout.doubleDataMut(), pY * pX}, pY, pX}, mr);
+                                    {{Rout.doubleDataMut(), pY * pX}, pY, pX}, mr));
     return Rout;
 }
 
@@ -481,8 +482,8 @@ void canoncorr(const Value &X, const Value &Y, keel::MutArrayRef<Value> outs, ke
     Value A = Value::matrix(p, k, ValueType::DOUBLE, mr), B = Value::matrix(q, k, ValueType::DOUBLE, mr), r = Value::matrix(k, 1u, ValueType::DOUBLE, mr);
     if (n > 0u && k > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        (void)stem::stats::canoncorr({X.viewDouble(scratch), n, p}, {Y.viewDouble(scratch), n, q},
-                                     {{A.doubleDataMut(), p * k}, p, k}, {{B.doubleDataMut(), q * k}, q, k}, {r.doubleDataMut(), k}, mr);
+        keel::discard(stem::stats::canoncorr({X.viewDouble(scratch), n, p}, {Y.viewDouble(scratch), n, q},
+                                     {{A.doubleDataMut(), p * k}, p, k}, {{B.doubleDataMut(), q * k}, q, k}, {r.doubleDataMut(), k}, mr));
     }
     outs[0] = keel::move(A);
     if (outs.size() > 1u) outs[1] = keel::move(B);
@@ -494,18 +495,26 @@ void normalize(const Value &a, keel::ArrayRef<Value> opts, keel::MutArrayRef<Val
 {
     keel::i32 methodId = 0;
     const Value *param = nullptr;
-    if (!opts.empty() && !opts[0].isEmpty()) {
-        if (!opts[0].isText()) throw Error("normalize: method must be a string", 0, 0, "normalize", "", "numkit:normalize:type");
+    keel::i32 explicitDim = 0;
+    keel::usize optIdx = 0u;
+    if (optIdx < opts.size() && !opts[optIdx].isText()) {
+        if (!opts[optIdx].isEmpty()) explicitDim = argcheck::dimArg(opts[optIdx], "normalize");
+        ++optIdx;
+    }
+    if (optIdx < opts.size() && !opts[optIdx].isEmpty()) {
+        if (!opts[optIdx].isText()) throw Error("normalize: method must be a string", 0, 0, "normalize", "", "numkit:normalize:type");
         static constexpr keel::StringRef kMethods[] = {"zscore", "norm", "center", "scale", "range", "medianiqr"};
-        methodId = parseChoice(opts[0], kMethods, "normalize", "numkit:normalize:method", "{}: unknown method '{}'");
-        if (opts.size() >= 2u && !opts[1].isEmpty()) param = &opts[1];
+        methodId = parseChoice(opts[optIdx], kMethods, "normalize", "numkit:normalize:method", "{}: unknown method '{}'");
+        if (optIdx + 1u < opts.size() && !opts[optIdx + 1u].isEmpty()) param = &opts[optIdx + 1u];
     }
     const keel::usize H = a.dims().rows(), W = a.dims().cols();
     if (a.numel() != H * W) throw Error("normalize/rescale/zscore: only 1-D or 2-D inputs supported", 0, 0, "normalize", "", "numkit:normalize:nd");
+    const bool wantSingle = (a.type() == ValueType::SINGLE);
+    const ValueType outVt = wantSingle ? ValueType::SINGLE : ValueType::DOUBLE;
     if (H == 0u || W == 0u) {
-        outs[0] = Value::matrix(H, W, ValueType::DOUBLE, mr);
-        if (outs.size() > 1u) outs[1] = Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
-        if (outs.size() > 2u) outs[2] = Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+        outs[0] = Value::matrix(H, W, outVt, mr);
+        if (outs.size() > 1u) outs[1] = Value::matrix(0u, 0u, outVt, mr);
+        if (outs.size() > 2u) outs[2] = Value::matrix(0u, 0u, outVt, mr);
         return;
     }
 
@@ -526,16 +535,27 @@ void normalize(const Value &a, keel::ArrayRef<Value> opts, keel::MutArrayRef<Val
         }
     }
 
-    const keel::usize csW = (H == 1u || W == 1u) ? 1u : W;
-    Value N = Value::matrix(H, W, ValueType::DOUBLE, mr), C = Value::matrix(1u, csW, ValueType::DOUBLE, mr), S = Value::matrix(1u, csW, ValueType::DOUBLE, mr);
-    keel::f64 *cd = C.doubleDataMut(), *sd = S.doubleDataMut();
+    const keel::i32 opDim = (explicitDim > 0) ? explicitDim : ((H == 1u && W > 1u) ? 2 : 1);
+    const keel::usize csH = (opDim == 1) ? 1u : H;
+    const keel::usize csW = (opDim == 2) ? 1u : W;
+    Value N = Value::matrix(H, W, outVt, mr), C = Value::matrix(csH, csW, outVt, mr), S = Value::matrix(csH, csW, outVt, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::i32 opDim = (H == 1u && W > 1u) ? 2 : 1;
-    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-        a.dims(), opDim, a.dims().dim(opDim - 1), a.viewDouble(scratch), {N.doubleDataMut(), N.numel()},
-        [&](keel::usize idx, keel::ArrayRef<keel::f64> inS, keel::MutArrayRef<keel::f64> outS) {
-            (void)stem::stats::normalize_1d(inS, methodId, param1, param2, outS, cd[idx], sd[idx], scratch.allocator());
-        });
+    const keel::usize sliceLen = (opDim == 1) ? H : ((opDim == 2) ? W : 1u);
+    if (wantSingle) {
+        keel::f32 *cd = C.singleDataMut(), *sd = S.singleDataMut();
+        numkit::transformSlicesAlongDim<keel::f32, keel::f32>(
+            a.dims(), opDim, sliceLen, a.viewSingle(scratch), {N.singleDataMut(), N.numel()},
+            [&](keel::usize idx, keel::ArrayRef<keel::f32> inS, keel::MutArrayRef<keel::f32> outS) {
+                keel::discard(stem::stats::normalize_1d_f32(inS, methodId, param1, param2, outS, cd[idx], sd[idx], scratch.allocator()));
+            });
+    } else {
+        keel::f64 *cd = C.doubleDataMut(), *sd = S.doubleDataMut();
+        numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
+            a.dims(), opDim, sliceLen, a.viewDouble(scratch), {N.doubleDataMut(), N.numel()},
+            [&](keel::usize idx, keel::ArrayRef<keel::f64> inS, keel::MutArrayRef<keel::f64> outS) {
+                keel::discard(stem::stats::normalize_1d(inS, methodId, param1, param2, outS, cd[idx], sd[idx], scratch.allocator()));
+            });
+    }
     outs[0] = keel::move(N);
     if (outs.size() > 1u) outs[1] = keel::move(C);
     if (outs.size() > 2u) outs[2] = keel::move(S);
@@ -546,37 +566,69 @@ Value rescale(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     if (!(a.isNumeric() || a.isLogical()) || a.isComplex())
         throw Error("rescale: first argument must be a real numeric or logical array.", 0, 0, "rescale", "", "numkit:rescale:InvalidA");
-    keel::f64 lo = 0.0, hi = 1.0, inputMin = keel::kNaN, inputMax = keel::kNaN;
+    keel::f64 lo = 0.0, hi = 1.0;
+    Value inMinVal, inMaxVal;
     keel::usize nvStart = 0u;
     if (!opts.empty() && !opts[0].isText()) {
         if (!opts[0].isEmpty()) lo = opts[0].toScalar();
         nvStart = 1u;
         if (opts.size() >= 2u && !opts[1].isText()) { if (!opts[1].isEmpty()) hi = opts[1].toScalar(); nvStart = 2u; }
     }
+    if (lo > hi)
+        throw Error("rescale: lower bound must not exceed upper bound.", 0, 0, "rescale", "", "numkit:rescale:badBounds");
     static constexpr keel::StringRef kNames[] = {"inputmin", "inputmax"};
     argcheck::forEachNvPair(opts, nvStart, keel::ArrayRef<const keel::StringRef>(kNames),
                             "rescale", "numkit:rescale:badOpt", [&](keel::usize hit, const Value &v) {
-        if (hit == 0u) inputMin = v.toScalar(); else inputMax = v.toScalar();
+        if (hit == 0u) inMinVal = v; else inMaxVal = v;
     });
-    const keel::usize H = a.dims().rows(), W = a.dims().cols();
-    Value out = Value::matrix(H, W, ValueType::DOUBLE, mr);
-    if (H == 0u || W == 0u) return out;
-    const bool haveMn = !keel::is_nan(inputMin), haveMx = !keel::is_nan(inputMax);
+    const bool haveMn = !inMinVal.isUnset() && !inMinVal.isEmpty();
+    const bool haveMx = !inMaxVal.isUnset() && !inMaxVal.isEmpty();
+    Dims outD = a.dims();
+    if (haveMn && !numkit::broadcastDimsND(outD, inMinVal.dims(), outD))
+        throw Error("rescale: InputMin dimensions are incompatible with A.", 0, 0, "rescale", "", "numkit:rescale:size");
+    if (haveMx && !numkit::broadcastDimsND(outD, inMaxVal.dims(), outD))
+        throw Error("rescale: InputMax dimensions are incompatible with A.", 0, 0, "rescale", "", "numkit:rescale:size");
+    if (outD.numel() == 0u)
+        return numkit::createForDims(outD, (a.type() == ValueType::SINGLE) ? ValueType::SINGLE : ValueType::DOUBLE, mr);
+
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::i32 opDim = (H == 1u && W > 1u) ? 2 : 1;
-    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-        a.dims(), opDim, a.dims().dim(opDim - 1), a.viewDouble(scratch), {out.doubleDataMut(), out.numel()},
-        [&](keel::usize, keel::ArrayRef<keel::f64> inS, keel::MutArrayRef<keel::f64> outS) {
-            const keel::f64 mn = haveMn ? inputMin : *keel::min_element(inS.begin(), inS.end());
-            const keel::f64 mx = haveMx ? inputMax : *keel::max_element(inS.begin(), inS.end());
-            const keel::f64 r = mx - mn;
-            if (r == 0.0) { keel::fill_n(outS.data(), outS.size(), lo); return; }
-            const keel::f64 scl = (hi - lo) / r;
-            keel::transform(inS, [&](keel::f64 v) noexcept {
-                return lo + (keel::min(mx, keel::max(mn, v)) - mn) * scl;
-            }, outS);
+    const auto av = a.viewDouble(scratch);
+    const auto mnV = haveMn ? inMinVal.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto mxV = haveMx ? inMaxVal.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    keel::f64 globalMn = keel::kInf, globalMx = -keel::kInf;
+    if (!haveMn || !haveMx) {
+        keel::for_each(av, [&](keel::f64 v) noexcept {
+            if (!keel::is_nan(v)) {
+                if (v < globalMn) globalMn = v;
+                if (v > globalMx) globalMx = v;
+            }
         });
-    return out;
+    }
+
+    Value out = numkit::createForDims(outD, ValueType::DOUBLE, mr);
+    keel::f64 *od = out.doubleDataMut();
+    const keel::i32 ndim = outD.ndim();
+    keel::Array<keel::usize> coords(keel::as<keel::usize>(ndim), 0u, scratch.allocator());
+    detail::eachIndex(out.numel(), scratch.allocator(), [&](keel::usize idx) {
+        keel::usize rem = idx;
+        detail::eachIndex(keel::as<keel::usize>(ndim), scratch.allocator(), [&](keel::usize d) noexcept {
+            const keel::usize dimSz = outD.dim(keel::as<keel::i32>(d));
+            coords[d] = (dimSz > 0u) ? (rem % dimSz) : 0u;
+            if (dimSz > 0u) rem /= dimSz;
+        });
+        const keel::f64 v = av[numkit::broadcastOffsetND(coords.data(), ndim, a.dims())];
+        const keel::f64 mn = haveMn ? mnV[numkit::broadcastOffsetND(coords.data(), ndim, inMinVal.dims())] : globalMn;
+        const keel::f64 mx = haveMx ? mxV[numkit::broadcastOffsetND(coords.data(), ndim, inMaxVal.dims())] : globalMx;
+        if (keel::is_nan(v) || keel::is_nan(mn) || keel::is_nan(mx)) {
+            od[idx] = keel::kNaN;
+        } else if (!keel::is_finite(mn) || !keel::is_finite(mx) || mx == mn) {
+            od[idx] = lo;
+        } else {
+            const keel::f64 vc = (v < mn) ? mn : ((v > mx) ? mx : v);
+            od[idx] = lo + (vc - mn) * ((hi - lo) / (mx - mn));
+        }
+    });
+    return numkit::narrowDoubleToSingleIf(keel::move(out), a.type() == ValueType::SINGLE, mr);
 }
 
 void zscore(const Value &x, const Value &flagArg, const Value &dimArg, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
@@ -589,43 +641,58 @@ void zscore(const Value &x, const Value &flagArg, const Value &dimArg, keel::Mut
         flag = keel::as<keel::i32>(fv);
     }
     if (!dimArg.isUnset()) vecdim::parseDimSlot(x, dimArg, "zscore", dim, vecdimSet);
+    const bool isSingle = (x.type() == ValueType::SINGLE);
     Value mu, sigma;
     Value *muP = (outs.size() >= 2u) ? &mu : nullptr, *sgP = (outs.size() >= 3u) ? &sigma : nullptr;
     if (!vecdimSet.empty()) {
         Value c = vecdim::collapseDims(x, vecdimSet, mr);
         Value zc = zscoreCore(c, flag, keel::as<keel::i32>(c.dims().ndim()), muP, sgP, mr);
-        outs[0] = vecdim::uncollapseFull(keel::move(zc), x, vecdimSet, mr);
-        if (muP) outs[1] = vecdim::expandReduced(keel::move(mu), x, vecdimSet, mr);
-        if (sgP) outs[2] = vecdim::expandReduced(keel::move(sigma), x, vecdimSet, mr);
+        outs[0] = numkit::narrowDoubleToSingleIf(vecdim::uncollapseFull(keel::move(zc), x, vecdimSet, mr), isSingle, mr);
+        if (muP) outs[1] = numkit::narrowDoubleToSingleIf(vecdim::expandReduced(keel::move(mu), x, vecdimSet, mr), isSingle, mr);
+        if (sgP) outs[2] = numkit::narrowDoubleToSingleIf(vecdim::expandReduced(keel::move(sigma), x, vecdimSet, mr), isSingle, mr);
         return;
     }
-    outs[0] = zscoreCore(x, flag, dim, muP, sgP, mr);
-    if (muP) outs[1] = keel::move(mu);
-    if (sgP) outs[2] = keel::move(sigma);
+    outs[0] = numkit::narrowDoubleToSingleIf(zscoreCore(x, flag, dim, muP, sgP, mr), isSingle, mr);
+    if (muP) outs[1] = numkit::narrowDoubleToSingleIf(keel::move(mu), isSingle, mr);
+    if (sgP) outs[2] = numkit::narrowDoubleToSingleIf(keel::move(sigma), isSingle, mr);
 }
 Value zscore(const Value &x, const Value &flag, const Value &dim, keel::Allocator *mr) { Value o; zscore(x, flag, dim, {&o, 1u}, mr); return o; }
 
 void tiedrank(const Value &x, const Value &tieflag, const Value &bidirectional, const Value &dim, const Value &extra,
               keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)tieflag; (void)bidirectional; (void)dim; (void)extra;
+    keel::unused(dim); keel::unused(extra);
     if (x.dims().ndim() > 2) throw Error("tiedrank: X must be a vector or 2D matrix", 0, 0, "tiedrank", "", "numkit:tiedrank:ndim");
+    const bool tf = !tieflag.isUnset() && !tieflag.isEmpty() && (tieflag.toScalar() != 0.0);
+    const bool bd = !bidirectional.isUnset() && !bidirectional.isEmpty() && (bidirectional.toScalar() != 0.0);
     const keel::usize R = x.dims().rows(), C = x.dims().cols();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto xv = x.viewDouble(scratch);
     Value ranks = Value::matrix(R, C, ValueType::DOUBLE, mr);
     if (R == 1u || C == 1u) {
-        const keel::f64 ta = stem::stats::tiedrank(xv, {ranks.doubleDataMut(), x.numel()}, scratch.allocator()).value_or(0.0);
-        outs[0] = keel::move(ranks);
-        if (outs.size() > 1u) outs[1] = Value::scalar(ta, mr);
+        const auto tr = stem::stats::tiedrank_ex(xv, tf, bd, {ranks.doubleDataMut(), x.numel()}, scratch.allocator())
+                            .value_or(stem::stats::TiedrankOut{});
+        outs[0] = numkit::narrowDoubleToSingleIf(keel::move(ranks), x.type() == ValueType::SINGLE, mr);
+        if (outs.size() > 1u) {
+            if (tf) {
+                Value ta = Value::matrix(3u, 1u, ValueType::DOUBLE, mr);
+                keel::copy_n(tr.tieadj, 3u, ta.doubleDataMut());
+                outs[1] = keel::move(ta);
+            } else {
+                outs[1] = Value::scalar(tr.tieadj[0], mr);
+            }
+        }
         return;
     }
-    Value ta = Value::matrix(1u, C, ValueType::DOUBLE, mr);
+    const keel::usize taRows = tf ? 3u : 1u;
+    Value ta = Value::matrix(taRows, C, ValueType::DOUBLE, mr);
     keel::f64 *ro = ranks.doubleDataMut(), *to = ta.doubleDataMut();
     eachIndex(C, scratch.allocator(), [&](keel::usize c) {
-        to[c] = stem::stats::tiedrank(xv.slice(c * R, R), {ro + c * R, R}, scratch.allocator()).value_or(0.0);
+        const auto tr = stem::stats::tiedrank_ex(xv.slice(c * R, R), tf, bd, {ro + c * R, R}, scratch.allocator())
+                            .value_or(stem::stats::TiedrankOut{});
+        keel::copy_n(tr.tieadj, taRows, to + c * taRows);
     });
-    outs[0] = keel::move(ranks);
+    outs[0] = numkit::narrowDoubleToSingleIf(keel::move(ranks), x.type() == ValueType::SINGLE, mr);
     if (outs.size() > 1u) outs[1] = keel::move(ta);
 }
 Value tiedrank(const Value &x, const Value &tf, const Value &bd, const Value &dim, const Value &ex, keel::Allocator *mr)
@@ -637,7 +704,7 @@ void autocorr(const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
 {
     runSampleCorr(y, opts, 1u, "autocorr", false,
                   [](keel::ArrayRef<keel::f64> yv, keel::usize K, keel::MutArrayRef<keel::f64> out, keel::Allocator *a) {
-                      (void)stem::stats::autocorr_1d(yv, K, out, a);
+                      keel::discard(stem::stats::autocorr_1d(yv, K, out, a));
                   }, outs, mr);
 }
 Value autocorr(const Value &y, keel::ArrayRef<Value> opts, keel::Allocator *mr) { Value o; autocorr(y, opts, {&o, 1u}, mr); return o; }
@@ -650,7 +717,7 @@ void crosscorr(const Value &y1, const Value &y2, keel::ArrayRef<Value> opts, kee
     const auto y2v = y2.viewDouble(scratch);
     runSampleCorr(y1, opts, 2u, "crosscorr", true,
                   [&](keel::ArrayRef<keel::f64> y1v, keel::usize K, keel::MutArrayRef<keel::f64> out, keel::Allocator *a) {
-                      (void)stem::stats::crosscorr_1d(y1v, y2v, K, out, a);
+                      keel::discard(stem::stats::crosscorr_1d(y1v, y2v, K, out, a));
                   }, outs, mr);
 }
 Value crosscorr(const Value &y1, const Value &y2, keel::ArrayRef<Value> opts, keel::Allocator *mr) { Value o; crosscorr(y1, y2, opts, {&o, 1u}, mr); return o; }
@@ -659,14 +726,14 @@ void parcorr(const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value
 {
     runSampleCorr(y, opts, 1u, "parcorr", false,
                   [](keel::ArrayRef<keel::f64> yv, keel::usize K, keel::MutArrayRef<keel::f64> out, keel::Allocator *a) {
-                      (void)stem::stats::parcorr_1d(yv, K, out, a);
+                      keel::discard(stem::stats::parcorr_1d(yv, K, out, a));
                   }, outs, mr);
 }
 Value parcorr(const Value &y, keel::ArrayRef<Value> opts, keel::Allocator *mr) { Value o; parcorr(y, opts, {&o, 1u}, mr); return o; }
 
 void corrcov(const Value &c, const Value &checkflag, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)checkflag;
+    keel::unused(checkflag);
     if (c.dims().rows() != c.dims().cols()) throw Error("corrcov: input must be a square matrix", 0, 0, "corrcov", "", "numkit:corrcov:NotSquare");
     const keel::usize R = c.dims().rows();
     if (R == 0u) throw Error("corrcov: input must be non-empty", 0, 0, "corrcov", "", "numkit:corrcov:Empty");
@@ -681,7 +748,7 @@ Value corrcov(const Value &c, const Value &checkflag, keel::Allocator *mr) { Val
 
 void cholcov(const Value &sigma, const Value &flag, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)flag;
+    keel::unused(flag);
     if (sigma.dims().rows() != sigma.dims().cols()) throw Error("cholcov: SIGMA must be square", 0, 0, "cholcov", "", "numkit:cholcov:NotSquare");
     const keel::usize R = sigma.dims().rows();
     if (R == 0u) { outs[0] = Value::matrix(0u, 0u, ValueType::DOUBLE, mr); if (outs.size() > 1u) outs[1] = Value::scalar(0.0, mr); return; }
@@ -759,10 +826,10 @@ Value nearcorr(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     });
     if (N == 1u) return wantSingle ? Value::scalar(keel::as<keel::f32>(1.0)) : Value::scalar(1.0);
     keel::Array<keel::f64> res(N * N, 0.0, scratch.allocator());
-    (void)stem::stats::nearcorr(keel::MatRef<keel::f64>(av, N, N),
+    keel::discard(stem::stats::nearcorr(keel::MatRef<keel::f64>(av, N, N),
                                 wScale.empty() ? keel::MatRef<keel::f64>{} : keel::MatRef<keel::f64>(wScale.as_ref(), N, N),
                                 tol, keel::as<keel::i64>(maxIterD),
-                                keel::MutMatRef<keel::f64>(res.as_mut_ref(), N, N), scratch.allocator());
+                                keel::MutMatRef<keel::f64>(res.as_mut_ref(), N, N), scratch.allocator()));
     return Value::fromBuffer(Dims{N, N}, res.as_ref(), wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
 }
 

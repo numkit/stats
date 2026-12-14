@@ -60,7 +60,7 @@ stem::stats::DiscrimType parseDiscrimType(const Value &type)
 void pca(const Value &x, keel::ArrayRef<Value> opts,
          keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     if (outs.empty()) return;
     checkPcaShape(x, "pca");
     const keel::usize n = x.dims().rows();
@@ -98,13 +98,13 @@ void pca(const Value &x, keel::ArrayRef<Value> opts,
         muRef = keel::MutArrayRef<keel::f64>(mu.doubleDataMut(), d);
     }
 
-    (void)stem::stats::pca(
+    keel::discard(stem::stats::pca(
         xv,
         keel::MutMatRef<keel::f64>(
             keel::MutArrayRef<keel::f64>(coeff.doubleDataMut(), d * d), d, d),
         scoreRef,
         keel::MutArrayRef<keel::f64>(latent.doubleDataMut(), d),
-        tsqRef, explainedRef, muRef, scratch.allocator());
+        tsqRef, explainedRef, muRef, scratch.allocator()));
 
     outs[0] = keel::move(coeff);
     if (outs.size() > 1u) outs[1] = keel::move(score);
@@ -142,12 +142,12 @@ void pcacov(const Value &v, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 
     if (d > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        (void)stem::stats::pcacov(
+        keel::discard(stem::stats::pcacov(
             v.viewMatDouble(scratch),
             keel::MutMatRef<keel::f64>(
                 keel::MutArrayRef<keel::f64>(coeff.doubleDataMut(), d * d), d, d),
             keel::MutArrayRef<keel::f64>(latent.doubleDataMut(), d),
-            explainedRef, scratch.allocator());
+            explainedRef, scratch.allocator()));
     }
 
     outs[0] = keel::move(coeff);
@@ -180,11 +180,11 @@ void pcares(const Value &x, const Value &ndim,
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     Value res = Value::matrix(n, d, ValueType::DOUBLE, mr);
     Value recon = Value::matrix(n, d, ValueType::DOUBLE, mr);
-    (void)stem::stats::pcares(
+    keel::discard(stem::stats::pcares(
         x.viewMatDouble(scratch), keel::as<keel::usize>(nd),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(res.doubleDataMut(), n * d), n, d),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(recon.doubleDataMut(), n * d), n, d),
-        scratch.allocator());
+        scratch.allocator()));
 
     outs[0] = keel::move(res);
     if (outs.size() > 1u) outs[1] = keel::move(recon);
@@ -203,7 +203,7 @@ void classify(const Value &sample, const Value &training, const Value &group,
               const Value &type, const Value &prior,
               keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)prior;
+    keel::unused(prior);
     if (outs.empty()) return;
     const keel::usize d = training.dims().cols();
     const keel::usize ntr = training.dims().rows();
@@ -287,7 +287,7 @@ Value haltonset(const Value &dVal, keel::ArrayRef<Value> opts, keel::Allocator *
 
 Value net(const Value &p, const Value &nVal, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     if (!p.isStruct() || !p.hasField("kind")) {
         throw Error("net: input must be a quasi-random stream struct",
                     0, 0, "net", "", "numkit:net:struct");
@@ -309,10 +309,10 @@ Value net(const Value &p, const Value &nVal, keel::ArrayRef<Value> opts, keel::A
     const keel::usize nu = keel::as<keel::usize>(n);
     Value x = Value::matrix(nu, d, ValueType::DOUBLE, mr);
     if (nu == 0u || d == 0u) return x;
-    (void)stem::stats::halton_net(
+    keel::discard(stem::stats::halton_net(
         skip, leap, useRR2,
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(x.doubleDataMut(), nu * d), nu, d),
-        mr);
+        mr));
     return x;
 }
 
@@ -367,10 +367,10 @@ Value lhsdesign(const Value &nVal, const Value &pVal, keel::ArrayRef<Value> opts
 
     detail::LocalRngBridge rngBridge(rng);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    (void)stem::stats::lhs_design(
+    keel::discard(stem::stats::lhs_design(
         n, p, smooth, crit, iters, rngBridge.streams(),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n * p), n, p),
-        scratch.allocator());
+        scratch.allocator()));
     return out;
 }
 

@@ -1,8 +1,7 @@
 // modules/stats/src/descriptive_group_kde.cpp
 //
-// Empirical distributions, density estimation, data preparation, and grouped
-// tabulation: ecdf, datastats, ksdensity, kde, prepareCurveData,
-// prepareSurfaceData, ecdfhist, tabulate, grp2idx, crosstab, grpstats.
+// Empirical distributions, density estimation, and data preparation:
+// ecdf, datastats, ksdensity, kde, prepareCurveData, prepareSurfaceData, ecdfhist.
 
 #include "stats_internal.hpp"
 #include <numkit/stats.hpp>
@@ -43,14 +42,6 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
     return s;
 }
 
-[[nodiscard]] keel::String formatNumLabel(keel::f64 v)
-{
-    char buf[64];
-    if (keel::is_finite(v) && keel::floor(v) == v && keel::abs(v) < 1e15)
-        return keel::String::from(keel::format_i64_to(keel::as<keel::i64>(v), buf));
-    return keel::String::from(keel::format_f64_general_to(v, 5, buf));
-}
-
 [[nodiscard]] Value packFiniteFiltered(keel::ArrayRef<keel::f64> src,
                                        keel::ArrayRef<keel::u8> keep,
                                        keel::usize keptCount,
@@ -58,8 +49,8 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
 {
     Value out = Value::matrix(keptCount, 1u, ValueType::DOUBLE, mr);
     if (keptCount > 0u) {
-        (void)keel::vmath::compact_mask(src, keep,
-                                        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), keptCount));
+        keel::discard(keel::vmath::compact_mask(src, keep,
+                                        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), keptCount)));
     }
     return out;
 }
@@ -153,13 +144,18 @@ void ksDensityCore(const Value &x, keel::ArrayRef<Value> opts, PluginContext *ct
                     throw Error(keel::format("ksdensity: unknown Bandwidth string '{}'", sStr.as_ref()),
                                 0, 0, "ksdensity", "", "numkit:ksdensity:bw");
                 bwUser = 0.0;
-            } else {
+            } else if (!v.isEmpty()) {
                 bwUser = v.toScalar();
+                if (!keel::is_finite(bwUser) || !(bwUser > 0.0))
+                    throw Error("ksdensity: Bandwidth must be a positive finite scalar",
+                                0, 0, "ksdensity", "", "numkit:ksdensity:badBandwidth");
             }
         } else if (name == "kernel") {
             kernelName = v.toString();
-        } else if (name == "function") {
+        } else if (name == "function" || name == "probabilityfcn") {
             funcMode = v.toString();
+        } else if (name == "evaluationpoints") {
+            if (!v.isEmpty()) pts = v;
         } else if (name == "numpoints") {
             numpoints = keel::as<keel::usize>(v.toScalar());
         } else if (name == "weights") {
@@ -238,6 +234,9 @@ void ksDensityCore(const Value &x, keel::ArrayRef<Value> opts, PluginContext *ct
         bwOut = res->bandwidth;
     }
 
+    const bool wantSingle = (x.type() == ValueType::SINGLE);
+    fv = numkit::narrowDoubleToSingleIf(keel::move(fv), wantSingle, mr);
+    xiV = numkit::narrowDoubleToSingleIf(keel::move(xiV), wantSingle, mr);
     if (outs.empty()) {
         if (ctx) {
             if (const ExternalFunc *plotFn = ctx->findExternal("plot")) {
@@ -252,45 +251,21 @@ void ksDensityCore(const Value &x, keel::ArrayRef<Value> opts, PluginContext *ct
     }
     outs[0] = keel::move(fv);
     if (outs.size() > 1u) outs[1] = keel::move(xiV);
-    if (outs.size() > 2u) outs[2] = Value::scalar(bwOut, mr);
-}
-
-[[nodiscard]] keel::Array<keel::f64> sortedUniqueNoNaN(const Value &x, keel::Allocator *alloc)
-{
-    keel::ArenaTemp scratch = keel::get_scratch(alloc);
-    const auto xv = x.viewDouble(scratch);
-    keel::Array<keel::f64> uniq(alloc);
-    (void)stem::stats::sorted_unique_finite(xv, uniq, alloc);
-    return uniq;
-}
-
-[[nodiscard]] keel::usize lookupSortedIdx(const keel::Array<keel::f64> &u, keel::f64 val) noexcept
-{
-    const auto it = keel::lower_bound(u.begin(), u.end(), val);
-    return keel::as<keel::usize>(it - u.begin());
-}
-
-[[nodiscard]] keel::i32 parseAggCode(keel::StringRef name)
-{
-    if (name == "mean") return 0;
-    if (name == "std") return 1;
-    if (name == "sum") return 2;
-    if (name == "numel") return 3;
-    if (name == "min") return 4;
-    if (name == "max") return 5;
-    if (name == "var") return 6;
-    if (name == "sem") return 7;
-    throw Error(keel::format("grpstats: unsupported fn name (got '{}'); expected one of {{mean,std,sum,numel,min,max,var,sem}}", name),
-                0, 0, "grpstats", "", "numkit:grpstats:UnsupportedFn");
+    if (outs.size() > 2u) {
+        outs[2] = numkit::narrowDoubleToSingleIf(Value::scalar(bwOut, mr), wantSingle, mr);
+    }
 }
 
 } // namespace
 
 void ecdf(const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    if (!y.dims().isVector() && !y.isScalar() && !y.isEmpty())
+        throw Error("ecdf: input y must be a vector", 0, 0, "ecdf", "", "numkit:ecdf:notVector");
     keel::String funcMode = keel::String::from("cdf");
     keel::f64 alpha = 0.05;
     const Value *freq = nullptr;
+    const Value *cens = nullptr;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::usize nPairs = opts.size() / 2u;
@@ -305,22 +280,21 @@ void ecdf(const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> o
         if (key == "function") funcMode = v.toString();
         else if (key == "frequency") { if (!v.isEmpty()) freq = &v; }
         else if (key == "alpha") alpha = v.toScalar();
-        else if (key == "censoring") {
-            if (!v.isEmpty())
-                throw Error("ecdf: 'Censoring' is not yet supported (Kaplan-Meier estimator). Skip the arg or filter censored observations beforehand.",
-                            0, 0, "ecdf", "", "numkit:ecdf:censoring_nyi");
-        }
+        else if (key == "censoring") { if (!v.isEmpty()) cens = &v; }
     });
 
     const keel::usize n = y.numel();
     if (freq && freq->numel() != 0u && freq->numel() != n)
         throw Error("ecdf: Frequency length must match data length", 0, 0, "ecdf", "", "numkit:ecdf:freqsize");
+    if (cens && cens->numel() != 0u && cens->numel() != n)
+        throw Error("ecdf: Censoring length must match data length", 0, 0, "ecdf", "", "numkit:ecdf:censsize");
     const stem::stats::EcdfMode mode = parseEcdfMode(funcMode.as_ref());
     const bool wantBounds = outs.size() > 2u;
 
     const auto yv = y.viewDouble(scratch);
     const auto fv = (freq && freq->numel() == n) ? freq->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    const auto res = stem::stats::ecdf_1d(yv, fv, mode, alpha, wantBounds, scratch.allocator());
+    const auto cv = (cens && cens->numel() == n) ? cens->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto res = stem::stats::ecdf_1d(yv, fv, mode, alpha, wantBounds, scratch.allocator(), cv);
 
     if (res.is_err() || res->f.empty()) {
         Value emptyCol = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
@@ -430,7 +404,7 @@ Value prepareCurveData(const Value &x, const Value &y, const Value &w, keel::All
 void prepareSurfaceData(const Value &x, const Value &y, const Value &z, const Value &w,
                         keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)w;
+    keel::unused(w);
     const keel::usize Nz = z.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto broadcast = [&](const Value &v) -> keel::Array<keel::f64> {
@@ -480,22 +454,39 @@ Value prepareSurfaceData(const Value &x, const Value &y, const Value &z, const V
 void ecdfhist(const Value &f, const Value &x, keel::ArrayRef<Value> opts,
               keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    const keel::usize Lf = f.numel(), Lx = x.numel();
+    if (Lf != Lx)
+        throw Error("ecdfhist: f and x must have the same length", 0, 0, "ecdfhist", "", "numkit:ecdfhist:size");
+    const bool hasCenters = (!opts.empty() && !opts[0].isEmpty() && opts[0].numel() > 1u);
+    if (hasCenters) {
+        const keel::usize nb = opts[0].numel();
+        Value nOut = Value::matrix(1u, nb, ValueType::DOUBLE, mr);
+        Value cOut = Value::matrix(1u, nb, ValueType::DOUBLE, mr);
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::Error err = stem::stats::ecdfhist_centers_1d(
+            f.viewDouble(scratch), x.viewDouble(scratch), opts[0].viewDouble(scratch),
+            keel::MutArrayRef<keel::f64>(nOut.doubleDataMut(), nb),
+            keel::MutArrayRef<keel::f64>(cOut.doubleDataMut(), nb));
+        if (!err.is_ok())
+            throw Error("ecdfhist: invalid bin centers", 0, 0, "ecdfhist", "", "numkit:ecdfhist:centers");
+        outs[0] = keel::move(nOut);
+        if (outs.size() > 1u) outs[1] = keel::move(cOut);
+        return;
+    }
+
     keel::i32 m = 10;
     if (!opts.empty() && !opts[0].isEmpty())
         m = keel::as<keel::i32>(argcheck::roundLength(opts[0], 3u, "m", "ecdfhist"));
     if (m < 1)
         throw Error("ecdfhist: number of bins must be >= 1", 0, 0, "ecdfhist", "", "numkit:ecdfhist:nbins");
-    const keel::usize Lf = f.numel(), Lx = x.numel();
-    if (Lf != Lx)
-        throw Error("ecdfhist: f and x must have the same length", 0, 0, "ecdfhist", "", "numkit:ecdfhist:size");
     const keel::usize nb = keel::as<keel::usize>(m);
     Value nOut = Value::matrix(1u, nb, ValueType::DOUBLE, mr);
     Value cOut = Value::matrix(1u, nb, ValueType::DOUBLE, mr);
     if (Lf >= 2u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        (void)stem::stats::ecdfhist_1d(f.viewDouble(scratch), x.viewDouble(scratch), nb,
+        keel::discard(stem::stats::ecdfhist_1d(f.viewDouble(scratch), x.viewDouble(scratch), nb,
                                        keel::MutArrayRef<keel::f64>(nOut.doubleDataMut(), nb),
-                                       keel::MutArrayRef<keel::f64>(cOut.doubleDataMut(), nb));
+                                       keel::MutArrayRef<keel::f64>(cOut.doubleDataMut(), nb)));
     }
     outs[0] = keel::move(nOut);
     if (outs.size() > 1u) outs[1] = keel::move(cOut);
@@ -505,312 +496,6 @@ Value ecdfhist(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel:
 {
     Value out;
     ecdfhist(f, x, opts, keel::MutArrayRef<Value>(&out, 1u), mr);
-    return out;
-}
-
-Value tabulate(const Value &x, keel::Allocator *mr)
-{
-    if (x.isStruct() || x.isFuncHandle() || x.isObject() || x.isComplex())
-        throw Error("tabulate: unsupported input type", 0, 0, "tabulate", "", "numkit:tabulate:InvalidInput");
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    if (x.isCell()) {
-        x.forEachCell([](keel::usize, const Value &el) {
-            if (!el.isText())
-                throw Error("tabulate: cell input must be a cell array of character vectors",
-                            0, 0, "tabulate", "", "numkit:tabulate:InvalidInput");
-        });
-    }
-
-    if (x.isCell() || x.isText()) {
-        keel::Array<keel::String> items(scratch.allocator());
-        if (x.isCell()) {
-            items.reserve(x.numel());
-            x.forEachCell([&](keel::usize, const Value &el) { items.push_back(el.toString()); });
-        } else if (x.isString()) {
-            items.reserve(x.numel());
-            eachIndex(x.numel(), scratch.allocator(), [&](keel::usize i) {
-                items.push_back(x.stringElem(i).clone());
-            });
-        } else if (x.numel() > 0u) {
-            const keel::usize R = x.dims().rows();
-            items.reserve(R);
-            eachIndex(R, scratch.allocator(), [&](keel::usize r) {
-                keel::String s = x.charRow(r);
-                keel::usize trimmed = 0u;
-                eachIndex(s.size(), scratch.allocator(), [&](keel::usize idx) {
-                    if (s[idx] != ' ') trimmed = idx + 1u;
-                });
-                s.resize(trimmed);
-                items.push_back(keel::move(s));
-            });
-        }
-        if (items.empty()) return Value::cell(0u, 3u, mr);
-        keel::Array<keel::String> uniq(scratch.allocator());
-        keel::Array<keel::usize> cnt(scratch.allocator());
-        keel::for_each(items, [&](const keel::String &s) {
-            const auto it = keel::find(uniq.begin(), uniq.end(), s);
-            if (it == uniq.end()) { uniq.push_back(s.clone()); cnt.push_back(1u); }
-            else { ++cnt[keel::as<keel::usize>(it - uniq.begin())]; }
-        });
-        const keel::usize N = items.size();
-        return Value::cellFromGrid(uniq.size(), 3u, mr, [&](keel::usize r, keel::usize c) {
-            if (c == 0u) return Value::fromString(uniq[r], mr);
-            if (c == 1u) return Value::scalar(keel::as<keel::f64>(cnt[r]), mr);
-            return Value::scalar(keel::as<keel::f64>(cnt[r]) * 100.0 / keel::as<keel::f64>(N), mr);
-        });
-    }
-
-    if (x.numel() == 0u) return Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
-    const auto xv = x.viewDouble(scratch);
-    keel::Array<keel::f64> v(scratch.allocator());
-    v.reserve(xv.size());
-    bool allPosInt = true;
-    keel::f64 maxVal = 0.0;
-    keel::for_each(xv, [&](keel::f64 xi) {
-        if (keel::is_nan(xi)) return;
-        if (xi <= 0.0 || keel::floor(xi) != xi) allPosInt = false;
-        else if (xi > maxVal) maxVal = xi;
-        v.push_back(xi);
-    });
-    const keel::usize N = v.size();
-    if (N == 0u) return Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
-
-    if (allPosInt) {
-        const keel::usize K = keel::as<keel::usize>(maxVal);
-        keel::Array<keel::usize> count(K, keel::usize{0u}, scratch.allocator());
-        keel::for_each(v, [&](keel::f64 xi) { ++count[keel::as<keel::usize>(xi) - 1u]; });
-        Value T = Value::matrix(K, 3u, ValueType::DOUBLE, mr);
-        keel::f64 *o = T.doubleDataMut();
-        eachIndex(K, scratch.allocator(), [&](keel::usize k) {
-            o[k] = keel::as<keel::f64>(k + 1u);
-            o[k + K] = keel::as<keel::f64>(count[k]);
-            o[k + 2u * K] = keel::as<keel::f64>(count[k]) * 100.0 / keel::as<keel::f64>(N);
-        });
-        return T;
-    }
-
-    keel::sort(v.begin(), v.end());
-    keel::Array<keel::f64> uniq(scratch.allocator());
-    keel::Array<keel::usize> cnt(scratch.allocator());
-    eachIndex(N, scratch.allocator(), [&](keel::usize i) {
-        if (i == 0u || v[i] != v[i - 1u]) { uniq.push_back(v[i]); cnt.push_back(1u); }
-        else { ++cnt.back(); }
-    });
-    const keel::usize K = uniq.size();
-    Value T = Value::matrix(K, 3u, ValueType::DOUBLE, mr);
-    keel::f64 *o = T.doubleDataMut();
-    eachIndex(K, scratch.allocator(), [&](keel::usize k) {
-        o[k] = uniq[k];
-        o[k + K] = keel::as<keel::f64>(cnt[k]);
-        o[k + 2u * K] = keel::as<keel::f64>(cnt[k]) * 100.0 / keel::as<keel::f64>(N);
-    });
-    return T;
-}
-
-void grp2idx(const Value &s, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    if (s.isStruct() || s.isComplex())
-        throw Error("grp2idx: grouping variable must be real numeric, logical, char, string, or cellstr",
-                    0, 0, "grp2idx", "", "numkit:grp2idx:badType");
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> g(scratch.allocator());
-    keel::Array<keel::String> names(scratch.allocator());
-
-    if (s.isCell() || (s.isString() && s.numel() != 1u)) {
-        const auto &vec = s.cellDataVec();
-        g.reserve(vec.size());
-        keel::for_each(vec, [&](const Value &e) {
-            keel::String str = e.toString();
-            const auto it = keel::find(names.begin(), names.end(), str);
-            keel::usize idx = 0u;
-            if (it == names.end()) { idx = names.size(); names.push_back(keel::move(str)); }
-            else { idx = keel::as<keel::usize>(it - names.begin()); }
-            g.push_back(keel::as<keel::f64>(idx + 1u));
-        });
-    } else if (s.isText()) {
-        names.push_back(s.toString());
-        g.push_back(1.0);
-    } else {
-        const auto sv = s.viewDouble(scratch);
-        keel::Array<keel::f64> uniq(scratch.allocator());
-        (void)stem::stats::sorted_unique_finite(sv, uniq, scratch.allocator());
-        names.reserve(uniq.size());
-        keel::for_each(uniq, [&](keel::f64 u) { names.push_back(formatNumLabel(u)); });
-        g.resize(sv.size());
-        keel::transform(sv,
-                        [&](keel::f64 xi) {
-                            if (keel::is_nan(xi)) return keel::kNaN;
-                            return keel::as<keel::f64>(lookupSortedIdx(uniq, xi) + 1u);
-                        },
-                        g.as_mut_ref());
-    }
-
-    Value G = Value::matrix(g.size(), 1u, ValueType::DOUBLE, mr);
-    if (!g.empty()) keel::copy_n(g.data(), g.size(), G.doubleDataMut());
-    outs[0] = keel::move(G);
-    if (outs.size() > 1u) {
-        auto makeCell = [&]() {
-            if (names.empty()) return Value::cell(0u, 1u, mr);
-            return Value::cellFromGrid(names.size(), 1u, mr, [&](keel::usize r, keel::usize) {
-                return Value::fromString(names[r], mr);
-            });
-        };
-        outs[1] = makeCell();
-        if (outs.size() > 2u) outs[2] = makeCell();
-    }
-}
-
-Value grp2idx(const Value &s, keel::Allocator *mr)
-{
-    Value out;
-    grp2idx(s, keel::MutArrayRef<Value>(&out, 1u), mr);
-    return out;
-}
-
-void crosstab(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    const Value yOpt = (!opts.empty() && !opts[0].isEmpty()) ? opts[0] : Value();
-    const bool haveY = !yOpt.isUnset() && !yOpt.isEmpty();
-    if (haveY && yOpt.numel() != x.numel())
-        throw Error("crosstab: x and y must have the same length", 0, 0, "crosstab", "", "numkit:crosstab:LenMismatch");
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
-    const keel::Array<keel::f64> ux = sortedUniqueNoNaN(x, scratch.allocator());
-    const keel::usize R = ux.size();
-
-    if (!haveY) {
-        keel::Array<keel::usize> cnt(R, keel::usize{0u}, scratch.allocator());
-        keel::for_each(xv, [&](keel::f64 xk) {
-            if (!keel::is_nan(xk)) ++cnt[lookupSortedIdx(ux, xk)];
-        });
-        outs[0] = numkit::fromVectorDouble(cnt.as_ref(), false, mr);
-        if (outs.size() > 1u) outs[1] = Value::scalar(0.0, mr);
-        if (outs.size() > 2u) outs[2] = Value::scalar(1.0, mr);
-        if (outs.size() > 3u) {
-            outs[3] = (R == 0u) ? Value::cell(0u, 1u, mr)
-                : Value::cellFromGrid(R, 1u, mr, [&](keel::usize r, keel::usize) {
-                    return Value::fromString(formatNumLabel(ux[r]), mr);
-                });
-        }
-        return;
-    }
-
-    const auto yv = yOpt.viewDouble(scratch);
-    const keel::Array<keel::f64> uy = sortedUniqueNoNaN(yOpt, scratch.allocator());
-    const keel::usize C = uy.size();
-    Value T = Value::matrix(R, C, ValueType::DOUBLE, mr);
-    keel::f64 *o = T.doubleDataMut();
-    keel::usize nTot = 0u;
-    eachIndex(x.numel(), scratch.allocator(), [&](keel::usize k) {
-        const keel::f64 xk = xv[k], yk = yv[k];
-        if (keel::is_nan(xk) || keel::is_nan(yk)) return;
-        o[lookupSortedIdx(ux, xk) + lookupSortedIdx(uy, yk) * R] += 1.0;
-        ++nTot;
-    });
-
-    keel::f64 chi2 = 0.0;
-    if (nTot > 0u) {
-        keel::Array<keel::f64> rowTot(R, 0.0, scratch.allocator());
-        keel::Array<keel::f64> colTot(C, 0.0, scratch.allocator());
-        eachIndex(R * C, scratch.allocator(), [&](keel::usize idx) {
-            const keel::usize i = idx % R, j = idx / R;
-            rowTot[i] += o[idx];
-            colTot[j] += o[idx];
-        });
-        eachIndex(R * C, scratch.allocator(), [&](keel::usize idx) {
-            const keel::usize i = idx % R, j = idx / R;
-            const keel::f64 e = rowTot[i] * colTot[j] / keel::as<keel::f64>(nTot);
-            if (e > 0.0) {
-                const keel::f64 diff = o[idx] - e;
-                chi2 += (diff * diff) / e;
-            }
-        });
-    }
-    const keel::f64 p = (R > 1u && C > 1u)
-        ? (1.0 - stem::stats::chi2_cdf(chi2, keel::as<keel::f64>((R - 1u) * (C - 1u))))
-        : 1.0;
-
-    outs[0] = keel::move(T);
-    if (outs.size() > 1u) outs[1] = Value::scalar(chi2, mr);
-    if (outs.size() > 2u) outs[2] = Value::scalar(p, mr);
-    if (outs.size() > 3u) {
-        const keel::usize maxR = keel::max(R, C);
-        outs[3] = (maxR == 0u) ? Value::cell(0u, 2u, mr)
-            : Value::cellFromGrid(maxR, 2u, mr, [&](keel::usize i, keel::usize j) {
-                const auto &u = (j == 0u) ? ux : uy;
-                return (i < u.size()) ? Value::fromString(formatNumLabel(u[i]), mr) : Value();
-            });
-    }
-}
-
-Value crosstab(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    Value out;
-    crosstab(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr);
-    return out;
-}
-
-void grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts,
-              keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    argcheck::checkNargout(outs.size(), 8, "grpstats");
-    const keel::usize Nrows = x.dims().rows(), Ncols = x.dims().cols();
-    if (group.numel() != Nrows && !(Nrows == 1u && group.numel() == Ncols))
-        throw Error("grpstats: group length must match number of rows of X",
-                    0, 0, "grpstats", "", "numkit:grpstats:LenMismatch");
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::i32> aggCodes(scratch.allocator());
-    if (!opts.empty()) {
-        const Value &fnArg = opts[0];
-        if (fnArg.isText()) {
-            aggCodes.push_back(parseAggCode(fnArg.toString().as_ref()));
-        } else if (fnArg.isCell()) {
-            fnArg.forEachCell([&](keel::usize, const Value &el) {
-                if (!el.isText())
-                    throw Error("grpstats: cell fn names must be strings", 0, 0, "grpstats", "", "numkit:grpstats:BadCell");
-                aggCodes.push_back(parseAggCode(el.toString().as_ref()));
-            });
-        } else {
-            throw Error("grpstats: fn arg must be a string or cell of strings",
-                        0, 0, "grpstats", "", "numkit:grpstats:BadFnArg");
-        }
-    }
-    if (aggCodes.empty()) {
-        static constexpr keel::i32 kDefaultCodes[] = {0, 7, 3}; // mean, sem, numel
-        const keel::usize k = keel::min<keel::usize>(keel::max<keel::usize>(outs.size(), 1u), 3u);
-        eachIndex(k, scratch.allocator(), [&](keel::usize i) { aggCodes.push_back(kDefaultCodes[i]); });
-    }
-
-    const bool rowVec = (Nrows == 1u && Ncols >= 1u);
-    const keel::usize N = rowVec ? Ncols : Nrows;
-    const keel::usize C = rowVec ? 1u : Ncols;
-    if (outs.empty()) return;
-    if (N == 0u) {
-        eachIndex(outs.size(), scratch.allocator(), [&](keel::usize i) {
-            outs[i] = Value::matrix(0u, C, ValueType::DOUBLE, mr);
-        });
-        return;
-    }
-
-    const auto xv = x.viewDouble(scratch), gv = group.viewDouble(scratch);
-    keel::Array<keel::Array<keel::f64>> mats(scratch.allocator());
-    (void)stem::stats::grpstats_matrix(keel::MatRef<keel::f64>(xv, N, C), gv, aggCodes.as_ref(),
-                                        mats, scratch.allocator());
-    const keel::usize emit = keel::min(mats.size(), outs.size());
-    eachIndex(emit, scratch.allocator(), [&](keel::usize f) {
-        const keel::usize Ng = mats[f].size() / keel::max<keel::usize>(C, 1u);
-        Value m = Value::matrix(Ng, C, ValueType::DOUBLE, mr);
-        if (!mats[f].empty()) keel::copy_n(mats[f].data(), mats[f].size(), m.doubleDataMut());
-        outs[f] = keel::move(m);
-    });
-}
-
-Value grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    Value out;
-    grpstats(x, group, opts, keel::MutArrayRef<Value>(&out, 1u), mr);
     return out;
 }
 

@@ -101,7 +101,7 @@ Value aveknt(const Value &knots, const Value &k, keel::Allocator *mr)
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::ArrayRef<keel::f64> tv = knots.viewDouble(scratch);
-    (void)stem::interp::aveknt(tv, ki, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m));
+    keel::discard(stem::interp::aveknt(tv, ki, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m)));
     return out;
 }
 
@@ -118,7 +118,7 @@ Value augknt(const Value &knots, const Value &k, const Value & /*mults*/, keel::
     Value out = Value::matrix(1u, outN, ValueType::DOUBLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::ArrayRef<keel::f64> kv = knots.viewDouble(scratch);
-    (void)stem::interp::augknt(kv, ki, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), outN));
+    keel::discard(stem::interp::augknt(kv, ki, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), outN)));
     return out;
 }
 
@@ -260,9 +260,9 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> /*opts*/, keel
     const keel::ArrayRef<keel::f64> bv = breaks.viewDouble(scratch);
     const keel::MatRef<keel::f64> cv = coefs.viewMatDouble(scratch);
     const keel::ArrayRef<keel::f64> qv = x.viewDouble(scratch);
-    (void)stem::interp::ppval_nd(
+    keel::discard(stem::interp::ppval_nd(
         bv, cv, d, qv,
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), d * nx), d, nx));
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), d * nx), d, nx)));
     return out;
 }
 
@@ -303,8 +303,8 @@ Value fnint(const Value &f, const Value &val, keel::Allocator *mr)
     const keel::MatRef<keel::f64> cv = v.coefs.viewMatDouble(scratch);
     keel::Array<keel::f64> nc(cR * newK, 0.0, scratch.allocator());
     if (cR > 0u && v.K > 0u) {
-        (void)stem::interp::pp_integ(
-            bv, cv, v.d, keel::MutMatRef<keel::f64>(nc.as_mut_ref(), cR, newK));
+        keel::discard(stem::interp::pp_integ(
+            bv, cv, v.d, keel::MutMatRef<keel::f64>(nc.as_mut_ref(), cR, newK)));
         if (!val.isUnset() && !val.isEmpty() && val.isScalar()) {
             const keel::f64 c0 = val.toScalar();
             const keel::usize constColOffset = (newK - 1u) * cR;

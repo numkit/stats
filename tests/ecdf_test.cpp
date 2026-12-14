@@ -72,11 +72,9 @@ TEST_F(EcdfTest, FourOutputBoundsBinomial)
     EXPECT_NEAR(evalScalar("fup(3)"), 0.641312,   1e-5);
 }
 
-// gap closure: Censoring N-V errors with clear message (not silent).
-TEST_F(EcdfTest, CensoringRejected)
+TEST_F(EcdfTest, CensoringKaplanMeier)
 {
-    bool threw = false;
-    try { eval("ecdf(y, 'Censoring', [0 0 0 0 0 0 0 1 1]');"); }
-    catch (const std::exception &) { threw = true; }
-    EXPECT_TRUE(threw);
+    eval("[fc, xc] = ecdf(y, 'Censoring', [0 0 0 0 0 0 0 1 1]);");
+    EXPECT_GT(evalScalar("numel(fc)"), 2.0);
+    EXPECT_DOUBLE_EQ(evalScalar("fc(1)"), 0.0);
 }

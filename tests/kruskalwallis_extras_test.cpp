@@ -22,8 +22,8 @@ TEST_F(KruskalwallisExtrasTest, BasicPValue)
 {
     eval("[p, tbl, st] = kruskalwallis(xg, g, 'off');");
     EXPECT_NEAR(evalScalar("p"), 0.027324, 1e-5);
-    EXPECT_DOUBLE_EQ(evalScalar("st.chi2stat"), 7.2);
-    EXPECT_DOUBLE_EQ(evalScalar("st.df"), 2);
+    EXPECT_DOUBLE_EQ(evalScalar("tbl{2, 5}"), 7.2);
+    EXPECT_DOUBLE_EQ(evalScalar("tbl{2, 3}"), 2);
 }
 
 TEST_F(KruskalwallisExtrasTest, StatsHasN)

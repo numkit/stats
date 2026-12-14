@@ -23,7 +23,7 @@ TEST_F(Anova2Test, ClassicFertilizerExample)
     eval("Y = [55 26 78; 60 24 73; 70 28 75; 65 27 80]; p = anova2(Y);");
     EXPECT_NEAR(evalScalar("p(1)"), 4.72675e-06, 1e-10);   // strong column effect
     EXPECT_NEAR(evalScalar("p(2)"), 0.297202,    1e-5);    // no row effect
-    EXPECT_TRUE(keel::is_nan(evalScalar("p(3)")));            // no interaction (reps=1)
+    EXPECT_EQ(static_cast<int>(evalScalar("numel(p)")), 2); // no interaction (reps=1)
 }
 
 TEST_F(Anova2Test, StrongRowEffect)
@@ -38,7 +38,7 @@ TEST_F(Anova2Test, OutputShape)
 {
     eval("Y = [1 2; 3 4; 5 6]; p = anova2(Y);");
     EXPECT_EQ(static_cast<int>(evalScalar("size(p, 1)")), 1);
-    EXPECT_EQ(static_cast<int>(evalScalar("size(p, 2)")), 3);
+    EXPECT_EQ(static_cast<int>(evalScalar("size(p, 2)")), 2);
 }
 
 TEST_F(Anova2Test, TableOutput)

@@ -112,13 +112,24 @@ void emitFit1Nan(keel::MutArrayRef<Value> outs, keel::Allocator *mr)
     if (outs.size() >= 2u) outs[1] = makeColCI(nan, nan, mr);
 }
 
+Value gatherColMask(keel::ArrayRef<keel::f64> src, keel::ArrayRef<keel::f64> grp,
+                    keel::f64 target, keel::Allocator *mr)
+{
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<keel::f64> tmp(scratch.allocator());
+    detail::eachIndex(src.size(), scratch.allocator(), [&](keel::usize i) {
+        if (grp[i] == target) tmp.push_back(src[i]);
+    });
+    return Value::fromCol<keel::f64>(tmp.as_ref(), mr);
+}
+
 } // namespace
 
 void normfit(const Value &x, const Value &alpha, const Value &censoring,
              const Value &freq, const Value &options,
              keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)options;
+    keel::unused(options);
     const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     auto emitFail = [&]() {
         if (outs.size() >= 1u) outs[0] = Value::scalar(nan, mr);
@@ -130,7 +141,10 @@ void normfit(const Value &x, const Value &alpha, const Value &censoring,
     const keel::usize n = x.numel();
     const bool hasCens = !censoring.isUnset() && !censoring.isEmpty();
     const bool hasFreq = !freq.isUnset() && !freq.isEmpty();
-    if (n == 0u || (hasCens && censoring.numel() != n) || (hasFreq && freq.numel() != n)) {
+    if ((hasCens && censoring.numel() != n) || (hasFreq && freq.numel() != n))
+        throw Error("normfit: censoring or frequency length must match data length.",
+                    0, 0, "normfit", "", "numkit:normfit:censFreqLen");
+    if (n == 0u) {
         emitFail();
         return;
     }
@@ -138,9 +152,37 @@ void normfit(const Value &x, const Value &alpha, const Value &censoring,
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto xv = x.viewDouble(scratch);
     keel::Array<keel::u8> cv(scratch.allocator());
-    (void)extractCensSoft(censoring, scratch, cv, false, 0.5);
+    keel::discard(extractCensSoft(censoring, scratch, cv, false, 0.5));
     const keel::ArrayRef<keel::f64> fv = hasFreq ? freq.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    const auto res = stem::stats::normfit(xv, cv.as_ref(), fv, parseAlphaOrDefault(alpha));
+    const keel::f64 alphaVal = parseAlphaOrDefault(alpha);
+
+    if (x.dims().ndims() == 2u && x.dims().rows() > 1u && x.dims().cols() > 1u) {
+        const keel::usize r = x.dims().rows(), c = x.dims().cols();
+        Value mOut = Value::matrix(1u, c, ValueType::DOUBLE, mr);
+        Value sOut = Value::matrix(1u, c, ValueType::DOUBLE, mr);
+        Value mCi = Value::matrix(2u, c, ValueType::DOUBLE, mr);
+        Value sCi = Value::matrix(2u, c, ValueType::DOUBLE, mr);
+        keel::f64 *md = mOut.doubleDataMut(), *sd = sOut.doubleDataMut();
+        keel::f64 *mcd = mCi.doubleDataMut(), *scd = sCi.doubleDataMut();
+        detail::eachIndex(c, scratch.allocator(), [&](keel::usize j) {
+            const auto cSub = cv.empty() ? keel::ArrayRef<keel::u8>{} : cv.as_ref().slice(j * r, r);
+            const auto fSub = fv.empty() ? keel::ArrayRef<keel::f64>{} : fv.slice(j * r, r);
+            const auto res = stem::stats::normfit(xv.slice(j * r, r), cSub, fSub, alphaVal);
+            md[j] = res.is_ok() ? res->p1 : nan;
+            sd[j] = res.is_ok() ? res->p2 : nan;
+            mcd[2u * j] = res.is_ok() ? res->ci1_lo : nan;
+            mcd[2u * j + 1u] = res.is_ok() ? res->ci1_hi : nan;
+            scd[2u * j] = res.is_ok() ? res->ci2_lo : nan;
+            scd[2u * j + 1u] = res.is_ok() ? res->ci2_hi : nan;
+        });
+        if (outs.size() >= 1u) outs[0] = keel::move(mOut);
+        if (outs.size() >= 2u) outs[1] = keel::move(sOut);
+        if (outs.size() >= 3u) outs[2] = keel::move(mCi);
+        if (outs.size() >= 4u) outs[3] = keel::move(sCi);
+        return;
+    }
+
+    const auto res = stem::stats::normfit(xv, cv.as_ref(), fv, alphaVal);
     if (!res.is_ok()) {
         emitFail();
         return;
@@ -180,7 +222,10 @@ void expfit(const Value &x, const Value &alpha, const Value &censoring, const Va
     const keel::usize n = x.numel();
     const bool hasCens = !censoring.isUnset() && !censoring.isEmpty();
     const bool hasFreq = !freq.isUnset() && !freq.isEmpty();
-    if (n == 0u || (hasCens && censoring.numel() != n) || (hasFreq && freq.numel() != n)) {
+    if ((hasCens && censoring.numel() != n) || (hasFreq && freq.numel() != n))
+        throw Error("expfit: censoring or frequency length must match data length.",
+                    0, 0, "expfit", "", "numkit:expfit:censFreqLen");
+    if (n == 0u) {
         emitFit1Nan(outs, mr);
         return;
     }
@@ -190,8 +235,30 @@ void expfit(const Value &x, const Value &alpha, const Value &censoring, const Va
         emitFit1Nan(outs, mr);
         return;
     }
+    const auto xv = x.viewDouble(scratch);
     const keel::ArrayRef<keel::f64> fv = hasFreq ? freq.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    const auto res = stem::stats::expfit(x.viewDouble(scratch), cv.as_ref(), fv, parseAlphaOrDefault(alpha));
+    const keel::f64 alphaVal = parseAlphaOrDefault(alpha);
+
+    if (x.dims().ndims() == 2u && x.dims().rows() > 1u && x.dims().cols() > 1u) {
+        const keel::usize r = x.dims().rows(), c = x.dims().cols();
+        const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
+        Value muOut = Value::matrix(1u, c, ValueType::DOUBLE, mr);
+        Value ciOut = Value::matrix(2u, c, ValueType::DOUBLE, mr);
+        keel::f64 *md = muOut.doubleDataMut(), *cd = ciOut.doubleDataMut();
+        detail::eachIndex(c, scratch.allocator(), [&](keel::usize j) {
+            const auto cSub = cv.empty() ? keel::ArrayRef<keel::u8>{} : cv.as_ref().slice(j * r, r);
+            const auto fSub = fv.empty() ? keel::ArrayRef<keel::f64>{} : fv.slice(j * r, r);
+            const auto res = stem::stats::expfit(xv.slice(j * r, r), cSub, fSub, alphaVal);
+            md[j] = res.is_ok() ? res->p1 : nan;
+            cd[2u * j] = res.is_ok() ? res->ci_lo : nan;
+            cd[2u * j + 1u] = res.is_ok() ? res->ci_hi : nan;
+        });
+        if (!outs.empty()) outs[0] = keel::move(muOut);
+        if (outs.size() >= 2u) outs[1] = keel::move(ciOut);
+        return;
+    }
+
+    const auto res = stem::stats::expfit(xv, cv.as_ref(), fv, alphaVal);
     if (!res.is_ok()) { emitFit1Nan(outs, mr); return; }
     emitFit1(*res, outs, mr);
 }
@@ -208,7 +275,33 @@ void unifit(const Value &x, const Value &alpha, keel::MutArrayRef<Value> outs, k
 {
     const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto res = stem::stats::unifit(x.viewDouble(scratch), parseAlphaOrDefault(alpha));
+    const keel::f64 alphaVal = parseAlphaOrDefault(alpha);
+    if (x.dims().ndims() == 2u && x.dims().rows() > 1u && x.dims().cols() > 1u) {
+        const keel::usize r = x.dims().rows(), c = x.dims().cols();
+        const auto xv = x.viewDouble(scratch);
+        Value aOut = Value::matrix(1u, c, ValueType::DOUBLE, mr);
+        Value bOut = Value::matrix(1u, c, ValueType::DOUBLE, mr);
+        Value aCi = Value::matrix(2u, c, ValueType::DOUBLE, mr);
+        Value bCi = Value::matrix(2u, c, ValueType::DOUBLE, mr);
+        keel::f64 *ad = aOut.doubleDataMut(), *bd = bOut.doubleDataMut();
+        keel::f64 *acd = aCi.doubleDataMut(), *bcd = bCi.doubleDataMut();
+        detail::eachIndex(c, scratch.allocator(), [&](keel::usize j) {
+            const auto res = stem::stats::unifit(xv.slice(j * r, r), alphaVal);
+            ad[j] = res.is_ok() ? res->p1 : nan;
+            bd[j] = res.is_ok() ? res->p2 : nan;
+            acd[2u * j] = res.is_ok() ? res->ci1_lo : nan;
+            acd[2u * j + 1u] = res.is_ok() ? res->ci1_hi : nan;
+            bcd[2u * j] = res.is_ok() ? res->ci2_lo : nan;
+            bcd[2u * j + 1u] = res.is_ok() ? res->ci2_hi : nan;
+        });
+        if (outs.size() >= 1u) outs[0] = keel::move(aOut);
+        if (outs.size() >= 2u) outs[1] = keel::move(bOut);
+        if (outs.size() >= 3u) outs[2] = keel::move(aCi);
+        if (outs.size() >= 4u) outs[3] = keel::move(bCi);
+        return;
+    }
+
+    const auto res = stem::stats::unifit(x.viewDouble(scratch), alphaVal);
     if (!res.is_ok()) {
         if (outs.size() >= 1u) outs[0] = Value::scalar(nan, mr);
         if (outs.size() >= 2u) outs[1] = Value::scalar(nan, mr);
@@ -232,7 +325,7 @@ Value unifit(const Value &x, const Value &alpha, keel::Allocator *mr)
 void lognfit(const Value &x, const Value &alpha, const Value &censoring, const Value &freq,
              const Value &options, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)options;
+    keel::unused(options);
     const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     auto emitFail = [&]() {
         if (outs.size() >= 1u) outs[0] = makeRow2(nan, nan, mr);
@@ -242,22 +335,24 @@ void lognfit(const Value &x, const Value &alpha, const Value &censoring, const V
     const keel::usize n = x.numel();
     const bool hasCens = !censoring.isUnset() && !censoring.isEmpty();
     const bool hasFreq = !freq.isUnset() && !freq.isEmpty();
-    if (n < 2u || (hasCens && censoring.numel() != n) || (hasFreq && freq.numel() != n)) {
+    if ((hasCens && censoring.numel() != n) || (hasFreq && freq.numel() != n))
+        throw Error("lognfit: censoring or frequency length must match data length.",
+                    0, 0, "lognfit", "", "numkit:lognfit:censFreqLen");
+    if (n < 2u) {
         emitFail();
         return;
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto xv = x.viewDouble(scratch);
-    if (!keel::all_of(xv, [](keel::f64 v) noexcept { return v > 0.0; })) {
-        emitFail();
-        return;
-    }
+    if (!keel::all_of(xv, [](keel::f64 v) noexcept { return v > 0.0; }))
+        throw Error("lognfit: all data values must be positive.",
+                    0, 0, "lognfit", "", "numkit:lognfit:notPositive");
     keel::Array<keel::f64> logX(n, 0.0, scratch.allocator());
     keel::vmath::log(xv, logX.as_mut_ref());
 
     keel::Array<keel::u8> cv(scratch.allocator());
-    (void)extractCensSoft(censoring, scratch, cv, false, 0.5);
+    keel::discard(extractCensSoft(censoring, scratch, cv, false, 0.5));
     const keel::ArrayRef<keel::f64> fv = hasFreq ? freq.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
     const auto res = stem::stats::normfit(logX.as_ref(), cv.as_ref(), fv, parseAlphaOrDefault(alpha));
     if (!res.is_ok()) {
@@ -278,7 +373,7 @@ Value lognfit(const Value &x, const Value &alpha, const Value &censoring, const 
 void gamfit(const Value &x, const Value &alpha, const Value &censoring, const Value &freq,
             const Value &options, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)options;
+    keel::unused(options);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto xv = x.viewDouble(scratch);
     const keel::usize n = xv.size();
@@ -310,7 +405,7 @@ Value gamfit(const Value &x, const Value &alpha, const Value &censoring, const V
 void wblfit(const Value &x, const Value &alpha, const Value &censoring, const Value &freq,
             const Value &options, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)options;
+    keel::unused(options);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto xv = x.viewDouble(scratch);
     const keel::usize n = xv.size();
@@ -360,7 +455,7 @@ Value betafit(const Value &x, const Value &alpha, keel::Allocator *mr)
 void nbinfit(const Value &x, const Value &alpha, const Value &options,
              keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)options;
+    keel::unused(options);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto xv = x.viewDouble(scratch);
     if (xv.size() < 2u)
@@ -388,7 +483,7 @@ Value nbinfit(const Value &x, const Value &alpha, const Value &options, keel::Al
 void evfit(const Value &x, const Value &alpha, const Value &censoring, const Value &freq,
            const Value &options, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)options;
+    keel::unused(options);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto xv = x.viewDouble(scratch);
     const keel::usize n = xv.size();
@@ -423,7 +518,7 @@ Value evfit(const Value &x, const Value &alpha, const Value &censoring, const Va
 void gpfit(const Value &x, const Value &alpha, const Value &options,
            keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)options;
+    keel::unused(options);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto xv = x.viewDouble(scratch);
     if (xv.size() < 2u)
@@ -446,7 +541,7 @@ Value gpfit(const Value &x, const Value &alpha, const Value &options, keel::Allo
 void gevfit(const Value &x, const Value &alpha, const Value &options,
             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)options;
+    keel::unused(options);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto xv = x.viewDouble(scratch);
     if (xv.size() < 3u)
@@ -483,34 +578,36 @@ void binofit(const Value &x, const Value &n, const Value &alpha,
     const keel::usize nx = x.numel();
     const keel::usize nn = n.numel();
     const bool scalarN = (nn == 1u);
-    if (!scalarN && nn != nx)
+    const bool scalarX = (nx == 1u);
+    if (!scalarN && !scalarX && nn != nx)
         throw Error("binofit: x and n must be the same length.", 0, 0, "binofit", "", "numkit:binofit:size");
 
     const keel::f64 alphaVal = parseAlphaOrDefault(alpha);
     const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
-    Value phat = Value::matrix(nx, 1u, ValueType::DOUBLE, mr);
-    Value pci = (outs.size() >= 2u) ? Value::matrix(nx, 2u, ValueType::DOUBLE, mr) : Value();
+    const keel::usize len = keel::max(nx, nn);
+    const Dims phatDims = (scalarX && nn > 1u) ? n.dims() : x.dims();
+    Value phat = Value::forDimsUninit(phatDims, ValueType::DOUBLE, mr);
+    Value pci = (outs.size() >= 2u) ? Value::matrix(len, 2u, ValueType::DOUBLE, mr) : Value();
     keel::f64 *pd = phat.doubleDataMut();
     keel::f64 *cd = (outs.size() >= 2u) ? pci.doubleDataMut() : nullptr;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto xv = x.viewDouble(scratch);
     const auto nv = n.viewDouble(scratch);
-    keel::Array<keel::usize> idx(nx, scratch.allocator());
-    keel::iota(idx.as_mut_ref(), keel::usize{0});
-    keel::for_each(idx.as_ref(), [&](keel::usize i) {
+    detail::eachIndex(len, scratch.allocator(), [&](keel::usize i) {
+        const keel::f64 xi = scalarX ? xv[0] : xv[i];
         const keel::f64 ni = scalarN ? nv[0] : nv[i];
-        const auto res = stem::stats::binofit_scalar(xv[i], ni, alphaVal);
+        const auto res = stem::stats::binofit_scalar(xi, ni, alphaVal);
         if (res.is_ok()) {
             pd[i] = res->p1;
-            if (cd) { cd[i] = res->ci_lo; cd[i + nx] = res->ci_hi; }
+            if (cd) { cd[i] = res->ci_lo; cd[i + len] = res->ci_hi; }
         } else {
             pd[i] = nan;
-            if (cd) { cd[i] = nan; cd[i + nx] = nan; }
+            if (cd) { cd[i] = nan; cd[i + len] = nan; }
         }
     });
 
-    if (!outs.empty()) outs[0] = (nx == 1u) ? Value::scalar(pd[0], mr) : keel::move(phat);
+    if (!outs.empty()) outs[0] = (len == 1u) ? Value::scalar(pd[0], mr) : keel::move(phat);
     if (outs.size() >= 2u) outs[1] = keel::move(pci);
 }
 
@@ -536,6 +633,88 @@ Value raylfit(const Value &x, const Value &alpha, keel::Allocator *mr)
     return out;
 }
 
+namespace {
+
+Value fitdistSingle(const Value &x, const keel::String &raw, const keel::String &low,
+                    const Value &censVal, const Value &freqVal, const Value &optVal,
+                    keel::ArenaTemp &scratch, keel::Allocator *mr)
+{
+    const keel::usize n = x.numel();
+    const auto xv = x.viewDouble(scratch);
+    if (low == "normal" || low == "norm") {
+        Value normOuts[2];
+        normfit(x, Value(), censVal, freqVal, optVal, keel::MutArrayRef<Value>(normOuts, 2u), mr);
+        const keel::StringRef names[2] = {"mu", "sigma"};
+        return detail::makeProbDistObject("prob.NormalDistribution", "Normal", names,
+                                          makeRow2(normOuts[0].toScalar(), normOuts[1].toScalar(), mr), n, mr);
+    }
+    if (low == "exponential" || low == "exp") {
+        if (!keel::all_of(xv, [](keel::f64 v) noexcept { return v >= 0.0; }))
+            throw Error("fitdist: exponential requires non-negative data.", 0, 0, "fitdist", "", "numkit:fitdist:badData");
+        const keel::StringRef names[1] = {"mu"};
+        return detail::makeProbDistObject("prob.ExponentialDistribution", "Exponential", names,
+                                          Value::scalar(expfit(x, Value(), censVal, freqVal, mr).toScalar(), mr), n, mr);
+    }
+    if (low == "poisson" || low == "poiss") {
+        if (!keel::all_of(xv, [](keel::f64 v) noexcept { return v >= 0.0 && v == keel::floor(v); }))
+            throw Error("fitdist: poisson requires non-negative integer data.", 0, 0, "fitdist", "", "numkit:fitdist:badData");
+        const keel::StringRef names[1] = {"lambda"};
+        return detail::makeProbDistObject("prob.PoissonDistribution", "Poisson", names,
+                                          Value::scalar(poissfit(x, Value(), mr).toScalar(), mr), n, mr);
+    }
+    if (low == "lognormal" || low == "logn") {
+        if (!keel::all_of(xv, [](keel::f64 v) noexcept { return v > 0.0; }))
+            throw Error("fitdist: lognormal requires strictly positive data.", 0, 0, "fitdist", "", "numkit:fitdist:badData");
+        const keel::StringRef names[2] = {"mu", "sigma"};
+        return detail::makeProbDistObject("prob.LognormalDistribution", "Lognormal", names,
+                                          lognfit(x, Value(), censVal, freqVal, optVal, mr), n, mr);
+    }
+    if (low == "gamma" || low == "gam") {
+        const keel::StringRef names[2] = {"a", "b"};
+        return detail::makeProbDistObject("prob.GammaDistribution", "Gamma", names,
+                                          gamfit(x, Value(), censVal, freqVal, optVal, mr), n, mr);
+    }
+    if (low == "weibull" || low == "wbl") {
+        const keel::StringRef names[2] = {"a", "b"};
+        return detail::makeProbDistObject("prob.WeibullDistribution", "Weibull", names,
+                                          wblfit(x, Value(), censVal, freqVal, optVal, mr), n, mr);
+    }
+    if (low == "beta") {
+        const keel::StringRef names[2] = {"a", "b"};
+        return detail::makeProbDistObject("prob.BetaDistribution", "Beta", names,
+                                          betafit(x, Value(), mr), n, mr);
+    }
+    if (low == "rayleigh" || low == "rayl") {
+        const keel::StringRef names[1] = {"b"};
+        return detail::makeProbDistObject("prob.RayleighDistribution", "Rayleigh", names,
+                                          Value::scalar(raylfit(x, Value(), mr).toScalar(), mr), n, mr);
+    }
+    if (low == "extremevalue" || low == "extreme value" || low == "ev") {
+        const keel::StringRef names[2] = {"mu", "sigma"};
+        return detail::makeProbDistObject("prob.ExtremeValueDistribution", "ExtremeValue", names,
+                                          evfit(x, Value(), censVal, freqVal, optVal, mr), n, mr);
+    }
+    if (low == "generalizedextremevalue" || low == "generalized extreme value" || low == "gev") {
+        const keel::StringRef names[3] = {"k", "sigma", "mu"};
+        return detail::makeProbDistObject("prob.GeneralizedExtremeValueDistribution", "GeneralizedExtremeValue",
+                                          names, gevfit(x, Value(), optVal, mr), n, mr);
+    }
+    if (low == "generalizedpareto" || low == "generalized pareto" || low == "gp") {
+        const keel::StringRef names[2] = {"k", "sigma"};
+        return detail::makeProbDistObject("prob.GeneralizedParetoDistribution", "GeneralizedPareto",
+                                          names, gpfit(x, Value(), optVal, mr), n, mr);
+    }
+    if (low == "negativebinomial" || low == "negative binomial" || low == "nbin") {
+        const keel::StringRef names[2] = {"R", "p"};
+        return detail::makeProbDistObject("prob.NegativeBinomialDistribution", "NegativeBinomial",
+                                          names, nbinfit(x, Value(), optVal, mr), n, mr);
+    }
+    throw Error(keel::format("fitdist: distribution '{}' not supported.", raw),
+                0, 0, "fitdist", "", "numkit:fitdist:dist");
+}
+
+} // namespace
+
 Value fitdist(const Value &x, const Value &distname, const Value &censoring,
               keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
@@ -550,25 +729,23 @@ Value fitdist(const Value &x, const Value &distname, const Value &censoring,
         };
         constexpr keel::usize nDists = sizeof(kDistNames) / sizeof(kDistNames[0]);
         Value cell = Value::cell(nDists, 1u, mr);
-        keel::Array<keel::usize> idx(nDists);
-        keel::iota(idx.as_mut_ref(), keel::usize{0});
-        keel::for_each(idx.as_ref(), [&](keel::usize i) {
+        detail::eachIndex(nDists, nullptr, [&](keel::usize i) {
             cell.cellAt(i) = Value::fromString(kDistNames[i], mr);
         });
         return cell;
     }
 
-    if (!distname.isUnset() && !distname.isEmpty() && !distname.isText())
+    if (distname.isUnset() || distname.isEmpty())
+        throw Error("fitdist: distribution name is required.", 0, 0, "fitdist", "", "numkit:fitdist:nargin");
+    if (!distname.isText())
         throw Error("fitdist: 2nd argument must be a distribution-name string.",
                     0, 0, "fitdist", "", "numkit:fitdist:badName");
+    if (x.dims().ndims() != 2u || x.dims().cols() != 1u || x.numel() < 2u)
+        throw Error("fitdist: X must be a column vector with at least 2 observations.",
+                    0, 0, "fitdist", "", "numkit:fitdist:notColVec");
     const keel::usize n = x.numel();
-    if (n < 2u)
-        throw Error("fitdist: need at least 2 observations.",
-                    0, 0, "fitdist", "", "numkit:fitdist:tooSmall");
 
-    Value censVal;
-    Value freqVal;
-    Value optVal;
+    Value censVal, freqVal, optVal, byVal;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (!censoring.isUnset() && censoring.isText()) {
         keel::Array<Value> nvAll(scratch.allocator());
@@ -579,6 +756,7 @@ Value fitdist(const Value &x, const Value &distname, const Value &censoring,
         parser.parse(
             argcheck::optValue(censVal, "Censoring"),
             argcheck::optValue(freqVal, "Frequency"),
+            argcheck::optValue(byVal, "By"),
             argcheck::optValue(optVal, "Options"));
     } else {
         if (!censoring.isUnset() && !censoring.isEmpty()) censVal = censoring;
@@ -587,65 +765,45 @@ Value fitdist(const Value &x, const Value &distname, const Value &censoring,
             parser.parse(
                 argcheck::optValue(censVal, "Censoring"),
                 argcheck::optValue(freqVal, "Frequency"),
+                argcheck::optValue(byVal, "By"),
                 argcheck::optValue(optVal, "Options"));
         }
     }
 
-    const keel::String raw = (!distname.isUnset() && !distname.isEmpty())
-        ? distname.toString() : keel::String::from("Normal");
+    const keel::String raw = distname.toString();
     keel::String low = raw.clone();
     low.to_ascii_lower_in_place();
 
-    keel::StringRef canonical;
-    keel::Array<keel::StringRef> paramNames(scratch.allocator());
-    Value params;
-    const auto xv = x.viewDouble(scratch);
-
-    if (low == "normal" || low == "norm") {
-        canonical = "Normal";
-        paramNames = {"mu", "sigma"};
-        Value normOuts[2];
-        normfit(x, Value(), censVal, freqVal, optVal, keel::MutArrayRef<Value>(normOuts, 2u), mr);
-        params = makeRow2(normOuts[0].toScalar(), normOuts[1].toScalar(), mr);
-    } else if (low == "exponential" || low == "exp") {
-        if (!keel::all_of(xv, [](keel::f64 v) noexcept { return v >= 0.0; }))
-            throw Error("fitdist: exponential requires non-negative data.",
-                        0, 0, "fitdist", "", "numkit:fitdist:badData");
-        canonical = "Exponential";
-        paramNames = {"mu"};
-        params = Value::scalar(expfit(x, Value(), censVal, freqVal, mr).toScalar(), mr);
-    } else if (low == "poisson" || low == "poiss") {
-        if (!keel::all_of(xv, [](keel::f64 v) noexcept { return v >= 0.0 && v == keel::floor(v); }))
-            throw Error("fitdist: poisson requires non-negative integer data.",
-                        0, 0, "fitdist", "", "numkit:fitdist:badData");
-        canonical = "Poisson";
-        paramNames = {"lambda"};
-        params = Value::scalar(poissfit(x, Value(), mr).toScalar(), mr);
-    } else if (low == "lognormal" || low == "logn") {
-        if (!keel::all_of(xv, [](keel::f64 v) noexcept { return v > 0.0; }))
-            throw Error("fitdist: lognormal requires strictly positive data.",
-                        0, 0, "fitdist", "", "numkit:fitdist:badData");
-        canonical = "Lognormal";
-        paramNames = {"mu", "sigma"};
-        params = lognfit(x, Value(), censVal, freqVal, optVal, mr);
-    } else {
-        throw Error(keel::format("fitdist: distribution '{}' not supported "
-                                 "(supported: 'Normal', 'Exponential', 'Poisson', 'Lognormal').", raw),
-                    0, 0, "fitdist", "", "numkit:fitdist:dist");
+    if (!byVal.isUnset() && !byVal.isEmpty()) {
+        if (byVal.numel() != n)
+            throw Error("fitdist: 'By' grouping variable length must match data length.",
+                        0, 0, "fitdist", "", "numkit:fitdist:byLen");
+        const Value gVal = grp2idx(byVal, mr);
+        const auto gv = gVal.viewDouble(scratch);
+        keel::usize maxG = 0u;
+        keel::for_each(gv, [&](keel::f64 g) noexcept {
+            if (keel::is_finite(g) && g > 0.0) {
+                const keel::usize gi = keel::as<keel::usize>(g);
+                if (gi > maxG) maxG = gi;
+            }
+        });
+        const auto xv = x.viewDouble(scratch);
+        const bool hasC = !censVal.isUnset() && !censVal.isEmpty();
+        const bool hasF = !freqVal.isUnset() && !freqVal.isEmpty();
+        const auto cv = hasC ? censVal.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+        const auto fv = hasF ? freqVal.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+        Value outCell = Value::cell(1u, maxG, mr);
+        detail::eachIndex(maxG, scratch.allocator(), [&](keel::usize gIdx) {
+            const keel::f64 target = keel::as<keel::f64>(gIdx + 1u);
+            Value xSub = gatherColMask(xv, gv, target, mr);
+            Value cSub = hasC ? gatherColMask(cv, gv, target, mr) : Value();
+            Value fSub = hasF ? gatherColMask(fv, gv, target, mr) : Value();
+            outCell.cellAt(gIdx) = fitdistSingle(xSub, raw, low, cSub, fSub, optVal, scratch, mr);
+        });
+        return outCell;
     }
 
-    Value pd = Value::structure(mr);
-    pd.field("DistributionName") = Value::fromString(canonical, mr);
-    pd.field("ParameterValues") = keel::move(params);
-    Value namesCell = Value::cell(1u, paramNames.size(), mr);
-    keel::Array<keel::usize> pIdx(paramNames.size(), scratch.allocator());
-    keel::iota(pIdx.as_mut_ref(), keel::usize{0});
-    keel::for_each(pIdx.as_ref(), [&](keel::usize i) {
-        namesCell.cellAt(i) = Value::fromString(paramNames[i], mr);
-    });
-    pd.field("ParameterNames") = keel::move(namesCell);
-    pd.field("NumObservations") = Value::scalar(keel::as<keel::f64>(n), mr);
-    return pd;
+    return fitdistSingle(x, raw, low, censVal, freqVal, optVal, scratch, mr);
 }
 
 } // namespace numkit::stats

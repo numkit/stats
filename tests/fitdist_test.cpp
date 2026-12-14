@@ -22,7 +22,8 @@ TEST_F(FitdistTest, NormalReturnsStruct)
 {
     eval("x = [1.2; 0.8; 1.5; 0.9; 1.1; 1.3; 1.0; 0.7; 1.4; 1.0]; "
          "pd = fitdist(x, 'Normal');");
-    EXPECT_TRUE(eval("isstruct(pd)").toBool());
+    EXPECT_TRUE(eval("isobject(pd)").toBool());
+    EXPECT_TRUE(eval("strcmp(class(pd), 'prob.NormalDistribution')").toBool());
     EXPECT_NEAR(evalScalar("pd.ParameterValues(1)"), 1.09, 1e-12);
     // sample std (N-1) per MATLAB fitdist convention
     const double sigma = evalScalar("pd.ParameterValues(2)");
@@ -64,7 +65,15 @@ TEST_F(FitdistTest, LognormalReturnsMuSigma)
 
 TEST_F(FitdistTest, UnknownDistRejected)
 {
-    EXPECT_THROW(eval("fitdist([1 2 3], 'Gamma');"), std::exception);
+    EXPECT_THROW(eval("fitdist([1; 2; 3], '__unknown__');"), std::exception);
+    EXPECT_THROW(eval("fitdist([1 2 3], 'Normal');"), std::exception);
+}
+
+TEST_F(FitdistTest, GammaObjectWorks)
+{
+    eval("pd = fitdist([1; 2; 3; 4; 5], 'Gamma');");
+    EXPECT_TRUE(eval("strcmp(class(pd), 'prob.GammaDistribution')").toBool());
+    EXPECT_TRUE(eval("strcmp(pd.DistributionName, 'Gamma')").toBool());
 }
 
 TEST_F(FitdistTest, NonStringNameRejected)

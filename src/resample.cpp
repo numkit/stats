@@ -201,8 +201,8 @@ Value randsample(const Value &nVal, const Value &kVal, keel::ArrayRef<Value> opt
     detail::LocalRngBridge rngBridge(rng);
     keel::Array<keel::i32> idx(k, 0, sa);
     if (k > 0u) {
-        (void)stem::stats::sample_discrete_indices(
-            nPop, k, replace, w.as_ref(), rngBridge.streams(), idx.as_mut_ref(), sa);
+        keel::discard(stem::stats::sample_discrete_indices(
+            nPop, k, replace, w.as_ref(), rngBridge.streams(), idx.as_mut_ref(), sa));
     }
 
     if (!havePopulation)
@@ -306,8 +306,8 @@ Value datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opt
     detail::LocalRngBridge rngBridge(rng);
     keel::Array<keel::i32> idx(k, 0, sa);
     if (k > 0u) {
-        (void)stem::stats::sample_discrete_indices(
-            n, k, replace, w.as_ref(), rngBridge.streams(), idx.as_mut_ref(), sa);
+        keel::discard(stem::stats::sample_discrete_indices(
+            n, k, replace, w.as_ref(), rngBridge.streams(), idx.as_mut_ref(), sa));
     }
 
     const Dims inDims = (dim > nd) ? data.dims().withDim(keel::as<keel::i32>(dim - 1u), 1u) : data.dims();
@@ -357,10 +357,11 @@ Value datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opt
 
 // ── bootstrp / bootci / crossval / jackknife ─────────────────────────────────
 
-Value bootstrp(const Value &nbootVal, const Value &bootfun, const Value &d1,
-               keel::ArrayRef<Value> opts, PluginContext *ctx, keel::Allocator *mr)
+void bootstrp(const Value &nbootVal, const Value &bootfun, const Value &d1,
+              keel::ArrayRef<Value> opts, PluginContext *ctx,
+              keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     if (!bootfun.isFuncHandle()) {
         throw Error("bootstrp: 2nd argument must be a function handle",
                     0, 0, "bootstrp", "", "numkit:bootstrp:notFuncHandle");
@@ -375,6 +376,7 @@ Value bootstrp(const Value &nbootVal, const Value &bootfun, const Value &d1,
     if (rows == 0u) {
         throw Error("bootstrp: empty data", 0, 0, "bootstrp", "", "numkit:bootstrp:empty");
     }
+    if (outs.empty()) return;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Allocator *sa = scratch.allocator();
@@ -391,29 +393,50 @@ Value bootstrp(const Value &nbootVal, const Value &bootfun, const Value &d1,
             throw Error("bootstrp: bootfun returned empty", 0, 0, "bootstrp", "",
                         "numkit:bootstrp:emptyStat");
         }
-        if (firstK == 0u) {
-            firstK = k;
-        } else if (k != firstK) {
-            throw Error("bootstrp: bootfun returned varying-size output",
-                        0, 0, "bootstrp", "", "numkit:bootstrp:varyingStat");
-        }
+        if (firstK == 0u) firstK = k;
+        else if (k != firstK) throw Error("bootstrp: bootfun returned varying-size output", 0, 0, "bootstrp", "", "numkit:bootstrp:varyingStat");
         outStat = stat.toDoubleArray(sa);
         return true;
     };
-
-    keel::Array<keel::f64> outCm(sa);
+    keel::Array<keel::f64> outCm(sa), samCm(sa);
     keel::usize outK = 0u;
-    (void)stem::stats::bootstrp_run(
+    keel::discard(stem::stats::bootstrp_run(
         rngBridge.streams(), d1.viewDouble(scratch), rows, cols,
-        keel::as<keel::usize>(nboot), evalFn, outCm, outK, sa);
-
-    return numkit::fromBufferDouble(Dims(keel::as<keel::usize>(nboot), outK), outCm.as_ref(), mr);
+        keel::as<keel::usize>(nboot), evalFn, outCm, outK, sa,
+        (outs.size() > 1u) ? &samCm : nullptr));
+    outs[0] = numkit::fromBufferDouble(Dims(keel::as<keel::usize>(nboot), outK), outCm.as_ref(), mr);
+    if (outs.size() > 1u) outs[1] = numkit::fromBufferDouble(Dims(rows, keel::as<keel::usize>(nboot)), samCm.as_ref(), mr);
 }
 
-Value bootci(const Value &nbootVal, const Value &bootfun, const Value &d1,
+Value bootstrp(const Value &nbootVal, const Value &bootfun, const Value &d1,
+               keel::ArrayRef<Value> opts, PluginContext *ctx, keel::Allocator *mr)
+{
+    Value out;
+    bootstrp(nbootVal, bootfun, d1, opts, ctx, keel::MutArrayRef<Value>(&out, 1u), mr);
+    return out;
+}
+
+Value bootci(const Value &nbootVal, const Value &bootfun,
              keel::ArrayRef<Value> opts, PluginContext *ctx, keel::Allocator *mr)
 {
-    if (!bootfun.isFuncHandle()) {
+    const Value *fnPtr = &bootfun;
+    const Value *d1Ptr = nullptr;
+    keel::ArrayRef<Value> nvOpts = opts;
+    if (bootfun.isCell()) {
+        if (bootfun.numel() < 2u) {
+            throw Error("bootci: cell argument must contain {bootfun, data, ...}",
+                        0, 0, "bootci", "", "numkit:bootci:tooFewArgs");
+        }
+        fnPtr = &bootfun.cellAt(0u);
+        d1Ptr = &bootfun.cellAt(1u);
+    } else {
+        if (opts.empty()) {
+            throw Error("bootci: requires data input", 0, 0, "bootci", "", "numkit:bootci:tooFewArgs");
+        }
+        d1Ptr = &opts[0];
+        nvOpts = opts.slice(1u);
+    }
+    if (!fnPtr->isFuncHandle()) {
         throw Error("bootci: 2nd argument must be a function handle",
                     0, 0, "bootci", "", "numkit:bootci:notFuncHandle");
     }
@@ -426,30 +449,32 @@ Value bootci(const Value &nbootVal, const Value &bootfun, const Value &d1,
 
     keel::f64 alpha = 0.05;
     keel::i32 kind = 1; // percentile
-    if (!opts.empty() && !opts[0].isEmpty()) {
-        if (argcheck::isTextScalar(opts[0])) {
+    if (!nvOpts.empty() && !nvOpts[0].isEmpty()) {
+        if (argcheck::isTextScalar(nvOpts[0])) {
             static constexpr argcheck::EnumChoice<keel::i32> kBootTypes[] = {
-                {"bca",  0},
-                {"per",  1},
-                {"perc", 1},
-                {"norm", 2},
-                {"cper", 3},
-                {"basic", 3},
+                {"bca",        0},
+                {"per",        1},
+                {"perc",       1},
+                {"percentile", 1},
+                {"norm",       2},
+                {"normal",     2},
+                {"cper",       3},
+                {"basic",      3},
             };
-            argcheck::ArgParser ap(opts, "bootci", 4u);
+            argcheck::ArgParser ap(nvOpts, "bootci", 3u);
             ap.parse(
                 argcheck::optReal(alpha, "Alpha"),
                 argcheck::optEnum(kind, "Type", kBootTypes)
             );
         } else {
-            alpha = opts[0].toScalar();
+            alpha = nvOpts[0].toScalar();
         }
         if (!(alpha > 0.0 && alpha < 1.0)) {
             throw Error("bootci: alpha must be in (0, 1)", 0, 0, "bootci", "", "numkit:bootci:alpha");
         }
     }
 
-    Value bootStats = bootstrp(nbootVal, bootfun, d1, {}, ctx, mr);
+    Value bootStats = bootstrp(nbootVal, *fnPtr, *d1Ptr, {}, ctx, mr);
     const keel::usize kOut = bootStats.dims().cols();
     Value ci = Value::matrix(2u, kOut, ValueType::DOUBLE, mr);
     if (kOut == 0u) return ci;
@@ -462,11 +487,11 @@ Value bootci(const Value &nbootVal, const Value &bootfun, const Value &d1,
     keel::ArrayRef<keel::f64> jackView{};
     if (kind == 0 || kind == 2 || kind == 3) {
         Value thetaVal = detail::invokeCallbackScalar(
-            ctx, bootfun, keel::ArrayRef<Value>(&d1, 1u), "bootci", mr);
+            ctx, *fnPtr, keel::ArrayRef<Value>(d1Ptr, 1u), "bootci", mr);
         thetaVec = thetaVal.toDoubleArray(sa);
     }
     if (kind == 0) {
-        jackStats = jackknife(bootfun, d1, {}, ctx, mr);
+        jackStats = jackknife(*fnPtr, *d1Ptr, {}, ctx, mr);
         jackView = jackStats.viewDouble(scratch);
     }
     const keel::usize nJack = jackStats.isUnset() ? 0u : jackStats.dims().rows();
@@ -478,115 +503,172 @@ Value bootci(const Value &nbootVal, const Value &bootfun, const Value &d1,
             const keel::f64 th = (j < thetaVec.size()) ? thetaVec[j] : 0.0;
             const keel::ArrayRef<keel::f64> jCol = (nJack > 0u)
                 ? jackView.slice(j * nJack, nJack) : keel::ArrayRef<keel::f64>{};
-            (void)stem::stats::bootci_interval(kind, col, th, jCol, alpha, outCol[0], outCol[1], sa);
+            keel::discard(stem::stats::bootci_interval(kind, col, th, jCol, alpha, outCol[0], outCol[1], sa));
         });
     return ci;
 }
 
-Value crossval(const Value &fun, const Value &x, const Value &y,
-               keel::ArrayRef<Value> opts, PluginContext *ctx, keel::Allocator *mr)
+namespace {
+
+keel::Array<keel::usize> iotaSeq(keel::usize n, keel::Allocator *alloc)
 {
-    if (!fun.isFuncHandle()) {
-        throw Error("crossval: 1st argument must be a function handle predfun(Xtrain, Ytrain, Xtest, Ytest)",
+    keel::Array<keel::usize> s(n, alloc);
+    keel::iota(s.begin(), s.end(), keel::usize{0});
+    return s;
+}
+
+Value sliceRowRange(const Value &src, keel::usize n, keel::usize lo, keel::usize hi,
+                    bool keepInside, keel::Allocator *alloc)
+{
+    keel::ArenaTemp sc = keel::get_scratch(alloc);
+    const auto sv = src.viewDouble(sc);
+    const bool isRow = (src.dims().dim(0) == 1u && src.dims().dim(1) > 1u);
+    const bool isVec = (src.dims().ndim() <= 1 || isRow || src.dims().dim(1) == 1u);
+    const keel::usize cols = isVec ? 1u : src.dims().dim(1);
+    const keel::usize nOut = keepInside ? (hi - lo) : (n - (hi - lo));
+    Value res = (isRow && !keepInside) ? Value::matrix(1u, nOut, ValueType::DOUBLE, alloc)
+                                       : Value::matrix(nOut, cols, ValueType::DOUBLE, alloc);
+    keel::f64 *dst = res.doubleDataMut();
+    const auto colSeq = iotaSeq(cols, sc.allocator()), rowSeq = iotaSeq(n, sc.allocator());
+    keel::for_each(colSeq.as_ref(), [&](keel::usize c) {
+        keel::usize outR = 0u;
+        keel::for_each(rowSeq.as_ref(), [&](keel::usize r) {
+            if (((r >= lo) && (r < hi)) == keepInside) dst[outR++ + c * nOut] = sv[r + c * n];
+        });
+    });
+    return res;
+}
+
+} // namespace
+
+Value crossval(const Value &fun, const Value &x, keel::ArrayRef<Value> opts,
+               PluginContext *ctx, keel::Allocator *mr)
+{
+    const bool isCrit = fun.isText();
+    keel::String critStr;
+    if (isCrit) {
+        critStr = fun.toString();
+        critStr.to_ascii_lower_in_place();
+        if (critStr.as_ref() != "mse" && critStr.as_ref() != "mcr")
+            throw Error("crossval: criterion must be 'mse' or 'mcr'", 0, 0, "crossval", "", "numkit:crossval:badCriterion");
+    } else if (!fun.isFuncHandle()) {
+        throw Error("crossval: 1st argument must be a criterion string or function handle",
                     0, 0, "crossval", "", "numkit:crossval:notFuncHandle");
     }
     const keel::usize m = x.dims().dim(0);
-    if (y.dims().dim(0) != m) {
-        throw Error("crossval: X and Y must have the same number of rows",
-                    0, 0, "crossval", "", "numkit:crossval:dimMismatch");
-    }
-    if (m < 2u) {
-        throw Error("crossval: need at least 2 observations",
-                    0, 0, "crossval", "", "numkit:crossval:tooSmall");
+    if (m < 2u) throw Error("crossval: need at least 2 observations", 0, 0, "crossval", "", "numkit:crossval:tooSmall");
+
+    const Value *yPtr = nullptr;
+    keel::ArrayRef<Value> nvOpts = opts;
+    if (isCrit || (!opts.empty() && !opts[0].isText())) {
+        if (opts.empty()) throw Error("crossval: missing Y input", 0, 0, "crossval", "", "numkit:crossval:dimMismatch");
+        yPtr = &opts[0];
+        if (yPtr->dims().dim(0) != m)
+            throw Error("crossval: X and Y must have the same number of rows", 0, 0, "crossval", "", "numkit:crossval:dimMismatch");
+        nvOpts = opts.slice(1u);
     }
 
     keel::i32 kFolds = 10;
-    argcheck::ArgParser ap(opts, "crossval", 4u);
+    bool leaveout = false;
+    Value predfun;
+    argcheck::ArgParser ap(nvOpts, "crossval", 3u);
     ap.unknownTag("badOption");
-    ap.parse(argcheck::optInt(kFolds, "KFold"));
-    if (kFolds < 2 || kFolds > keel::as<keel::i32>(m)) {
-        kFolds = keel::as<keel::i32>(keel::min(m, keel::usize{10u}));
-    }
+    ap.parse(
+        argcheck::optInt(kFolds, "KFold"),
+        argcheck::optCustom("Leaveout", [&](const Value &val) {
+            if (val.isText()) leaveout = val.asStringRef().equals_ignore_ascii_case("on");
+            else if (val.isLogical() || (val.isNumeric() && val.isScalar())) leaveout = (val.toScalar() != 0.0);
+            else throw Error("crossval: invalid Leaveout value", 0, 0, "crossval", "", "numkit:crossval:badOption");
+        }),
+        argcheck::optCustom("Predfun", [&](const Value &val) { predfun = val; })
+    );
 
-    const keel::usize pX = (x.dims().ndim() >= 2) ? x.dims().dim(1) : 1u;
-    const keel::usize pY = (y.dims().ndim() >= 2) ? y.dims().dim(1) : 1u;
+    const keel::usize nFolds = leaveout ? m : keel::as<keel::usize>((kFolds < 2 || kFolds > keel::as<keel::i32>(m))
+                                                                    ? keel::as<keel::i32>(keel::min(m, keel::usize{10u}))
+                                                                    : kFolds);
+    if (isCrit && !predfun.isFuncHandle())
+        throw Error("crossval: 'Predfun' function handle required for built-in criterion", 0, 0, "crossval", "", "numkit:crossval:badPredfun");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Allocator *sa = scratch.allocator();
+    const auto yv = yPtr ? yPtr->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto foldSeq = iotaSeq(nFolds, sa);
+
+    if (isCrit) {
+        keel::f64 errSum = 0.0;
+        const bool isMse = (critStr.as_ref() == "mse");
+        keel::for_each(foldSeq.as_ref(), [&](keel::usize f) {
+            const keel::usize lo = (f * m) / nFolds, hi = ((f + 1u) * m) / nFolds;
+            Value callArgs[3] = {sliceRowRange(x, m, lo, hi, false, sa), sliceRowRange(*yPtr, m, lo, hi, false, sa), sliceRowRange(x, m, lo, hi, true, sa)};
+            Value yhat = detail::invokeCallbackScalar(ctx, predfun, keel::ArrayRef<Value>(callArgs, 3u), "crossval", mr);
+            const auto yhv = yhat.viewDouble(scratch);
+            const auto teSeq = iotaSeq(hi - lo, sa);
+            keel::for_each(teSeq.as_ref(), [&](keel::usize i) {
+                const keel::f64 yt = yv[lo + i], yp = (i < yhv.size()) ? yhv[i] : yhv[0];
+                if (isMse) errSum += (yt - yp) * (yt - yp);
+                else if (yt != yp) errSum += 1.0;
+            });
+        });
+        return Value::scalar(errSum / keel::as<keel::f64>(m), mr);
+    }
     keel::Array<keel::f64> foldLosses(sa);
-    foldLosses.reserve(keel::as<keel::usize>(kFolds));
-
-    auto evalFn = [&](keel::ArrayRef<keel::f64> xtr, keel::usize ntr, keel::ArrayRef<keel::f64> ytr,
-                      keel::ArrayRef<keel::f64> xte, keel::usize nte, keel::ArrayRef<keel::f64> yte) -> keel::f64 {
-        Value callArgs[4] = {
-            numkit::fromBufferDouble(Dims(ntr, pX), xtr, mr),
-            numkit::fromBufferDouble(Dims(ntr, pY), ytr, mr),
-            numkit::fromBufferDouble(Dims(nte, pX), xte, mr),
-            numkit::fromBufferDouble(Dims(nte, pY), yte, mr),
-        };
-        Value res = detail::invokeCallbackScalar(
-            ctx, fun, keel::ArrayRef<Value>(callArgs, 4u), "crossval", mr);
-        if (res.numel() != 1u) {
-            throw Error("crossval: predfun must return a scalar",
-                        0, 0, "crossval", "", "numkit:crossval:badPredfun");
+    foldLosses.reserve(nFolds);
+    keel::for_each(foldSeq.as_ref(), [&](keel::usize f) {
+        const keel::usize lo = (f * m) / nFolds, hi = ((f + 1u) * m) / nFolds;
+        Value res;
+        if (yPtr) {
+            Value callArgs[4] = {sliceRowRange(x, m, lo, hi, false, sa), sliceRowRange(*yPtr, m, lo, hi, false, sa),
+                                 sliceRowRange(x, m, lo, hi, true, sa),  sliceRowRange(*yPtr, m, lo, hi, true, sa)};
+            res = detail::invokeCallbackScalar(ctx, fun, keel::ArrayRef<Value>(callArgs, 4u), "crossval", mr);
+        } else {
+            Value callArgs[2] = {sliceRowRange(x, m, lo, hi, false, sa), sliceRowRange(x, m, lo, hi, true, sa)};
+            res = detail::invokeCallbackScalar(ctx, fun, keel::ArrayRef<Value>(callArgs, 2u), "crossval", mr);
         }
-        const keel::f64 loss = res.toScalar();
-        foldLosses.push_back(loss);
-        return loss;
-    };
-
-    keel::f64 meanLoss = 0.0;
-    (void)stem::stats::crossval_run(
-        x.viewDouble(scratch), m, pX, y.viewDouble(scratch), pY,
-        keel::as<keel::usize>(kFolds), evalFn, meanLoss, sa);
-
+        if (res.numel() != 1u) throw Error("crossval: predfun must return a scalar", 0, 0, "crossval", "", "numkit:crossval:badPredfun");
+        foldLosses.push_back(res.toScalar());
+    });
     return numkit::fromVectorDouble(foldLosses.as_ref(), false, mr);
 }
 
 Value jackknife(const Value &jackfun, const Value &x, keel::ArrayRef<Value> opts,
                 PluginContext *ctx, keel::Allocator *mr)
 {
-    (void)opts;
-    if (!jackfun.isFuncHandle()) {
-        throw Error("jackknife: 1st argument must be a function handle",
-                    0, 0, "jackknife", "", "numkit:jackknife:notFuncHandle");
-    }
-    const auto &d = x.dims();
-    const bool isVec = (d.ndim() <= 1) || (d.dim(0) == 1u) || (d.dim(1) == 1u);
-    const keel::usize n = isVec ? x.numel() : d.dim(0);
-    if (n < 1u) {
-        throw Error("jackknife: empty data", 0, 0, "jackknife", "", "numkit:jackknife:empty");
-    }
-    const keel::usize cols = isVec ? 1u : d.dim(1);
+    if (!jackfun.isFuncHandle())
+        throw Error("jackknife: 1st argument must be a function handle", 0, 0, "jackknife", "", "numkit:jackknife:notFuncHandle");
+    auto obsCount = [](const Value &v) -> keel::usize {
+        const auto &d = v.dims();
+        return (d.ndim() <= 1 || d.dim(0) == 1u || d.dim(1) == 1u) ? v.numel() : d.dim(0);
+    };
+    const keel::usize n = obsCount(x);
+    if (n < 1u) throw Error("jackknife: empty data", 0, 0, "jackknife", "", "numkit:jackknife:empty");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Allocator *sa = scratch.allocator();
+    keel::Array<const Value *> inputs(sa);
+    inputs.push_back(&x);
+    keel::for_each(opts, [&](const Value &v) {
+        if (obsCount(v) != n) throw Error("jackknife: length mismatch across inputs", 0, 0, "jackknife", "", "numkit:jackknife:lenMismatch");
+        inputs.push_back(&v);
+    });
 
-    keel::usize firstK = 0u;
-    auto evalFn = [&](keel::ArrayRef<keel::f64> sampleCm, keel::usize srows,
-                      keel::usize scols, keel::Array<keel::f64> &outStat) -> bool {
-        Value sampleVal = numkit::fromBufferDouble(Dims(srows, scols), sampleCm, mr);
-        Value stat = detail::invokeCallbackScalar(
-            ctx, jackfun, keel::ArrayRef<Value>(&sampleVal, 1u), "jackknife", mr);
-        const keel::usize k = stat.numel();
-        if (k == 0u) {
-            throw Error("jackknife: jackfun returned empty", 0, 0, "jackknife", "",
-                        "numkit:jackknife:emptyStat");
-        }
-        if (firstK == 0u) {
-            firstK = k;
-        } else if (k != firstK) {
-            throw Error("jackknife: jackfun returned varying-size output",
-                        0, 0, "jackknife", "", "numkit:jackknife:varyingStat");
-        }
-        outStat = stat.toDoubleArray(sa);
-        return true;
-    };
-
-    keel::Array<keel::f64> outCm(sa);
+    const keel::usize nIn = inputs.size();
+    const auto inSeq = iotaSeq(nIn, sa), obsSeq = iotaSeq(n, sa);
     keel::usize outK = 0u;
-    (void)stem::stats::jackknife_run(x.viewDouble(scratch), n, cols, evalFn, outCm, outK, sa);
-
+    keel::Array<keel::f64> outCm(sa);
+    keel::for_each(obsSeq.as_ref(), [&](keel::usize skip) {
+        keel::Array<Value> callArgs(nIn, sa);
+        keel::for_each(inSeq.as_ref(), [&](keel::usize mIdx) {
+            callArgs[mIdx] = sliceRowRange(*inputs[mIdx], n, skip, skip + 1u, false, sa);
+        });
+        Value stat = detail::invokeCallbackScalar(ctx, jackfun, callArgs.as_ref(), "jackknife", mr);
+        const keel::usize k = stat.numel();
+        if (k == 0u) throw Error("jackknife: jackfun returned empty", 0, 0, "jackknife", "", "numkit:jackknife:emptyStat");
+        if (outK == 0u) { outK = k; outCm.assign(n * outK, 0.0); }
+        else if (k != outK) throw Error("jackknife: jackfun returned varying-size output", 0, 0, "jackknife", "", "numkit:jackknife:varyingStat");
+        const auto sv = stat.viewDouble(scratch);
+        const auto kSeq = iotaSeq(outK, sa);
+        keel::for_each(kSeq.as_ref(), [&](keel::usize j) { outCm[skip + j * n] = sv[j]; });
+    });
     return numkit::fromBufferDouble(Dims(n, outK), outCm.as_ref(), mr);
 }
 
@@ -614,10 +696,10 @@ Value combnk(const Value &v, const Value &kVal, keel::Allocator *mr)
     if (cu == 0u || ku == 0u) return out;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    (void)stem::stats::combnk_matrix(
+    keel::discard(stem::stats::combnk_matrix(
         v.viewDouble(scratch), ku,
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), cu * ku), cu, ku),
-        scratch.allocator());
+        scratch.allocator()));
     return out;
 }
 
@@ -627,10 +709,10 @@ Value cvpartition(const Value &nOrGroup, const Value &method, const Value &kOrP,
                   const Value &opt4, const Value &opt5, const Value &opt6,
                   const Value &opt7, sys::RngContext *rng, keel::Allocator *mr)
 {
-    (void)opt4;
-    (void)opt5;
-    (void)opt6;
-    (void)opt7;
+    keel::unused(opt4);
+    keel::unused(opt5);
+    keel::unused(opt6);
+    keel::unused(opt7);
 
     if (!method.isText()) {
         throw Error("cvpartition: partition type must be a string",
@@ -774,8 +856,8 @@ Value repartition(const Value &c, sys::RngContext *rng, keel::Allocator *mr)
 
     detail::LocalRngBridge rngBridge(rng);
     keel::Array<keel::i32> newIds(nObs, 0, sa);
-    (void)stem::stats::cvpartition_repartition(
-        oldIds.as_ref(), kind, numTestSets, rngBridge.streams(), newIds.as_mut_ref(), sa);
+    keel::discard(stem::stats::cvpartition_repartition(
+        oldIds.as_ref(), kind, numTestSets, rngBridge.streams(), newIds.as_mut_ref(), sa));
 
     Value out = c;
     keel::Array<keel::f64> foldDbl(nObs, 0.0, sa);

@@ -299,10 +299,10 @@ void robustcov(const Value &x, keel::ArrayRef<Value> /*opts*/, keel::MutArrayRef
     Value sigma = Value::matrix(d, d, ValueType::DOUBLE, mr), muV = Value::matrix(1u, d, ValueType::DOUBLE, mr);
     if (d > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        (void)stem::stats::robustcov(
+        keel::discard(stem::stats::robustcov(
             x.viewMatDouble(scratch),
             keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(sigma.doubleDataMut(), d * d), d, d),
-            keel::MutArrayRef<keel::f64>(muV.doubleDataMut(), d), scratch.allocator());
+            keel::MutArrayRef<keel::f64>(muV.doubleDataMut(), d), scratch.allocator()));
     }
     outs[0] = keel::move(sigma);
     if (outs.size() > 1u) outs[1] = keel::move(muV);
@@ -324,8 +324,14 @@ void glmfit(const Value &x, const Value &y, const Value &distr, keel::ArrayRef<V
     const auto d = parseGlmDist(distr, "glmfit");
 
     stem::stats::GlmLink lk = stem::stats::GlmLink::Identity;
-    if (!opts.empty() && opts[0].isText()) lk = parseGlmLinkName(opts[0], "glmfit", "badLink");
-    const keel::usize nvStart = (!opts.empty() && opts[0].isText() && lowerAscii(opts[0].toString().as_ref()) != "link") ? 1u : 0u;
+    keel::usize nvStart = 0u;
+    if (!opts.empty() && opts[0].isText()) {
+        const keel::String k0 = lowerAscii(opts[0].toString().as_ref());
+        if (k0 != "link" && k0 != "constant" && k0 != "estdisp" && k0 != "offset" && k0 != "weights") {
+            lk = parseGlmLinkName(opts[0], "glmfit", "badLink");
+            nvStart = 1u;
+        }
+    }
     argcheck::ArgParser(opts.slice(nvStart), "glmfit", 4u + nvStart).forEachRawNvPair(
         [&](keel::StringRef key, const Value &val) {
             if (lowerAscii(key) == "link" && val.isText()) lk = parseGlmLinkName(val, "glmfit", "badLink");

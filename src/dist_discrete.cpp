@@ -19,11 +19,6 @@
 namespace numkit::stats {
 namespace {
 
-inline bool isUpperText(const Value &v)
-{
-    return argcheck::isTextScalar(v) && v.asStringRef().equals_ignore_ascii_case("upper");
-}
-
 inline void emitStatPair(keel::Tuple<Value, Value> pair, keel::MutArrayRef<Value> outs)
 {
     auto [m, v] = keel::move(pair);
@@ -42,8 +37,9 @@ Value poisspdf(const Value &x, const Value &lambda, keel::Allocator *mr)
 
 Value poisscdf(const Value &x, const Value &lambda, const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "poisscdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::poiss_cdf, mr, "poisscdf", x, lambda);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -85,8 +81,9 @@ Value binopdf(const Value &x, const Value &n, const Value &p, keel::Allocator *m
 
 Value binocdf(const Value &x, const Value &n, const Value &p, const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "binocdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::bino_cdf, mr, "binocdf", x, n, p);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -129,8 +126,9 @@ Value unidpdf(const Value &x, const Value &n, keel::Allocator *mr)
 
 Value unidcdf(const Value &x, const Value &n, const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "unidcdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::unid_cdf, mr, "unidcdf", x, n);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -174,8 +172,9 @@ Value geopdf(const Value &x, const Value &p, keel::Allocator *mr)
 
 Value geocdf(const Value &x, const Value &p, const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "geocdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::geo_cdf, mr, "geocdf", x, p);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -217,8 +216,9 @@ Value nbinpdf(const Value &x, const Value &r, const Value &p, keel::Allocator *m
 
 Value nbincdf(const Value &x, const Value &r, const Value &p, const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "nbincdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::nbin_cdf, mr, "nbincdf", x, r, p);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -262,8 +262,9 @@ Value hygepdf(const Value &x, const Value &m, const Value &k, const Value &n, ke
 Value hygecdf(const Value &x, const Value &m, const Value &k, const Value &n,
               const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "hygecdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::hyge_cdf, mr, "hygecdf", x, m, k, n);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 

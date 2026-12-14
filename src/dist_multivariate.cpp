@@ -446,9 +446,9 @@ void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value
             if (err.is_err()) fail("mvnrnd", "badT", "mvnrnd: invalid T factor.");
         } else if (sigmaIsDiag) {
             const auto tDiag = buildDiagUpperFactor(sigView.slice(0u, d), d, "mvnrnd", scratch.allocator());
-            (void)stem::stats::mvnrnd_sample(
+            keel::discard(stem::stats::mvnrnd_sample(
                 muMat, keel::MatRef<keel::f64>(tDiag.as_ref(), d, d), true, n,
-                rngBridge.streams(), rRef, wantT ? &tOut : nullptr, &rankOut, scratch.allocator());
+                rngBridge.streams(), rRef, wantT ? &tOut : nullptr, &rankOut, scratch.allocator()));
         } else {
             const keel::MatRef<keel::f64> sRef(sigView.slice(0u, d * d), d, d);
             if (!stem::stats::is_symmetric_matrix(sRef))
@@ -495,9 +495,9 @@ void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value
 
         if (sigmaIsDiag) {
             const auto tDiag = buildDiagUpperFactor(sigView.slice(p * d, d), d, "mvnrnd", scratch.allocator());
-            (void)stem::stats::mvnrnd_sample(
+            keel::discard(stem::stats::mvnrnd_sample(
                 muOne, keel::MatRef<keel::f64>(tDiag.as_ref(), d, d), true, 1u,
-                rngBridge.streams(), rOne, wantT ? &tPage : nullptr, &rankP, scratch.allocator());
+                rngBridge.streams(), rOne, wantT ? &tPage : nullptr, &rankP, scratch.allocator()));
         } else {
             const keel::MatRef<keel::f64> sPage(sigView.slice(p * d * d, d * d), d, d);
             if (!stem::stats::is_symmetric_matrix(sPage))
@@ -525,8 +525,9 @@ Value mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Valu
     return out;
 }
 
-Value mvncdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+void mvncdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    if (outs.empty()) return;
     keel::usize nOpts = opts.size();
     keel::usize maxFunEvals = 10000u;
     keel::f64 tolFun = 1e-5;
@@ -605,14 +606,25 @@ Value mvncdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     }
 
     Value out = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
+    const bool wantErr = (outs.size() >= 2u);
+    Value outErr = wantErr ? Value::matrix(n, 1u, ValueType::DOUBLE, mr) : Value();
     const keel::Error err = stem::stats::mvncdf_batch(
         box ? keel::MatRef<keel::f64>(xlView, n, d) : keel::MatRef<keel::f64>{},
         keel::MatRef<keel::f64>(xuView, n, d), muMat, sigMat,
         maxFunEvals, tolFun, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n),
-        {}, scratch.allocator());
+        wantErr ? keel::MutArrayRef<keel::f64>(outErr.doubleDataMut(), n) : keel::MutArrayRef<keel::f64>{},
+        scratch.allocator());
     if (err.is_err())
         fail("mvncdf", "badMatrixSigma", "mvncdf: SIGMA must be symmetric positive semi-definite.");
-    return numkit::narrowDoubleToSingleIf(out, single, mr);
+    outs[0] = numkit::narrowDoubleToSingleIf(out, single, mr);
+    if (wantErr) outs[1] = numkit::narrowDoubleToSingleIf(outErr, single, mr);
+}
+
+Value mvncdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    Value out;
+    mvncdf(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr);
+    return out;
 }
 
 Value mvtrnd(const Value &c, const Value &df, const Value &cases,
@@ -668,8 +680,9 @@ Value mvtrnd(const Value &c, const Value &df, const Value &cases,
     return numkit::narrowDoubleToSingleIf(out, single, mr);
 }
 
-Value mvtcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+void mvtcdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    if (outs.empty()) return;
     if (opts.size() < 2u || opts.size() > 4u)
         fail("mvtcdf", "nargin", "mvtcdf: requires (X, C, df) or (L, U, C, df[, tol]).");
     const bool box = (opts.size() >= 3u);
@@ -682,7 +695,12 @@ Value mvtcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     if (cVal.dims().rows() != cVal.dims().cols()) fail("mvtcdf", "notSquareC", "mvtcdf: C must be square.");
 
     const keel::usize d = cVal.dims().rows();
-    if (d == 0u) return Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+    const bool wantErr = (outs.size() >= 2u);
+    if (d == 0u) {
+        outs[0] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+        if (wantErr) outs[1] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+        return;
+    }
     keel::usize n = 0u;
     if (xuVal.isScalar()) {
         if (d != 1u) fail("mvtcdf", "shapeX", "mvtcdf: X is scalar but d > 1.");
@@ -698,18 +716,32 @@ Value mvtcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         fail("mvtcdf", "shapeUL", "mvtcdf: L and U must have the same shape.");
 
     Value out = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
-    if (n == 0u) return out;
+    Value outErr = wantErr ? Value::matrix(n, 1u, ValueType::DOUBLE, mr) : Value();
+    if (n == 0u) {
+        outs[0] = keel::move(out);
+        if (wantErr) outs[1] = keel::move(outErr);
+        return;
+    }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::Error err = stem::stats::mvtcdf_batch(
         box ? keel::MatRef<keel::f64>(x.viewDouble(scratch), n, d) : keel::MatRef<keel::f64>{},
         keel::MatRef<keel::f64>(xuVal.viewDouble(scratch), n, d),
         keel::MatRef<keel::f64>(cVal.viewDouble(scratch), d, d),
         df, 0u, tol, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n),
-        {}, scratch.allocator());
+        wantErr ? keel::MutArrayRef<keel::f64>(outErr.doubleDataMut(), n) : keel::MutArrayRef<keel::f64>{},
+        scratch.allocator());
     if (err.code == keel::ErrorCode::Singular)
         fail("mvtcdf", "notPD", "mvtcdf: C must be symmetric positive definite.");
     if (err.is_err())
         fail("mvtcdf", "invalidInput", "mvtcdf: invalid limits or parameters.");
+    outs[0] = keel::move(out);
+    if (wantErr) outs[1] = keel::move(outErr);
+}
+
+Value mvtcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    Value out;
+    mvtcdf(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr);
     return out;
 }
 
@@ -804,9 +836,9 @@ Value mnpdf(const Value &x, const Value &p, keel::Allocator *mr)
     const keel::usize mOut = (m == 1u && mm > 1u) ? mm : m;
     Value out = Value::matrix(mOut, 1u, ValueType::DOUBLE, mr);
     if (m == 0u || mm == 0u) return numkit::narrowDoubleToSingleIf(out, single, mr);
-    (void)stem::stats::mnpdf_batch(
+    keel::discard(stem::stats::mnpdf_batch(
         keel::MatRef<keel::f64>(xv, m, k), keel::MatRef<keel::f64>(pv, mm, kk),
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), mOut), scratch.allocator());
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), mOut), scratch.allocator()));
     return numkit::narrowDoubleToSingleIf(out, single, mr);
 }
 
@@ -824,30 +856,16 @@ Value wishrnd(const Value &sigma, const Value &df, const Value &d,
     return out;
 }
 
-void iwishrnd(const Value &tau, const Value &df, const Value &di,
-              sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    wishrndCommon(true, tau, df, di, rng, outs, mr);
-}
+void iwishrnd(const Value &tau, const Value &df, const Value &di, sys::RngContext *rng,
+              keel::MutArrayRef<Value> outs, keel::Allocator *mr) { wishrndCommon(true, tau, df, di, rng, outs, mr); }
 
-Value iwishrnd(const Value &tau, const Value &df, const Value &di,
-               sys::RngContext *rng, keel::Allocator *mr)
-{
-    Value out;
-    iwishrnd(tau, df, di, rng, keel::MutArrayRef<Value>(&out, 1u), mr);
-    return out;
-}
+Value iwishrnd(const Value &tau, const Value &df, const Value &di, sys::RngContext *rng, keel::Allocator *mr)
+{ Value out; iwishrnd(tau, df, di, rng, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
 
-Value copulapdf(const Value &family, const Value &u, const Value &param,
-                keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    return copulaEvalCommon(true, family, u, param, opts, mr);
-}
+Value copulapdf(const Value &family, const Value &u, const Value &param, keel::ArrayRef<Value> opts,
+                keel::Allocator *mr) { return copulaEvalCommon(true, family, u, param, opts, mr); }
 
-Value copulacdf(const Value &family, const Value &u, const Value &param,
-                keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    return copulaEvalCommon(false, family, u, param, opts, mr);
-}
+Value copulacdf(const Value &family, const Value &u, const Value &param, keel::ArrayRef<Value> opts,
+                keel::Allocator *mr) { return copulaEvalCommon(false, family, u, param, opts, mr); }
 
 } // namespace numkit::stats

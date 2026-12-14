@@ -61,13 +61,12 @@ TEST_F(MvtMnTest, MnrndApproachesExpectedColMeans)
     EXPECT_NEAR(evalScalar("m(3)"), 50.0, 2.0);
 }
 
-TEST_F(MvtMnTest, MnrndRenormalisesProbabilities)
+TEST_F(MvtMnTest, MnrndBadProbSumReturnsNaN)
 {
-    // P does not sum to 1 — should still work after renormalisation.
-    eval("M = mnrnd(100, [1, 2, 3], 200);"
-         "rows = sum(M, 2);"
-         "all_100 = all(rows == 100);");
-    EXPECT_TRUE(evalScalar("all_100") > 0.5);
+    // P with sum != 1 returns NaN rows in standard multinomial sampling.
+    eval("M = mnrnd(100, [1, 2, 3], 5);"
+         "all_nan = all(isnan(M(:)));");
+    EXPECT_TRUE(evalScalar("all_nan") > 0.5);
 }
 
 TEST_F(MvtMnTest, MnrndNegativeProbThrows)

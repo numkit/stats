@@ -77,6 +77,21 @@ void emitLikeNan(keel::MutArrayRef<Value> outs, keel::usize avarDim, keel::Alloc
     }
 }
 
+void emitAvarSquare(keel::f64 nL, const keel::f64 *avar, bool ok, keel::usize dim,
+                    keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    if (!outs.empty()) outs[0] = Value::scalar(nL, mr);
+    if (outs.size() >= 2u) {
+        if (!ok || !keel::is_finite(nL)) {
+            outs[1] = makeNanSquare(dim, mr);
+            return;
+        }
+        Value av = Value::matrix(dim, dim, ValueType::DOUBLE, mr);
+        keel::copy_n(avar, dim * dim, av.doubleDataMut());
+        outs[1] = keel::move(av);
+    }
+}
+
 [[nodiscard]] Value evalCustomLikeValue(PluginContext *ctx, const Value &customFh,
                                         const Value &data, const Value &censV,
                                         const Value &freqV, const char *kind,
@@ -294,8 +309,8 @@ Value normlike(const Value &params, const Value &data, const Value &censoring,
 void explike(const Value &params, const Value &data, const Value &censoring,
              const Value &freq, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    if (!params.isNumeric() || params.numel() < 1u) {
-        throw Error("explike: params must have at least 1 numeric element [mu].",
+    if (!params.isNumeric() || params.numel() != 1u) {
+        throw Error("explike: params must have 1 numeric element [mu].",
                     0, 0, "explike", "", "numkit:explike:nargin");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -403,20 +418,13 @@ void gamlike(const Value &params, const Value &data, const Value &censoring,
         return;
     }
 
-    const keel::f64 nL = stem::stats::gamlike(a, b, xv);
-    if (!outs.empty()) outs[0] = Value::scalar(nL, mr);
+    const keel::f64 nL = stem::stats::gamlike(a, b, xv, cv.as_ref(), fv);
     if (outs.size() >= 2u) {
-        if (!keel::is_finite(nL)) {
-            outs[1] = makeNanSquare(2u, mr);
-            return;
-        }
-        Value av = Value::matrix(2u, 2u, ValueType::DOUBLE, mr);
-        stem::stats::fill_fd_avar2(av.doubleDataMut(), a, b, nL,
-                                   [&](keel::f64 pa, keel::f64 pb) noexcept {
-                                       return stem::stats::gamlike(pa, pb, xv);
-                                   });
-        outs[1] = keel::move(av);
+        const auto res = stem::stats::gamlike_with_avar(a, b, xv, cv.as_ref(), fv);
+        emitAvarSquare(nL, res.is_ok() ? res->avar : nullptr, res.is_ok(), 2u, outs, mr);
+        return;
     }
+    if (!outs.empty()) outs[0] = Value::scalar(nL, mr);
 }
 
 Value gamlike(const Value &params, const Value &data, const Value &censoring,
@@ -444,38 +452,12 @@ void betalike(const Value &params, const Value &data, keel::MutArrayRef<Value> o
     const auto xv = data.viewDouble(scratch);
 
     const keel::f64 nL = stem::stats::betalike(a, b, xv);
-    if (!outs.empty()) outs[0] = Value::scalar(nL, mr);
     if (outs.size() >= 2u) {
-        if (!keel::is_finite(nL) || xv.empty()) {
-            outs[1] = makeNanSquare(2u, mr);
-            return;
-        }
-        const keel::f64 psiAb = stem::stats::digamma_f64(a + b);
-        const keel::f64 d0 = stem::stats::digamma_f64(a) - psiAb;
-        const keel::f64 d1 = stem::stats::digamma_f64(b) - psiAb;
-        keel::f64 i00 = 0.0;
-        keel::f64 i01 = 0.0;
-        keel::f64 i11 = 0.0;
-        keel::for_each(xv, [&](keel::f64 xi) noexcept {
-            const keel::f64 g0 = d0 - keel::log(xi);
-            const keel::f64 g1 = d1 - keel::log(1.0 - xi);
-            i00 += g0 * g0;
-            i01 += g0 * g1;
-            i11 += g1 * g1;
-        });
-        const keel::f64 det = i00 * i11 - i01 * i01;
-        if (!(det > 0.0) || !keel::is_finite(det)) {
-            outs[1] = makeNanSquare(2u, mr);
-            return;
-        }
-        Value av = Value::matrix(2u, 2u, ValueType::DOUBLE, mr);
-        keel::f64 *ad = av.doubleDataMut();
-        ad[0] = i11 / det;
-        ad[1] = -i01 / det;
-        ad[2] = -i01 / det;
-        ad[3] = i00 / det;
-        outs[1] = keel::move(av);
+        const auto res = stem::stats::betalike_with_avar(a, b, xv);
+        emitAvarSquare(nL, res.is_ok() ? res->avar : nullptr, res.is_ok(), 2u, outs, mr);
+        return;
     }
+    if (!outs.empty()) outs[0] = Value::scalar(nL, mr);
 }
 
 Value betalike(const Value &params, const Value &data, keel::Allocator *mr)
@@ -488,8 +470,8 @@ Value betalike(const Value &params, const Value &data, keel::Allocator *mr)
 // ---------------------------------------------------------------------------
 // 6. wbllike
 // ---------------------------------------------------------------------------
-Value wbllike(const Value &params, const Value &data, const Value &censoring,
-              const Value &freq, keel::Allocator *mr)
+void wbllike(const Value &params, const Value &data, const Value &censoring,
+             const Value &freq, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (!params.isNumeric() || params.numel() < 2u) {
         throw Error("wbllike: params must have at least 2 numeric elements [A, B].",
@@ -505,17 +487,33 @@ Value wbllike(const Value &params, const Value &data, const Value &censoring,
 
     keel::Array<keel::u8> cv(scratch.allocator());
     keel::ArrayRef<keel::f64> cvRaw, fv;
-    if (!prepareCensFreq(censoring, freq, scratch, cv, cvRaw, fv))
-        return Value::scalar(keel::Limits<keel::f64>::quiet_nan(), mr);
+    if (!prepareCensFreq(censoring, freq, scratch, cv, cvRaw, fv)) {
+        emitLikeNan(outs, 2u, mr);
+        return;
+    }
 
-    return Value::scalar(stem::stats::wbllike(scale, shape, xv, cv.as_ref(), fv), mr);
+    const keel::f64 nL = stem::stats::wbllike(scale, shape, xv, cv.as_ref(), fv);
+    if (outs.size() >= 2u) {
+        const auto res = stem::stats::wbllike_with_avar(scale, shape, xv, cv.as_ref(), fv);
+        emitAvarSquare(nL, res.is_ok() ? res->avar : nullptr, res.is_ok(), 2u, outs, mr);
+        return;
+    }
+    if (!outs.empty()) outs[0] = Value::scalar(nL, mr);
+}
+
+Value wbllike(const Value &params, const Value &data, const Value &censoring,
+              const Value &freq, keel::Allocator *mr)
+{
+    Value out;
+    wbllike(params, data, censoring, freq, keel::MutArrayRef<Value>(&out, 1u), mr);
+    return out;
 }
 
 // ---------------------------------------------------------------------------
 // 7. evlike
 // ---------------------------------------------------------------------------
-Value evlike(const Value &params, const Value &data, const Value &censoring,
-             const Value &freq, keel::Allocator *mr)
+void evlike(const Value &params, const Value &data, const Value &censoring,
+            const Value &freq, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (!params.isNumeric() || params.numel() < 2u) {
         throw Error("evlike: params must have at least 2 numeric elements [mu, sigma].",
@@ -531,10 +529,26 @@ Value evlike(const Value &params, const Value &data, const Value &censoring,
 
     keel::Array<keel::u8> cv(scratch.allocator());
     keel::ArrayRef<keel::f64> cvRaw, fv;
-    if (!prepareCensFreq(censoring, freq, scratch, cv, cvRaw, fv))
-        return Value::scalar(keel::Limits<keel::f64>::quiet_nan(), mr);
+    if (!prepareCensFreq(censoring, freq, scratch, cv, cvRaw, fv)) {
+        emitLikeNan(outs, 2u, mr);
+        return;
+    }
 
-    return Value::scalar(stem::stats::evlike(mu, sigma, xv, cv.as_ref(), fv), mr);
+    const keel::f64 nL = stem::stats::evlike(mu, sigma, xv, cv.as_ref(), fv);
+    if (outs.size() >= 2u) {
+        const auto res = stem::stats::evlike_with_avar(mu, sigma, xv, cv.as_ref(), fv);
+        emitAvarSquare(nL, res.is_ok() ? res->avar : nullptr, res.is_ok(), 2u, outs, mr);
+        return;
+    }
+    if (!outs.empty()) outs[0] = Value::scalar(nL, mr);
+}
+
+Value evlike(const Value &params, const Value &data, const Value &censoring,
+             const Value &freq, keel::Allocator *mr)
+{
+    Value out;
+    evlike(params, data, censoring, freq, keel::MutArrayRef<Value>(&out, 1u), mr);
+    return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -555,19 +569,12 @@ void gevlike(const Value &params, const Value &data, keel::MutArrayRef<Value> ou
     const auto xv = data.viewDouble(scratch);
 
     const keel::f64 nL = stem::stats::gevlike(k, sigma, mu, xv);
-    if (!outs.empty()) outs[0] = Value::scalar(nL, mr);
     if (outs.size() >= 2u) {
-        if (!keel::is_finite(nL)) {
-            outs[1] = makeNanSquare(3u, mr);
-            return;
-        }
-        Value av = Value::matrix(3u, 3u, ValueType::DOUBLE, mr);
-        stem::stats::fill_fd_avar3(av.doubleDataMut(), k, sigma, mu, nL,
-                                   [&](keel::f64 pk, keel::f64 ps, keel::f64 pm) noexcept {
-                                       return stem::stats::gevlike(pk, ps, pm, xv);
-                                   });
-        outs[1] = keel::move(av);
+        const auto res = stem::stats::gevlike_with_avar(k, sigma, mu, xv);
+        emitAvarSquare(nL, res.is_ok() ? res->avar : nullptr, res.is_ok(), 3u, outs, mr);
+        return;
     }
+    if (!outs.empty()) outs[0] = Value::scalar(nL, mr);
 }
 
 Value gevlike(const Value &params, const Value &data, keel::Allocator *mr)
@@ -594,19 +601,12 @@ void gplike(const Value &params, const Value &data, keel::MutArrayRef<Value> out
     const auto xv = data.viewDouble(scratch);
 
     const keel::f64 nL = stem::stats::gplike(k, sigma, xv);
-    if (!outs.empty()) outs[0] = Value::scalar(nL, mr);
     if (outs.size() >= 2u) {
-        if (!keel::is_finite(nL)) {
-            outs[1] = makeNanSquare(2u, mr);
-            return;
-        }
-        Value av = Value::matrix(2u, 2u, ValueType::DOUBLE, mr);
-        stem::stats::fill_fd_avar2(av.doubleDataMut(), k, sigma, nL,
-                                   [&](keel::f64 pk, keel::f64 ps) noexcept {
-                                       return stem::stats::gplike(pk, ps, xv);
-                                   });
-        outs[1] = keel::move(av);
+        const auto res = stem::stats::gplike_with_avar(k, sigma, xv);
+        emitAvarSquare(nL, res.is_ok() ? res->avar : nullptr, res.is_ok(), 2u, outs, mr);
+        return;
     }
+    if (!outs.empty()) outs[0] = Value::scalar(nL, mr);
 }
 
 Value gplike(const Value &params, const Value &data, keel::Allocator *mr)
@@ -629,7 +629,7 @@ void mle(const Value &data, keel::ArrayRef<Value> opts, PluginContext *ctx,
     }
 
     Value distVal, alphaVal, pdfVal, logpdfVal, nloglfVal;
-    Value startVal, lowerVal, upperVal, censVal, freqVal, optVal;
+    Value startVal, lowerVal, upperVal, censVal, freqVal, optVal, ntrialsVal;
     if (!opts.empty()) {
         argcheck::ArgParser parser(opts, "mle", 2u);
         parser.parse(
@@ -643,6 +643,7 @@ void mle(const Value &data, keel::ArrayRef<Value> opts, PluginContext *ctx,
             argcheck::optValue(upperVal, "upperbound"),
             argcheck::optValue(censVal, "censoring"),
             argcheck::optValue(freqVal, "frequency"),
+            argcheck::optValue(ntrialsVal, "ntrials"),
             argcheck::optValue(optVal, "options"));
     }
 
@@ -765,6 +766,47 @@ void mle(const Value &data, keel::ArrayRef<Value> opts, PluginContext *ctx,
         poissfit(data, alphaSc, keel::MutArrayRef<Value>(poissOuts, 2u), mr);
         if (!outs.empty()) outs[0] = keel::move(poissOuts[0]);
         if (outs.size() >= 2u) outs[1] = keel::move(poissOuts[1]);
+        return;
+    }
+
+    if (low == "binomial" || low == "bino") {
+        if (ntrialsVal.isUnset() || ntrialsVal.isEmpty())
+            throw Error("mle: binomial distribution requires 'NTrials'.",
+                        0, 0, "mle", "", "numkit:mle:ntrials");
+        const auto ntv = ntrialsVal.viewDouble(scratch);
+        const bool scalarNt = (ntv.size() == 1u);
+        if (!scalarNt && ntv.size() != n)
+            throw Error("mle: 'NTrials' length must match data length.",
+                        0, 0, "mle", "", "numkit:mle:ntrials");
+        const auto fv = hasFreq ? freqVal.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+        keel::f64 sumX = 0.0, sumN = 0.0;
+        bool badData = false;
+        detail::eachIndex(n, scratch.allocator(), [&](keel::usize i) noexcept {
+            const keel::f64 xi = xv[i], ni = scalarNt ? ntv[0] : ntv[i];
+            const keel::f64 fi = hasFreq ? fv[i] : 1.0;
+            if (!keel::is_finite(xi) || xi < 0.0 || xi != keel::floor(xi) ||
+                !keel::is_finite(ni) || ni <= 0.0 || ni != keel::floor(ni) || xi > ni ||
+                !keel::is_finite(fi) || fi < 0.0) {
+                badData = true;
+                return;
+            }
+            sumX += fi * xi;
+            sumN += fi * ni;
+        });
+        if (badData)
+            throw Error("mle: binomial data and NTrials must be valid counts.",
+                        0, 0, "mle", "", "numkit:mle:badData");
+        const auto res = stem::stats::binofit_scalar(sumX, sumN, alpha);
+        if (!res.is_ok())
+            throw Error("mle: binomial fit failed.", 0, 0, "mle", "", "numkit:mle:badData");
+        if (!outs.empty()) outs[0] = Value::scalar(res->p1, mr);
+        if (outs.size() >= 2u) {
+            Value pci = Value::matrix(2u, 1u, ValueType::DOUBLE, mr);
+            keel::f64 *pd = pci.doubleDataMut();
+            pd[0] = res->ci_lo;
+            pd[1] = res->ci_hi;
+            outs[1] = keel::move(pci);
+        }
         return;
     }
 

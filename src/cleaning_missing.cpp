@@ -68,53 +68,7 @@ void parseWinHalfSpans(const Value &wl, const char *fn, keel::i64 &hb, keel::i64
     }
 }
 
-keel::Array<keel::f64> validateSamplePts(const Value &sp, keel::usize expectedLen,
-                                         bool arrayIsEmpty, bool floatOnly,
-                                         const char *fn, keel::Allocator *mr)
-{
-    const bool isFloat = (sp.type() == ValueType::DOUBLE || sp.type() == ValueType::SINGLE);
-    if (floatOnly && !isFloat) {
-        throw Error(keel::format("{}: 'SamplePoints' must be a floating-point vector", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:samplePointsInvalidDatatype", fn));
-    }
-    if (arrayIsEmpty) {
-        if (sp.isNumeric() && !sp.isEmpty()) {
-            throw Error(keel::format("{}: 'SamplePoints' length must match the operating dimension", fn),
-                        0, 0, fn, "", keel::format("numkit:{}:samplePointsLength", fn));
-        }
-        return {};
-    }
-    if ((!sp.dims().isVector() && !sp.isEmpty()) || !sp.isNumeric()) {
-        throw Error(keel::format("{}: 'SamplePoints' must be a numeric vector", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:samplePointsInvalidDatatype", fn));
-    }
-    if (sp.numel() != expectedLen) {
-        throw Error(keel::format("{}: 'SamplePoints' length ({}) must match the operating dimension ({})",
-                                 fn, sp.numel(), expectedLen),
-                    0, 0, fn, "", keel::format("numkit:{}:samplePointsLength", fn));
-    }
-    if (sp.isComplex()) {
-        throw Error(keel::format("{}: 'SamplePoints' must be real", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:samplePointsComplex", fn));
-    }
-    keel::Array<keel::f64> out = sp.toDoubleArray(mr);
-    if (!keel::vmath::all_finite(out.data(), out.size())) {
-        throw Error(keel::format("{}: 'SamplePoints' must contain finite values", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:samplePointsNonFinite", fn));
-    }
-    if (!stem::stats::is_strictly_increasing(out.as_ref())) {
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
-        keel::Array<keel::f64> sorted(out.as_ref(), scratch.allocator());
-        keel::sort(sorted.begin(), sorted.end());
-        if (!stem::stats::is_strictly_increasing(sorted.as_ref())) {
-            throw Error(keel::format("{}: 'SamplePoints' must contain unique values", fn),
-                        0, 0, fn, "", keel::format("numkit:{}:samplePointsDuplicate", fn));
-        }
-        throw Error(keel::format("{}: 'SamplePoints' must be sorted in strictly increasing order", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:samplePointsSorted", fn));
-    }
-    return out;
-}
+using detail::validateSamplePts;
 
 void parseConstants(const Value &c, keel::usize nVects, const char *fn,
                     const char *eidSuffix, keel::Array<keel::f64> &outRe,
@@ -157,6 +111,13 @@ void extractMissingMask(const Value &a, const Value *missingLocs,
     const keel::usize n = a.numel();
     if (missingLocs) {
         keel::mem_copy(mask.data(), missingLocs->logicalData(), n);
+    } else if (a.type() == ValueType::STRING) {
+        keel::ArenaTemp sc = keel::get_scratch();
+        keel::Array<keel::usize> ids(n, sc.allocator());
+        keel::iota(ids.begin(), ids.end(), keel::usize{0u});
+        keel::for_each(ids.as_ref(), [&](keel::usize k) {
+            mask[k] = a.stringIsMissing(k) ? keel::u8{1} : keel::u8{0};
+        });
     } else if (a.type() == ValueType::COMPLEX) {
         keel::vmath::is_nan_mask(a.complexData(), mask.data(), n);
     } else if (a.type() == ValueType::COMPLEX_SINGLE) {
@@ -187,6 +148,113 @@ void buildKeptIndices(keel::ArrayRef<keel::usize> cnt, keel::usize threshold,
     kept = keel::vmath::compact_mask(allIds.as_ref(), keepBytes.as_ref(), keepIds.as_mut_ref());
 }
 
+void fillmissingString(const Value &a, keel::i32 methodCode, const Value *constRaw,
+                       keel::i32 endMode, const Value *endRaw,
+                       const Value *missingLocations, const Value *samplePointsRaw,
+                       keel::f64 maxGap, keel::usize r, keel::usize c, bool along2,
+                       keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    const char *fn = "fillmissing";
+    if (methodCode < 1 || methodCode > 4) {
+        throw Error("fillmissing: string arrays support 'constant', 'previous', 'next', and 'nearest' methods",
+                    0, 0, fn, "", "numkit:fillmissing:invalidStringMethod");
+    }
+    const keel::usize runLen = along2 ? c : r;
+    const keel::usize nRuns = along2 ? r : c;
+    const keel::usize nA = a.numel();
+    const bool wantFilled = (outs.size() > 1u);
+
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<keel::f64> samplePoints(scratch.allocator());
+    if (samplePointsRaw) {
+        samplePoints = validateSamplePts(*samplePointsRaw, runLen, nA == 0u, false, fn, scratch.allocator());
+    }
+
+    auto extractTextVec = [&](const Value &src, bool isEnd, keel::Array<keel::String> &vals,
+                              keel::Array<keel::u8> &isMiss) {
+        vals.clear();
+        isMiss.clear();
+        if (src.isChar()) {
+            vals.push_back(src.toString(scratch.allocator()));
+            isMiss.push_back(keel::u8{0});
+            return;
+        }
+        if (src.isString()) {
+            const keel::usize nv = src.numel();
+            if (nv != 1u && nv != nRuns) {
+                throw Error(keel::format("{}: constant length must be 1 or {}", fn, nRuns),
+                            0, 0, fn, "", isEnd ? "numkit:fillmissing:endValuesInvalid" : "numkit:fillmissing:badConstant");
+            }
+            vals.resize(nv);
+            isMiss.resize(nv);
+            keel::Array<keel::usize> qIds(nv, scratch.allocator());
+            keel::iota(qIds.begin(), qIds.end(), keel::usize{0u});
+            keel::for_each(qIds.as_ref(), [&](keel::usize q) {
+                isMiss[q] = src.stringIsMissing(q) ? keel::u8{1} : keel::u8{0};
+                if (!isMiss[q]) vals[q] = src.stringElem(q, scratch.allocator());
+            });
+            return;
+        }
+        throw Error(keel::format("{}: fill value for string array must be text", fn),
+                    0, 0, fn, "", isEnd ? "numkit:fillmissing:endValuesInvalid" : "numkit:fillmissing:badConstant");
+    };
+
+    keel::Array<keel::String> constVals(scratch.allocator()), endVals(scratch.allocator());
+    keel::Array<keel::u8> constMiss(scratch.allocator()), endMiss(scratch.allocator());
+    if (constRaw) extractTextVec(*constRaw, false, constVals, constMiss);
+    if (endRaw) extractTextVec(*endRaw, true, endVals, endMiss);
+
+    if (outs.empty()) return;
+    if (nA == 0u) {
+        outs[0] = a;
+        if (wantFilled) {
+            Value f = Value::matrix(r, c, ValueType::LOGICAL, mr);
+            keel::fill_n(f.logicalDataMut(), f.numel(), keel::u8{0});
+            outs[1] = keel::move(f);
+        }
+        return;
+    }
+
+    keel::Array<keel::u8> missMap(nA, keel::u8{0}, scratch.allocator());
+    extractMissingMask(a, missingLocations, missMap.as_mut_ref());
+
+    Value B = Value::stringArray(r, c, mr);
+    keel::Array<keel::usize> linIds(nA, scratch.allocator());
+    keel::iota(linIds.begin(), linIds.end(), keel::usize{0u});
+    keel::for_each(linIds.as_ref(), [&](keel::usize idx) { B.copyStringSlot(idx, a, idx); });
+
+    Value filledMap = wantFilled ? Value::matrix(r, c, ValueType::LOGICAL, mr) : Value();
+    keel::u8 *filledPtr = wantFilled ? filledMap.logicalDataMut() : nullptr;
+    if (filledPtr) keel::fill_n(filledPtr, nA, keel::u8{0});
+
+    keel::Array<keel::i64> srcLin(nA, keel::i64{-1}, scratch.allocator());
+    keel::Array<keel::u8> fillKind(nA, keel::u8{0}, scratch.allocator());
+    keel::discard(stem::stats::fillmissing_index_plan(
+        r, c, along2, missMap.as_ref(), methodCode, endMode, samplePoints.as_ref(), maxGap,
+        srcLin.as_mut_ref(), fillKind.as_mut_ref(), scratch.allocator()));
+
+    keel::for_each(linIds.as_ref(), [&](keel::usize lin) {
+        const keel::usize k = along2 ? (lin % r) : (lin / r);
+        const keel::usize cIdx = (constVals.size() > 1u) ? k : 0u;
+        const keel::usize eIdx = (endVals.size() > 1u) ? k : 0u;
+        if (fillKind[lin] == 1u) {
+            if (constMiss[cIdx]) B.stringSetMissing(lin);
+            else B.stringElemSet(lin, constVals[cIdx].as_ref());
+        } else if (fillKind[lin] == 2u) {
+            if (endMiss[eIdx]) B.stringSetMissing(lin);
+            else B.stringElemSet(lin, endVals[eIdx].as_ref());
+        } else if (srcLin[lin] >= 0 && keel::as<keel::usize>(srcLin[lin]) != lin) {
+            B.copyStringSlot(lin, a, keel::as<keel::usize>(srcLin[lin]));
+        }
+        if (filledPtr) {
+            filledPtr[lin] = (missMap[lin] && !B.stringIsMissing(lin)) ? keel::u8{1} : keel::u8{0};
+        }
+    });
+
+    outs[0] = keel::move(B);
+    if (wantFilled) outs[1] = keel::move(filledMap);
+}
+
 } // namespace
 
 void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts,
@@ -194,8 +262,8 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
 {
     const char *fn = "fillmissing";
     const ValueType at = a.type();
-    if (!(a.isNumeric() || a.isLogical() || at == ValueType::CHAR)) {
-        throw Error(keel::format("{}: unsupported input type {} (string/cell unsupported)",
+    if (!(a.isNumeric() || a.isLogical() || at == ValueType::CHAR || at == ValueType::STRING)) {
+        throw Error(keel::format("{}: unsupported input type {} (cell unsupported)",
                                  fn, mtypeName(at)),
                     0, 0, fn, "", "numkit:fillmissing:firstInputInvalid");
     }
@@ -333,11 +401,17 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
                     const keel::i32 eh = argcheck::matchStringChoice(
                         v, keel::ArrayRef<keel::StringRef>(kEndModes));
                     if (eh < 0) {
-                        throw Error("fillmissing: 'EndValues' must be 'extrap', 'previous', "
-                                    "'next', 'nearest', 'none', or a numeric constant",
-                                    0, 0, fn, "", "numkit:fillmissing:endValuesInvalid");
+                        if (at == ValueType::STRING) {
+                            endMode = 5;
+                            endRaw = &v;
+                        } else {
+                            throw Error("fillmissing: 'EndValues' must be 'extrap', 'previous', "
+                                        "'next', 'nearest', 'none', or a numeric constant",
+                                        0, 0, fn, "", "numkit:fillmissing:endValuesInvalid");
+                        }
+                    } else {
+                        endMode = (eh == 0) ? 0 : (eh == 4) ? 1 : (eh == 3) ? 2 : (eh == 1) ? 3 : 4;
                     }
-                    endMode = (eh == 0) ? 0 : (eh == 4) ? 1 : (eh == 3) ? 2 : (eh == 1) ? 3 : 4;
                 } else {
                     endMode = 5;
                     endRaw = &v;
@@ -401,6 +475,12 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
     const bool along2 = (dim == 2 && a.dims().ndim() >= 2);
     const keel::usize runLen = along2 ? c : r;
     const keel::usize nRuns = along2 ? r : c;
+
+    if (at == ValueType::STRING) {
+        fillmissingString(a, methodCode, constRaw, endMode, endRaw, missingLocations,
+                          samplePointsRaw, maxGap, r, c, along2, outs, mr);
+        return;
+    }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> samplePoints(scratch.allocator());
@@ -496,10 +576,10 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
                                         keel::ArrayRef<keel::f64>,
                                         keel::ArrayRef<keel::u8>)> distCb;
             if (distFnVal) distCb = customDist;
-            (void)stem::stats::fillmissing_knn_run(
+            keel::discard(stem::stats::fillmissing_knn_run(
                 inRe.as_ref(), inIm.as_ref(), isComplex, r, c, along2, knnK, knnDistMode,
                 distCb, outRe.as_mut_ref(), outIm.as_mut_ref(),
-                missMap.as_ref(), filledRef, scratch.allocator());
+                missMap.as_ref(), filledRef, scratch.allocator()));
         }
     } else {
         auto customFill = [&](keel::ArrayRef<keel::f64> xsRe, keel::ArrayRef<keel::f64> xsIm,
@@ -540,13 +620,13 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
                                keel::ArrayRef<keel::f64>, keel::ArrayRef<keel::f64>,
                                keel::Array<keel::f64> &, keel::Array<keel::f64> &)> customCb;
         if (isFnHandle) customCb = customFill;
-        (void)stem::stats::fillmissing_series_run(
+        keel::discard(stem::stats::fillmissing_series_run(
             inRe.as_ref(), inIm.as_ref(), outComplex, r, c, along2, missMap.as_ref(),
             methodCode, constRe.as_ref(), constIm.as_ref(),
             endMode, endRe.as_ref(), endIm.as_ref(),
             samplePoints.as_ref(), maxGap, hb, hf, hbSpan, hfSpan, winTwoElem,
             fhTwoElem, fhA, fhB, customCb, shapeInterp,
-            outRe.as_mut_ref(), outIm.as_mut_ref(), filledRef, scratch.allocator());
+            outRe.as_mut_ref(), outIm.as_mut_ref(), filledRef, scratch.allocator()));
     }
 
     const bool wantSingleOut = (at == ValueType::SINGLE || at == ValueType::COMPLEX_SINGLE);
@@ -579,9 +659,9 @@ void rmmissing(const Value &a, keel::ArrayRef<Value> opts,
                keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     const ValueType t = a.type();
-    if (!(a.isNumeric() || a.isLogical() || t == ValueType::CHAR)) {
+    if (!(a.isNumeric() || a.isLogical() || t == ValueType::CHAR || t == ValueType::STRING)) {
         throw Error(keel::format("rmmissing: unsupported input type {} "
-                                 "(string and cell inputs are not supported in this revision)",
+                                 "(cell inputs are not supported in this revision)",
                                  mtypeName(t)),
                     0, 0, "rmmissing", "", "numkit:rmmissing:typeUnsupported");
     }
@@ -627,12 +707,12 @@ void rmmissing(const Value &a, keel::ArrayRef<Value> opts,
 
     if (outs.empty()) return;
 
-    const bool floaty = isFloatType(t);
+    const bool hasMissingType = isFloatType(t) || t == ValueType::STRING;
     const keel::usize r = a.dims().dim(0);
     const keel::usize c = (a.dims().ndim() >= 2) ? a.dims().dim(1) : 1u;
     const bool isVec = (a.dims().isVector() || a.isScalar());
 
-    if (!floaty) {
+    if (!hasMissingType) {
         outs[0] = a;
         if (outs.size() > 1u) {
             Value ind = isVec
@@ -661,7 +741,7 @@ void rmmissing(const Value &a, keel::ArrayRef<Value> opts,
         }, keepMask.as_mut_ref());
         B = a.logicalIndex(keepMask.data(), n, mr);
         if (r == 1u && B.isEmpty()) {
-            B = Value::matrix(1u, 0u, t, mr);
+            B = (t == ValueType::STRING) ? Value::stringArray(1u, 0u, mr) : Value::matrix(1u, 0u, t, mr);
         }
         const bool colOrient = (r != 1u);
         ind = colOrient ? Value::matrix(n, 1u, ValueType::LOGICAL, mr)
@@ -710,161 +790,56 @@ Value standardizeMissing(const Value &a, const Value &indicator,
     return a.standardizeMissing(indicator, mr);
 }
 
-Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+} // namespace numkit::stats
+
+namespace numkit::stats::detail {
+
+keel::Array<keel::f64> validateSamplePts(const Value &sp, keel::usize expectedLen,
+                                         bool arrayIsEmpty, bool floatOnly,
+                                         const char *fn, keel::Allocator *mr)
 {
-    argcheck::requireClassSet(a, kFloatComplex, "detrend", "A");
-
-    keel::i32 polyDeg = 1;
-    bool bpLogical = false;
-    keel::Array<keel::usize> bpLogIdx;
-    keel::Array<keel::f64> bp;
-    bool omitNan = false;
-    bool continuity = true;
-    const Value *samplePointsRaw = nullptr;
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-
-    keel::usize i = 0u;
-    if (!opts.empty()) {
-        const Value &a0 = opts[0];
-        if (a0.isText()) {
-            keel::String low = a0.toString();
-            low.to_ascii_lower_in_place();
-            const keel::StringRef lr = low.as_ref();
-            if (lr.size() >= 4u && startsWithAscii("constant", lr)) {
-                polyDeg = 0;
-                i = 1u;
-            } else if (!lr.empty() && startsWithAscii("linear", lr)) {
-                polyDeg = 1;
-                i = 1u;
-            }
-        } else if (a0.isNumeric() || a0.isLogical()) {
-            const keel::f64 dv = a0.numel() == 1u ? a0.toScalar() : -1.0;
-            if (a0.isComplex() || a0.numel() != 1u ||
-                (!a0.isLogical() && (dv < 0.0 || keel::floor(dv) != dv))) {
-                throw Error("detrend: polynomial degree must be a non-negative "
-                            "integer scalar, 'constant', or 'linear'",
-                            0, 0, "detrend", "", "numkit:detrend:invalidTrendInput");
-            }
-            polyDeg = keel::as<keel::i32>(dv);
-            i = 1u;
-        } else {
-            throw Error("detrend: polynomial degree must be a non-negative "
-                        "integer scalar, 'constant', or 'linear'",
-                        0, 0, "detrend", "", "numkit:detrend:invalidTrendInput");
+    const bool isFloat = (sp.type() == ValueType::DOUBLE || sp.type() == ValueType::SINGLE);
+    if (floatOnly && !isFloat) {
+        throw Error(keel::format("{}: 'SamplePoints' must be a floating-point vector", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:samplePointsInvalidDatatype", fn));
+    }
+    if (arrayIsEmpty) {
+        if (sp.isNumeric() && !sp.isEmpty()) {
+            throw Error(keel::format("{}: 'SamplePoints' length must match the operating dimension", fn),
+                        0, 0, fn, "", keel::format("numkit:{}:samplePointsLength", fn));
         }
+        return {};
     }
-
-    if (i < opts.size() && !opts[i].isText()) {
-        const Value &b = opts[i];
-        if (b.isLogical()) {
-            bpLogical = true;
-            keel::Array<keel::usize> allIdx(b.numel(), scratch.allocator());
-            keel::iota(allIdx.begin(), allIdx.end(), keel::usize{0});
-            bpLogIdx.resize(b.numel());
-            const keel::usize nBp = keel::vmath::compact_mask(
-                allIdx.as_ref(), keel::ArrayRef<keel::u8>(b.logicalData(), b.numel()), bpLogIdx.as_mut_ref());
-            bpLogIdx.resize(nBp);
-        } else if (b.isNumeric() && !b.isComplex()) {
-            bp = b.toDoubleArray(scratch.allocator());
-        } else {
-            throw Error("detrend: breakpoints must be a real numeric or logical vector of sample positions",
-                        0, 0, "detrend", "", "numkit:detrend:breakpointsInvalid");
+    if ((!sp.dims().isVector() && !sp.isEmpty()) || !sp.isNumeric()) {
+        throw Error(keel::format("{}: 'SamplePoints' must be a numeric vector", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:samplePointsInvalidDatatype", fn));
+    }
+    if (sp.numel() != expectedLen) {
+        throw Error(keel::format("{}: 'SamplePoints' length ({}) must match the operating dimension ({})",
+                                 fn, sp.numel(), expectedLen),
+                    0, 0, fn, "", keel::format("numkit:{}:samplePointsLength", fn));
+    }
+    if (sp.isComplex()) {
+        throw Error(keel::format("{}: 'SamplePoints' must be real", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:samplePointsComplex", fn));
+    }
+    keel::Array<keel::f64> out = sp.toDoubleArray(mr);
+    if (!keel::vmath::all_finite(out.data(), out.size())) {
+        throw Error(keel::format("{}: 'SamplePoints' must contain finite values", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:samplePointsNonFinite", fn));
+    }
+    if (!stem::stats::is_strictly_increasing(out.as_ref())) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        keel::Array<keel::f64> sorted(out.as_ref(), scratch.allocator());
+        keel::sort(sorted.begin(), sorted.end());
+        if (!stem::stats::is_strictly_increasing(sorted.as_ref())) {
+            throw Error(keel::format("{}: 'SamplePoints' must contain unique values", fn),
+                        0, 0, fn, "", keel::format("numkit:{}:samplePointsDuplicate", fn));
         }
-        ++i;
-    }
-
-    if (i < opts.size() && opts[i].isText()) {
-        keel::String f = opts[i].toString();
-        f.to_ascii_lower_in_place();
-        const keel::StringRef fr = f.as_ref();
-        if (startsWithAscii("omitnan", fr) || startsWithAscii("omitmissing", fr)) {
-            omitNan = true;
-            ++i;
-        } else if (startsWithAscii("includenan", fr) || startsWithAscii("includemissing", fr)) {
-            ++i;
-        }
-    }
-
-    if ((opts.size() - i) % 2u != 0u) {
-        throw Error("detrend: each parameter name needs a value (unmatched name in the name-value list)",
-                    0, 0, "detrend", "", "numkit:detrend:keyWithoutValue");
-    }
-
-    static constexpr keel::StringRef kDtNv[] = {
-        "continuous", "samplepoints", "datavariables", "replacevalues"};
-    argcheck::forEachNvPair(
-        opts, i, keel::ArrayRef<keel::StringRef>(kDtNv), "detrend", "numkit:detrend:parseFlags",
-        [&](keel::usize idx, const Value &v) {
-            if (idx == 0u) {
-                continuity = !((v.isLogical() || v.isNumeric()) && v.numel() == 1u && v.toScalar() == 0.0);
-            } else if (idx == 1u) {
-                samplePointsRaw = &v;
-            } else {
-                throw Error(keel::format("detrend: '{}' is supported only for table inputs", kDtNv[idx]),
-                            0, 0, "detrend", "", "numkit:detrend:tableOnly");
-            }
-        });
-
-    const Dims &d = a.dims();
-    const bool isRow = (d.ndim() == 2 && d.dim(0) == 1u);
-    const keel::usize nLen = isRow ? a.numel() : d.dim(0);
-    const keel::usize nCols = isRow ? 1u : (a.numel() / keel::max<keel::usize>(nLen, 1u));
-    const bool single = (a.type() == ValueType::SINGLE || a.type() == ValueType::COMPLEX_SINGLE);
-    const bool complex = a.isComplex();
-
-    keel::Array<keel::f64> sVec(nLen, scratch.allocator());
-    keel::f64 minS = 1.0;
-    if (samplePointsRaw) {
-        keel::Array<keel::f64> sp = validateSamplePts(
-            *samplePointsRaw, nLen, a.isEmpty(), true, "detrend", scratch.allocator());
-        minS = sp.empty() ? 0.0 : sp[0];
-        keel::transform(sp.as_ref(), [minS](keel::f64 v) { return v - minS; }, sVec.as_mut_ref());
-    } else {
-        keel::iota(sVec.begin(), sVec.end(), 0.0);
-    }
-
-    keel::Array<keel::f64> rawKnots(scratch.allocator());
-    if (bpLogical) {
-        const keel::usize keepCount = keel::lower_bound(bpLogIdx.as_ref(), nLen);
-        rawKnots.resize(keepCount);
-        keel::vmath::gather(sVec.as_ref(), bpLogIdx.as_ref().slice(0u, keepCount), rawKnots.as_mut_ref());
-    } else if (!bp.empty()) {
-        rawKnots.resize(bp.size());
-        keel::transform(bp.as_ref(), [minS](keel::f64 v) { return v - minS; }, rawKnots.as_mut_ref());
-    }
-    const bool hasExplicitBp = bpLogical || !bp.empty();
-
-    Value out = Value::forDims(d, complex ? ValueType::COMPLEX : single ? ValueType::SINGLE : ValueType::DOUBLE, mr);
-    if (a.numel() == 0u) return numkit::narrowDoubleToSingleIf(keel::move(out), single, mr);
-
-    const Dims runDims(isRow ? 1u : nLen, isRow ? nLen : nCols);
-    auto runDetrend = [&](keel::ArrayRef<keel::f64> srcRe, keel::MutArrayRef<keel::f64> dstRe) {
-        numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-            runDims, isRow ? 2 : 1, nLen, srcRe, dstRe,
-            [&](keel::usize, keel::ArrayRef<keel::f64> inSlice, keel::MutArrayRef<keel::f64> outSlice) {
-                (void)stem::stats::detrend_1d(inSlice, sVec.as_ref(), polyDeg, rawKnots.as_ref(),
-                                              hasExplicitBp, omitNan, continuity, outSlice, scratch.allocator());
-            });
-    };
-
-    if (complex) {
-        const keel::usize total = a.numel();
-        keel::Array<keel::f64> inRe(total, scratch.allocator()), inIm(total, scratch.allocator());
-        keel::Array<keel::f64> outRe(total, scratch.allocator()), outIm(total, scratch.allocator());
-        keel::vmath::unpack_complex(a.viewComplex(scratch).data(), inRe.data(), inIm.data(), total);
-        runDetrend(inRe.as_ref(), outRe.as_mut_ref());
-        runDetrend(inIm.as_ref(), outIm.as_mut_ref());
-        keel::vmath::pack_complex(outRe.data(), outIm.data(), out.complexDataMut(), total);
-        return numkit::narrowDoubleToSingleIf(keel::move(out), single, mr);
-    } else if (single) {
-        const keel::usize total = a.numel();
-        keel::Array<keel::f64> outRe(total, scratch.allocator());
-        runDetrend(a.viewDouble(scratch), outRe.as_mut_ref());
-        keel::vmath::convert<keel::f64, keel::f32>(outRe.data(), out.singleDataMut(), total);
-    } else {
-        runDetrend(a.viewDouble(scratch), out.asMutArrayRef<keel::f64>());
+        throw Error(keel::format("{}: 'SamplePoints' must be sorted in strictly increasing order", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:samplePointsSorted", fn));
     }
     return out;
 }
 
-} // namespace numkit::stats
+} // namespace numkit::stats::detail

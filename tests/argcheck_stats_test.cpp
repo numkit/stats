@@ -217,8 +217,8 @@ TEST_F(ArgcheckStatsRnd, BatchThreeValidation)
     expectError("nancov([1 2 3], 1.5)", "numkit:nancov:wNotInteger");
     expectError("skewness([1 2 3], 1.5)", "numkit:skewness:flagNotInteger");
     expectError("kurtosis([1 2 3], 2)", "numkit:kurtosis:flagNot01");
-    expectError("smoothdata(1:10, 2.5)", "numkit:smoothdata:windowNotInteger");
-    expectError("smoothdata(1:10, 0)", "numkit:smoothdata:windowNotPositive");
+    expectError("smoothdata(1:10, 2.5)", "numkit:smoothdata:dimNotInteger");
+    expectError("smoothdata(1:10, 0)", "numkit:smoothdata:dimNotPositive");
     expectError("smoothdata(1:10, 'movmean', 2.5)", "numkit:smoothdata:windowNotInteger");
     expectError("hampel(1:10, 1.5)", "numkit:hampel:kNotInteger");
     expectError("hampel(1:10, 0)", "numkit:hampel:kNotPositive");

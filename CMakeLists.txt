@@ -147,11 +147,14 @@ set(STATS_SOURCES
     src/anova.cpp
     src/c_api.cpp
     src/cleaning_missing.cpp
+    src/cleaning_detrend.cpp
     src/cleaning_outliers.cpp
     src/cluster_dist_part.cpp
     src/cluster_hier_search.cpp
     src/descriptive_core.cpp
+    src/descriptive_cov.cpp
     src/descriptive_corr_norm.cpp
+    src/descriptive_group.cpp
     src/descriptive_group_kde.cpp
     src/descriptive_metrics.cpp
     src/dist_beta_gamma_exp.cpp

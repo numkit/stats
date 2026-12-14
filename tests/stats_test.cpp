@@ -708,7 +708,9 @@ TEST_P(StatsTest, CovLengthMismatchThrows)
 
 TEST_P(StatsTest, CovComplexThrows)
 {
-    EXPECT_THROW(eval("C = cov([1+2i, 3, 5]);"), std::exception);
+    eval("C = cov([1+2i, 3, 5]);");
+    EXPECT_NEAR(evalScalar("real(C)"), 16.0 / 3.0, 1e-12);
+    EXPECT_NEAR(evalScalar("imag(C)"), 0.0, 1e-12);
 }
 
 TEST_P(StatsTest, CovBadFlagThrows)
@@ -2779,8 +2781,8 @@ TEST_P(CumLogicalTest, AllMatrixDim1)
 
 TEST_P(CumLogicalTest, AnyTreatsNaNAsTrue)
 {
-    // MATLAB: any(NaN) → true (NaN != 0).
-    EXPECT_TRUE(evalBool("any([0 NaN 0]);"));
+    // MATLAB: any ignores NaNs; any([0 NaN 0]) is false.
+    EXPECT_FALSE(evalBool("any([0 NaN 0]);"));
 }
 
 // ── Phase P1 SIMD any/all coverage ──────────────────────────

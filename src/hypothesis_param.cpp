@@ -335,9 +335,9 @@ void parseLillieAdOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, const cha
 }
 
 void writeQuadOuts(keel::MutArrayRef<Value> outs, keel::Allocator *mr,
-                   keel::f64 v0, keel::f64 v1, keel::f64 v2, keel::f64 v3)
+                   keel::f64 v0, keel::f64 v1, keel::f64 v2, keel::f64 v3, bool logicalH = false)
 {
-    outs[0] = Value::scalar(v0, mr);
+    outs[0] = logicalH ? Value::logicalScalar(v0 != 0.0, mr) : Value::scalar(v0, mr);
     if (outs.size() > 1u) outs[1] = Value::scalar(v1, mr);
     if (outs.size() > 2u) outs[2] = Value::scalar(v2, mr);
     if (outs.size() > 3u) outs[3] = Value::scalar(v3, mr);
@@ -647,7 +647,7 @@ void kstest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
     const auto res = stem::stats::kstest_1sample(x.viewDouble(scratch), cdfX, cdfF, p.alpha, p.tail, scratch.allocator());
     if (!res) throw Error(keel::format("kstest: {}", keel::error_message(res.error())), 0, 0, "kstest", "", "numkit:kstest:failed");
     const auto &r = res.value();
-    writeQuadOuts(outs, mr, keel::as<keel::f64>(r.h), r.p, r.ksstat, r.cv);
+    writeQuadOuts(outs, mr, keel::as<keel::f64>(r.h), r.p, r.ksstat, r.cv, true);
 }
 
 Value kstest(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -671,7 +671,7 @@ void kstest2(const Value &x1, const Value &x2, keel::ArrayRef<Value> opts,
                                                  p.alpha, p.tail, scratch.allocator());
     if (!res) throw Error(keel::format("kstest2: {}", keel::error_message(res.error())), 0, 0, "kstest2", "", "numkit:kstest2:failed");
     const auto &r = res.value();
-    writeQuadOuts(outs, mr, keel::as<keel::f64>(r.h), r.p, r.ksstat, r.cv);
+    writeQuadOuts(outs, mr, keel::as<keel::f64>(r.h), r.p, r.ksstat, r.cv, true);
 }
 
 Value kstest2(const Value &x1, const Value &x2, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -761,7 +761,7 @@ void adtest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
         throw Error(keel::format("adtest: {}", keel::error_message(res.error())), 0, 0, "adtest", "", "numkit:adtest:failed");
     }
     const auto &r = res.value();
-    writeQuadOuts(outs, mr, keel::as<keel::f64>(r.h), r.p, r.adstat, r.cv);
+    writeQuadOuts(outs, mr, keel::as<keel::f64>(r.h), r.p, r.adstat, r.cv, true);
 }
 
 Value adtest(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -832,17 +832,27 @@ void dwtest(const Value &r, const Value &x, keel::ArrayRef<Value> opts,
 
     TestTail tail = TestTail::Both;
     bool exact = true;
-    argcheck::ArgParser(opts, "dwtest", 3u).forEachRawNvPair([&](keel::StringRef key, const Value &val) {
-        const keel::String low = lowerAscii(key);
-        if (low == "tail") tail = parseTailOrThrow(val, "dwtest");
-        else if (low == "method") {
-            if (!val.isText()) throw Error("dwtest: bad Method", 0, 0, "dwtest", "", "numkit:dwtest:badOption");
-            const keel::String mv = lowerAscii(val.toString().as_ref());
-            if (mv == "exact") exact = true;
-            else if (mv == "approximate") exact = false;
-            else throw Error("dwtest: bad Method", 0, 0, "dwtest", "", "numkit:dwtest:badOption");
-        } else throw Error(keel::format("dwtest: unsupported option '{}'", key), 0, 0, "dwtest", "", "numkit:dwtest:badOption");
-    });
+    auto parseMethod = [&](const Value &mvVal) {
+        if (!mvVal.isText()) throw Error("dwtest: bad Method", 0, 0, "dwtest", "", "numkit:dwtest:badOption");
+        const keel::String mv = lowerAscii(mvVal.toString().as_ref());
+        if (mv == "exact") exact = true;
+        else if (mv == "approximate") exact = false;
+        else throw Error("dwtest: bad Method", 0, 0, "dwtest", "", "numkit:dwtest:badOption");
+    };
+    const bool positional = !opts.empty() && opts[0].isText() &&
+                            lowerAscii(opts[0].toString().as_ref()) != "method" &&
+                            lowerAscii(opts[0].toString().as_ref()) != "tail";
+    if (positional) {
+        parseMethod(opts[0]);
+        if (opts.size() > 1u) tail = parseTailOrThrow(opts[1], "dwtest");
+    } else {
+        argcheck::ArgParser(opts, "dwtest", 3u).forEachRawNvPair([&](keel::StringRef key, const Value &val) {
+            const keel::String low = lowerAscii(key);
+            if (low == "tail") tail = parseTailOrThrow(val, "dwtest");
+            else if (low == "method") parseMethod(val);
+            else throw Error(keel::format("dwtest: unsupported option '{}'", key), 0, 0, "dwtest", "", "numkit:dwtest:badOption");
+        });
+    }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto rv = r.viewDouble(scratch);

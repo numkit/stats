@@ -106,9 +106,9 @@ Value clusterFromLinkage(const Value &z, keel::i32 maxclust, keel::f64 cutoff,
     keel::Array<keel::i32> labels(n, 0, sa);
 
     if (maxclust > 0 && keel::as<keel::usize>(maxclust) <= n) {
-        (void)stem::stats::cluster_maxclust(zMat, maxclust, labels.as_mut_ref(), sa);
+        keel::discard(stem::stats::cluster_maxclust(zMat, maxclust, labels.as_mut_ref(), sa));
     } else if (cutoff > 0.0) {
-        (void)stem::stats::cluster_cutoff(zMat, cutoff, byDistance, depth, labels.as_mut_ref(), sa);
+        keel::discard(stem::stats::cluster_cutoff(zMat, cutoff, byDistance, depth, labels.as_mut_ref(), sa));
     } else {
         keel::iota(labels, keel::i32{0});
     }
@@ -195,10 +195,10 @@ Value linkage(const Value &y, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     const keel::usize rows = n - 1u;
     Value z = Value::matrix(rows, 3u, ValueType::DOUBLE, mr);
     keel::f64 *zd = z.doubleDataMut();
-    (void)stem::stats::linkage(
+    keel::discard(stem::stats::linkage(
         dArr.as_ref(), n, linkMethod,
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(zd, rows * 3u), rows, 3u),
-        sa);
+        sa));
     keel::transform(keel::ArrayRef<keel::f64>(zd, rows * 2u),
                     [](keel::f64 v) { return v + 1.0; },
                     keel::MutArrayRef<keel::f64>(zd, rows * 2u));
@@ -356,10 +356,10 @@ Value inconsistent(const Value &z, const Value &dVal, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Allocator *sa = scratch.allocator();
     const keel::Array<keel::f64> zv = readLinkageZeroBased(z, m, sa);
-    (void)stem::stats::inconsistent(
+    keel::discard(stem::stats::inconsistent(
         keel::MatRef<keel::f64>(zv.as_ref(), m, 3u), depth,
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m * 4u), m, 4u),
-        sa);
+        sa));
     return out;
 }
 
@@ -408,9 +408,9 @@ Value silhouette(const Value &x, const Value &clust,
         return keel::as<keel::i32>(keel::round_i64(v));
     }, lbl);
 
-    (void)stem::stats::silhouette(
+    keel::discard(stem::stats::silhouette(
         x.viewMatDouble(scratch), lbl.as_ref(), metric, p,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n), sa);
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n), sa));
     return out;
 }
 

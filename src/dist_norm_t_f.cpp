@@ -34,22 +34,6 @@ inline const Value &optParam(keel::ArrayRef<Value> opts, keel::usize idx, keel::
     return holder;
 }
 
-inline bool isUpperText(const Value &v)
-{
-    return argcheck::isTextScalar(v) && v.asStringRef().equals_ignore_ascii_case("upper");
-}
-
-inline keel::ArrayRef<Value> stripUpper(keel::ArrayRef<Value> opts, bool &upper)
-{
-    upper = false;
-    if (opts.empty()) return opts;
-    if (isUpperText(opts[opts.size() - 1u])) {
-        upper = true;
-        return opts.slice(0u, opts.size() - 1u);
-    }
-    return opts;
-}
-
 inline void emitStatPair(keel::Tuple<Value, Value> pair, keel::MutArrayRef<Value> outs)
 {
     auto [m, v] = keel::move(pair);
@@ -69,28 +53,58 @@ Value normpdf(const Value &x, const Value &mu, const Value &sigma, keel::Allocat
                                      defaultParam(sigma, 1.0, mr, hsig));
 }
 
-Value normcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+void normcdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    if (outs.empty()) return;
     argcheck::checkNargin(1u + opts.size(), 1u, 5u, "normcdf");
     bool upper = false;
-    const keel::ArrayRef<Value> a = stripUpper(opts, upper);
+    const keel::ArrayRef<Value> a = detail::stripStrictUpper(opts, 4u, "normcdf", upper);
     Value hmu, hsig;
-    Value out = numkit::mapSameNumelDouble(stem::stats::norm_cdf, mr, "normcdf", x,
-                                        optParam(a, 0u, 0.0, mr, hmu),
-                                        optParam(a, 1u, 1.0, mr, hsig));
-    if (upper) detail::applyUpperComplementInPlace(out);
+    const Value &mu = optParam(a, 0u, 0.0, mr, hmu);
+    const Value &sig = optParam(a, 1u, 1.0, mr, hsig);
+    if (outs.size() == 1u) {
+        Value out = numkit::mapSameNumelDouble(stem::stats::norm_cdf, mr, "normcdf", x, mu, sig);
+        if (upper) detail::applyUpperComplementInPlace(out);
+        outs[0] = keel::move(out);
+        return;
+    }
+    const Value pcov = (a.size() >= 3u) ? a[2] : Value();
+    const Value alpha = (a.size() >= 4u) ? a[3] : Value();
+    detail::emitDistCi2Param(
+        [upper](keel::f64 xv, keel::f64 m, keel::f64 s, keel::f64 v11, keel::f64 v12, keel::f64 v22, keel::f64 al) noexcept {
+            return stem::stats::norm_cdf_ci(xv, m, s, v11, v12, v22, al, upper);
+        },
+        x, mu, sig, pcov, alpha, outs, "normcdf", mr);
+}
+
+Value normcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    Value out;
+    normcdf(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr);
     return out;
+}
+
+void norminv(const Value &p, const Value &mu, const Value &sigma,
+             const Value &pcov, const Value &alpha,
+             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    if (outs.empty()) return;
+    Value hmu, hsig;
+    const Value &mVal = defaultParam(mu, 0.0, mr, hmu);
+    const Value &sVal = defaultParam(sigma, 1.0, mr, hsig);
+    if (outs.size() == 1u) {
+        outs[0] = numkit::mapSameNumelDouble(stem::stats::norm_inv, mr, "norminv", p, mVal, sVal);
+        return;
+    }
+    detail::emitDistCi2Param(stem::stats::norm_inv_ci, p, mVal, sVal, pcov, alpha, outs, "norminv", mr);
 }
 
 Value norminv(const Value &p, const Value &mu, const Value &sigma,
               const Value &pcov, const Value &alpha, keel::Allocator *mr)
 {
-    (void)pcov;
-    (void)alpha;
-    Value hmu, hsig;
-    return numkit::mapSameNumelDouble(stem::stats::norm_inv, mr, "norminv", p,
-                                     defaultParam(mu, 0.0, mr, hmu),
-                                     defaultParam(sigma, 1.0, mr, hsig));
+    Value out;
+    norminv(p, mu, sigma, pcov, alpha, keel::MutArrayRef<Value>(&out, 1u), mr);
+    return out;
 }
 
 Value normrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts,
@@ -126,8 +140,9 @@ Value chi2pdf(const Value &x, const Value &v, keel::Allocator *mr)
 
 Value chi2cdf(const Value &x, const Value &v, const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "chi2cdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::chi2_cdf, mr, "chi2cdf", x, v);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -170,8 +185,9 @@ Value tpdf(const Value &x, const Value &nu, keel::Allocator *mr)
 
 Value tcdf(const Value &x, const Value &nu, const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "tcdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::t_cdf, mr, "tcdf", x, nu);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -213,8 +229,9 @@ Value nctpdf(const Value &x, const Value &nu, const Value &delta, keel::Allocato
 
 Value nctcdf(const Value &x, const Value &nu, const Value &delta, const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "nctcdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::nct_cdf, mr, "nctcdf", x, nu, delta);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -257,8 +274,9 @@ Value fpdf(const Value &x, const Value &v1, const Value &v2, keel::Allocator *mr
 
 Value fcdf(const Value &x, const Value &v1, const Value &v2, const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "fcdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::f_cdf, mr, "fcdf", x, v1, v2);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -304,8 +322,9 @@ Value ncfpdf(const Value &x, const Value &v1, const Value &v2, const Value &delt
 Value ncfcdf(const Value &x, const Value &v1, const Value &v2, const Value &delta,
              const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "ncfcdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::ncf_cdf, mr, "ncfcdf", x, v1, v2, delta);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 

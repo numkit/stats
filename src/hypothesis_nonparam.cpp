@@ -8,6 +8,7 @@
 #include <numkit/value/arg_parser.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/slice_iter.hpp>
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -98,6 +99,7 @@ struct NonparamOpts {
     keel::f64 alpha = 0.05;
     TestTail tail = TestTail::Both;
     RankMethod method = RankMethod::Auto;
+    keel::i32 dim = 0;
 };
 
 void parseNonparamOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, const char *fnName,
@@ -123,6 +125,11 @@ void parseNonparamOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, const cha
         }
         if (allowMethod && low == "method" && idx + 1u < opts.size()) {
             st.method = parseRankMethod(opts[idx + 1u], fnName);
+            parseNonparamOptsRec(opts, idx + 2u, fnName, allowMethod, st);
+            return;
+        }
+        if (allowMethod && low == "dim" && idx + 1u < opts.size()) {
+            st.dim = argcheck::dimArg(opts[idx + 1u], fnName);
             parseNonparamOptsRec(opts, idx + 2u, fnName, allowMethod, st);
             return;
         }
@@ -233,14 +240,14 @@ void signtest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     NonparamOpts p{};
     parseNonparamOptsRec(opts, optStart, "signtest", true, p);
 
-    const auto res = stem::stats::signtest(x.viewDouble(scratch), yv, m0, p.alpha, p.tail);
+    const auto res = stem::stats::signtest(x.viewDouble(scratch), yv, m0, p.alpha, p.tail, p.method);
     if (!res) throw Error(keel::format("signtest: {}", keel::error_message(res.error())), 0, 0, "signtest", "", "numkit:signtest:failed");
     const auto &r = res.value();
     outs[0] = Value::scalar(r.p, mr);
-    if (outs.size() > 1u) outs[1] = Value::scalar(keel::as<keel::f64>(r.h), mr);
+    if (outs.size() > 1u) outs[1] = Value::logicalScalar(r.h != 0, mr);
     if (outs.size() > 2u) {
         Value st = Value::structure(mr);
-        st.field("zval") = Value::scalar(keel::Limits<keel::f64>::quiet_nan(), mr);
+        st.field("zval") = Value::scalar(r.zval, mr);
         st.field("sign") = Value::scalar(keel::as<keel::f64>(r.sign), mr);
         outs[2] = keel::move(st);
     }
@@ -271,11 +278,11 @@ void signrank(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     if (!res) throw Error(keel::format("signrank: {}", keel::error_message(res.error())), 0, 0, "signrank", "", "numkit:signrank:failed");
     const auto &r = res.value();
     outs[0] = Value::scalar(r.p, mr);
-    if (outs.size() > 1u) outs[1] = Value::scalar(keel::as<keel::f64>(r.h), mr);
+    if (outs.size() > 1u) outs[1] = Value::logicalScalar(r.h != 0, mr);
     if (outs.size() > 2u) {
         Value st = Value::structure(mr);
-        st.field("signedrank") = Value::scalar(r.stat, mr);
         if (!keel::is_nan(r.zval)) st.field("zval") = Value::scalar(r.zval, mr);
+        st.field("signedrank") = Value::scalar(r.stat, mr);
         outs[2] = keel::move(st);
     }
 }
@@ -303,11 +310,11 @@ void ranksum(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     if (!res) throw Error(keel::format("ranksum: {}", keel::error_message(res.error())), 0, 0, "ranksum", "", "numkit:ranksum:failed");
     const auto &r = res.value();
     outs[0] = Value::scalar(r.p, mr);
-    if (outs.size() > 1u) outs[1] = Value::scalar(keel::as<keel::f64>(r.h), mr);
+    if (outs.size() > 1u) outs[1] = Value::logicalScalar(r.h != 0, mr);
     if (outs.size() > 2u) {
         Value st = Value::structure(mr);
-        st.field("ranksum") = Value::scalar(r.stat, mr);
         if (!keel::is_nan(r.zval)) st.field("zval") = Value::scalar(r.zval, mr);
+        st.field("ranksum") = Value::scalar(r.stat, mr);
         outs[2] = keel::move(st);
     }
 }
@@ -327,18 +334,60 @@ void ansaribradley(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     requireRealData(y, "ansaribradley", "y", 2);
 
     NonparamOpts p{};
-    parseNonparamOptsRec(opts, 0u, "ansaribradley", false, p);
+    parseNonparamOptsRec(opts, 0u, "ansaribradley", true, p);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto res = stem::stats::ansaribradley(x.viewDouble(scratch), y.viewDouble(scratch),
-                                                p.alpha, p.tail, scratch.allocator());
-    if (!res) throw Error(keel::format("ansaribradley: {}", keel::error_message(res.error())), 0, 0, "ansaribradley", "", "numkit:ansaribradley:failed");
-    const auto &r = res.value();
-    outs[0] = Value::scalar(keel::as<keel::f64>(r.h), mr);
-    if (outs.size() > 1u) outs[1] = Value::scalar(r.p, mr);
+    const auto xv = x.viewDouble(scratch);
+    const auto yv = y.viewDouble(scratch);
+    if (p.dim == 0 && (x.isEmpty() || x.dims().isVector() || x.isScalar()) &&
+        (y.isEmpty() || y.dims().isVector() || y.isScalar())) {
+        const auto res = stem::stats::ansaribradley(xv, yv, p.alpha, p.tail, scratch.allocator(), p.method);
+        if (!res) throw Error(keel::format("ansaribradley: {}", keel::error_message(res.error())), 0, 0, "ansaribradley", "", "numkit:ansaribradley:failed");
+        const auto &r = res.value();
+        outs[0] = Value::scalar(keel::as<keel::f64>(r.h), mr);
+        if (outs.size() > 1u) outs[1] = Value::scalar(r.p, mr);
+        if (outs.size() > 2u) {
+            Value st = Value::structure(mr);
+            st.field("W") = Value::scalar(r.stat, mr);
+            st.field("Wstar") = Value::scalar(r.zval, mr);
+            outs[2] = keel::move(st);
+        }
+        return;
+    }
+
+    const keel::i32 d = (p.dim > 0) ? p.dim : numkit::defaultWorkingDim(x.dims());
+    const Dims xOutD = (d <= x.dims().ndim()) ? x.dims().withDim(d - 1, 1u) : x.dims();
+    const Dims yOutD = (d <= y.dims().ndim()) ? y.dims().withDim(d - 1, 1u) : y.dims();
+    if (xOutD != yOutD) {
+        throw Error("ansaribradley: non-operating dimensions of x and y must match",
+                    0, 0, "ansaribradley", "", "numkit:ansaribradley:dimMismatch");
+    }
+    keel::Array<keel::Array<keel::f64>> ySlices(scratch.allocator());
+    numkit::forEachSliceAlongDim<keel::f64>(y.dims(), d, yv, [&](keel::usize, keel::ArrayRef<keel::f64> ys) {
+        ySlices.push_back(keel::Array<keel::f64>(ys, scratch.allocator()));
+    });
+    Value hOut = Value::forDims(xOutD, ValueType::DOUBLE, mr);
+    Value pOut = (outs.size() > 1u) ? Value::forDims(xOutD, ValueType::DOUBLE, mr) : Value();
+    Value wOut = (outs.size() > 2u) ? Value::forDims(xOutD, ValueType::DOUBLE, mr) : Value();
+    Value wsOut = (outs.size() > 2u) ? Value::forDims(xOutD, ValueType::DOUBLE, mr) : Value();
+    keel::f64 *hd = hOut.doubleDataMut();
+    keel::f64 *pd = (outs.size() > 1u) ? pOut.doubleDataMut() : nullptr;
+    keel::f64 *wd = (outs.size() > 2u) ? wOut.doubleDataMut() : nullptr;
+    keel::f64 *wsd = (outs.size() > 2u) ? wsOut.doubleDataMut() : nullptr;
+    numkit::forEachSliceAlongDim<keel::f64>(x.dims(), d, xv, [&](keel::usize idx, keel::ArrayRef<keel::f64> xs) {
+        const auto res = stem::stats::ansaribradley(xs, ySlices[idx].as_ref(), p.alpha, p.tail, scratch.allocator(), p.method);
+        if (!res) throw Error(keel::format("ansaribradley: {}", keel::error_message(res.error())), 0, 0, "ansaribradley", "", "numkit:ansaribradley:failed");
+        const auto &r = res.value();
+        hd[idx] = keel::as<keel::f64>(r.h);
+        if (pd) pd[idx] = r.p;
+        if (wd) wd[idx] = r.stat;
+        if (wsd) wsd[idx] = r.zval;
+    });
+    outs[0] = keel::move(hOut);
+    if (outs.size() > 1u) outs[1] = keel::move(pOut);
     if (outs.size() > 2u) {
         Value st = Value::structure(mr);
-        st.field("W") = Value::scalar(r.stat, mr);
-        st.field("Wstar") = Value::scalar(r.zval, mr);
+        st.field("W") = keel::move(wOut);
+        st.field("Wstar") = keel::move(wsOut);
         outs[2] = keel::move(st);
     }
 }
@@ -362,15 +411,8 @@ void runstest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     parseRunsOptsRec(opts, 0u, useUd, thresh, p);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xv = x.viewDouble(scratch);
-    keel::Array<keel::f64> udSigns(scratch.allocator());
-    if (useUd) {
-        const keel::Error err = stem::stats::runstest_ud_signs(xv, udSigns, scratch.allocator());
-        if (!err.is_ok()) throw Error(keel::format("runstest: {}", keel::error_message(err)), 0, 0, "runstest", "", "numkit:runstest:udFailed");
-        xv = udSigns.as_ref();
-        thresh = 0.0;
-    }
-    const auto res = stem::stats::runstest(xv, thresh, p.alpha, p.tail, p.method == RankMethod::Exact, scratch.allocator());
+    const auto xv = x.viewDouble(scratch);
+    const auto res = stem::stats::runstest_ex(xv, thresh, p.alpha, p.tail, p.method, useUd, scratch.allocator());
     if (!res) throw Error(keel::format("runstest: {}", keel::error_message(res.error())), 0, 0, "runstest", "", "numkit:runstest:failed");
     const auto &r = res.value();
     outs[0] = Value::scalar(keel::as<keel::f64>(r.h), mr);
@@ -411,7 +453,7 @@ void vartestn(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     argcheck::ArgParser(opts.slice(nvStart), "vartestn", 2u + nvStart).forEachRawNvPair([&](keel::StringRef key, const Value &val) {
         const keel::String low = lowerAscii(key);
         if (low == "testtype") argcheck::detail::applyEnumChoice(method, kMethods, val, 0, "TestType", "vartestn", "badTestType", true);
-        else if (low == "alpha") (void)parseAlphaScalar(val, "vartestn");
+        else if (low == "alpha") keel::discard(parseAlphaScalar(val, "vartestn"));
         else if (low != "display")
             throw Error(keel::format("vartestn: unrecognized option '{}'", key), 0, 0, "vartestn", "", "numkit:vartestn:badOption");
     });
@@ -504,9 +546,9 @@ void chi2gof(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value
     keel::f64 chi2stat = 0.0, df = 0.0, p = 1.0;
     keel::i32 h = 0;
 
-    if (freqVal != nullptr || expVal != nullptr) {
-        if (freqVal == nullptr || expVal == nullptr)
-            throw Error("chi2gof: need both Frequency and Expected", 0, 0, "chi2gof", "", "numkit:chi2gof:freqExpected");
+    if (freqVal != nullptr) {
+        if (expVal == nullptr)
+            throw Error("chi2gof: need Expected when Frequency is supplied", 0, 0, "chi2gof", "", "numkit:chi2gof:freqExpected");
         const auto ov = freqVal->viewDouble(scratch), ev = expVal->viewDouble(scratch);
         if (ov.size() != ev.size() || ov.size() < 2u)
             throw Error("chi2gof: Frequency and Expected length mismatch", 0, 0, "chi2gof", "", "numkit:chi2gof:sizeMismatch");
@@ -521,13 +563,14 @@ void chi2gof(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value
     } else {
         const auto xv = x.viewDouble(scratch);
         if (xv.empty()) throw Error("chi2gof: x must be non-empty", 0, 0, "chi2gof", "", "numkit:chi2gof:nsamples");
+        const keel::ArrayRef<keel::f64> expIn = (expVal != nullptr) ? expVal->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
         keel::f64 mOut = 0.0, sOut = 0.0;
         const keel::Error err = stem::stats::chi2gof_auto_bin_and_test(
             xv, (edgesVal != nullptr) ? edgesVal->viewDouble(scratch) : keel::ArrayRef<keel::f64>{}, edgesVal != nullptr,
             (ctrsVal != nullptr) ? ctrsVal->viewDouble(scratch) : keel::ArrayRef<keel::f64>{}, ctrsVal != nullptr,
-            nbins, emin, obsBuf, expBuf, edgesBuf, chi2stat, mOut, sOut, scratch.allocator());
+            nbins, emin, obsBuf, expBuf, edgesBuf, chi2stat, mOut, sOut, scratch.allocator(), expIn);
         if (!err.is_ok()) throw Error(keel::format("chi2gof: {}", keel::error_message(err)), 0, 0, "chi2gof", "", "numkit:chi2gof:failed");
-        const keel::i32 np = (nparams >= 0) ? nparams : 2;
+        const keel::i32 np = (nparams >= 0) ? nparams : ((expVal != nullptr) ? 0 : 2);
         df = keel::as<keel::f64>(keel::as<keel::i32>(obsBuf.size()) - 1 - np);
         p = (df > 0.0) ? keel::max(0.0, 1.0 - stem::stats::chi2_cdf(chi2stat, df)) : 1.0;
         h = (p < alpha) ? 1 : 0;
@@ -567,7 +610,7 @@ void fishertest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Va
     const auto res = stem::stats::fishertest(tv[0], tv[2], tv[1], tv[3], p.alpha, p.tail, scratch.allocator());
     if (!res) throw Error(keel::format("fishertest: {}", keel::error_message(res.error())), 0, 0, "fishertest", "", "numkit:fishertest:failed");
     const auto &r = res.value();
-    outs[0] = Value::scalar(keel::as<keel::f64>(r.h), mr);
+    outs[0] = Value::logicalScalar(r.h != 0, mr);
     if (outs.size() > 1u) outs[1] = Value::scalar(r.p, mr);
     if (outs.size() > 2u) {
         Value st = Value::structure(mr);

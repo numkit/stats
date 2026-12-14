@@ -35,22 +35,6 @@ inline const Value &optParam(keel::ArrayRef<Value> opts, keel::usize idx, keel::
     return holder;
 }
 
-inline bool isUpperText(const Value &v)
-{
-    return argcheck::isTextScalar(v) && v.asStringRef().equals_ignore_ascii_case("upper");
-}
-
-inline keel::ArrayRef<Value> stripUpper(keel::ArrayRef<Value> opts, bool &upper)
-{
-    upper = false;
-    if (opts.empty()) return opts;
-    if (isUpperText(opts[opts.size() - 1u])) {
-        upper = true;
-        return opts.slice(0u, opts.size() - 1u);
-    }
-    return opts;
-}
-
 inline void emitStatPair(keel::Tuple<Value, Value> pair, keel::MutArrayRef<Value> outs)
 {
     auto [m, v] = keel::move(pair);
@@ -70,28 +54,58 @@ Value evpdf(const Value &x, const Value &mu, const Value &sigma, keel::Allocator
                                      defaultParam(sigma, 1.0, mr, hsig));
 }
 
-Value evcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+void evcdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    if (outs.empty()) return;
     argcheck::checkNargin(1u + opts.size(), 1u, 5u, "evcdf");
     bool upper = false;
-    const keel::ArrayRef<Value> a = stripUpper(opts, upper);
+    const keel::ArrayRef<Value> a = detail::stripStrictUpper(opts, 4u, "evcdf", upper);
     Value hmu, hsig;
-    Value out = numkit::mapSameNumelDouble(stem::stats::ev_cdf, mr, "evcdf", x,
-                                        optParam(a, 0u, 0.0, mr, hmu),
-                                        optParam(a, 1u, 1.0, mr, hsig));
-    if (upper) detail::applyUpperComplementInPlace(out);
+    const Value &mu = optParam(a, 0u, 0.0, mr, hmu);
+    const Value &sig = optParam(a, 1u, 1.0, mr, hsig);
+    if (outs.size() == 1u) {
+        Value out = numkit::mapSameNumelDouble(stem::stats::ev_cdf, mr, "evcdf", x, mu, sig);
+        if (upper) detail::applyUpperComplementInPlace(out);
+        outs[0] = keel::move(out);
+        return;
+    }
+    const Value pcov = (a.size() >= 3u) ? a[2] : Value();
+    const Value alpha = (a.size() >= 4u) ? a[3] : Value();
+    detail::emitDistCi2Param(
+        [upper](keel::f64 xv, keel::f64 m, keel::f64 s, keel::f64 v11, keel::f64 v12, keel::f64 v22, keel::f64 al) noexcept {
+            return stem::stats::ev_cdf_ci(xv, m, s, v11, v12, v22, al, upper);
+        },
+        x, mu, sig, pcov, alpha, outs, "evcdf", mr);
+}
+
+Value evcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    Value out;
+    evcdf(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr);
     return out;
+}
+
+void evinv(const Value &p, const Value &mu, const Value &sigma,
+           const Value &pcov, const Value &alpha,
+           keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    if (outs.empty()) return;
+    Value hmu, hsig;
+    const Value &mVal = defaultParam(mu, 0.0, mr, hmu);
+    const Value &sVal = defaultParam(sigma, 1.0, mr, hsig);
+    if (outs.size() == 1u) {
+        outs[0] = numkit::mapSameNumelDouble(stem::stats::ev_inv, mr, "evinv", p, mVal, sVal);
+        return;
+    }
+    detail::emitDistCi2Param(stem::stats::ev_inv_ci, p, mVal, sVal, pcov, alpha, outs, "evinv", mr);
 }
 
 Value evinv(const Value &p, const Value &mu, const Value &sigma,
             const Value &pcov, const Value &alpha, keel::Allocator *mr)
 {
-    (void)pcov;
-    (void)alpha;
-    Value hmu, hsig;
-    return numkit::mapSameNumelDouble(stem::stats::ev_inv, mr, "evinv", p,
-                                     defaultParam(mu, 0.0, mr, hmu),
-                                     defaultParam(sigma, 1.0, mr, hsig));
+    Value out;
+    evinv(p, mu, sigma, pcov, alpha, keel::MutArrayRef<Value>(&out, 1u), mr);
+    return out;
 }
 
 Value evrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts,
@@ -101,6 +115,7 @@ Value evrnd(const Value &mu, const Value &sigma, keel::ArrayRef<Value> opts,
     return sys::sampleRngSameNumel(
         *rngBridge.active,
         [](sys::RngContext &r, keel::f64 m, keel::f64 s) {
+            if (s == 0.0) return m;
             return keel::random::extreme_value_f64(r, m, s);
         },
         opts, mr, "evrnd", mu, sigma);
@@ -129,7 +144,7 @@ Value gevcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     argcheck::checkNargin(1u + opts.size(), 1u, 5u, "gevcdf");
     bool upper = false;
-    const keel::ArrayRef<Value> a = stripUpper(opts, upper);
+    const keel::ArrayRef<Value> a = detail::stripStrictUpper(opts, 3u, "gevcdf", upper);
     if (a.size() != 3u) {
         throw Error("gevcdf: requires (x, k, sigma, mu[, 'upper'])",
                     0, 0, "gevcdf", "", "numkit:gevcdf:nargin");
@@ -151,6 +166,7 @@ Value gevrnd(const Value &k, const Value &sigma, const Value &mu, keel::ArrayRef
     return sys::sampleRngSameNumel(
         *rngBridge.active,
         [](sys::RngContext &r, keel::f64 pk, keel::f64 ps, keel::f64 pm) {
+            if (ps == 0.0 && !keel::is_nan(pk)) return pm;
             if (!(ps > 0.0)) return keel::Limits<keel::f64>::quiet_nan();
             keel::f64 u = r.genRes53();
             if (u <= 0.0) u = keel::Limits<keel::f64>::kMin;
@@ -183,7 +199,7 @@ Value gpcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     argcheck::checkNargin(1u + opts.size(), 1u, 5u, "gpcdf");
     bool upper = false;
-    const keel::ArrayRef<Value> a = stripUpper(opts, upper);
+    const keel::ArrayRef<Value> a = detail::stripStrictUpper(opts, 3u, "gpcdf", upper);
     if (a.size() != 3u) {
         throw Error("gpcdf: requires (x, k, sigma, theta[, 'upper'])",
                     0, 0, "gpcdf", "", "numkit:gpcdf:nargin");
@@ -205,6 +221,7 @@ Value gprnd(const Value &k, const Value &sigma, const Value &theta, keel::ArrayR
     return sys::sampleRngSameNumel(
         *rngBridge.active,
         [](sys::RngContext &r, keel::f64 pk, keel::f64 ps, keel::f64 pt) {
+            if (ps == 0.0 && !keel::is_nan(pk)) return pt;
             return keel::random::generalized_pareto_f64(r, pk, ps, pt);
         },
         opts, mr, "gprnd", k, sigma, theta);
@@ -231,14 +248,14 @@ Value gpstat(const Value &k, const Value &sigma, const Value &theta, keel::Alloc
 Value nakapdf(const Value &x, const Value &mu, const Value &omega,
               keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     return numkit::mapSameNumelDouble(stem::stats::naka_pdf, mr, "nakapdf", x, mu, omega);
 }
 
 Value nakacdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     bool upper = false;
-    const keel::ArrayRef<Value> a = stripUpper(opts, upper);
+    const keel::ArrayRef<Value> a = detail::stripStrictUpper(opts, 2u, "nakacdf", upper);
     if (a.size() < 2u) {
         throw Error("nakacdf: requires (x, mu, omega[, 'upper'])",
                     0, 0, "nakacdf", "", "numkit:nakacdf:nargin");
@@ -251,7 +268,7 @@ Value nakacdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 Value nakainv(const Value &p, const Value &mu, const Value &omega,
               keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     return numkit::mapSameNumelDouble(stem::stats::naka_inv, mr, "nakainv", p, mu, omega);
 }
 
@@ -270,7 +287,7 @@ Value nakarnd(const Value &mu, const Value &omega, keel::ArrayRef<Value> opts,
 void nakastat(const Value &mu, const Value &omega, keel::ArrayRef<Value> opts,
               keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     if (omega.isUnset()) {
         throw Error("nakastat: requires 2 args", 0, 0, "nakastat", "", "numkit:nargin");
     }
@@ -289,14 +306,14 @@ Value nakastat(const Value &mu, const Value &omega, keel::ArrayRef<Value> opts, 
 Value ricepdf(const Value &x, const Value &s, const Value &sigma,
               keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     return numkit::mapSameNumelDouble(stem::stats::rice_pdf, mr, "ricepdf", x, s, sigma);
 }
 
 Value ricecdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     bool upper = false;
-    const keel::ArrayRef<Value> a = stripUpper(opts, upper);
+    const keel::ArrayRef<Value> a = detail::stripStrictUpper(opts, 2u, "ricecdf", upper);
     if (a.size() < 2u) {
         throw Error("ricecdf: requires (x, s, sigma[, 'upper'])",
                     0, 0, "ricecdf", "", "numkit:ricecdf:nargin");
@@ -309,7 +326,7 @@ Value ricecdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 Value riceinv(const Value &p, const Value &s, const Value &sigma,
               keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     return numkit::mapSameNumelDouble(stem::stats::rice_inv, mr, "riceinv", p, s, sigma);
 }
 
@@ -328,7 +345,7 @@ Value ricernd(const Value &s, const Value &sigma, keel::ArrayRef<Value> opts,
 void ricestat(const Value &s, const Value &sigma, keel::ArrayRef<Value> opts,
               keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)opts;
+    keel::unused(opts);
     if (sigma.isUnset()) {
         throw Error("ricestat: requires 2 args", 0, 0, "ricestat", "", "numkit:nargin");
     }
@@ -351,8 +368,9 @@ Value ncx2pdf(const Value &x, const Value &v, const Value &delta, keel::Allocato
 
 Value ncx2cdf(const Value &x, const Value &v, const Value &delta, const Value &flag, keel::Allocator *mr)
 {
+    const bool upper = detail::parseStrictUpperFlag(flag, "ncx2cdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::ncx2_cdf, mr, "ncx2cdf", x, v, delta);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 
@@ -400,7 +418,7 @@ Value unifcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     argcheck::checkNargin(1u + opts.size(), 1u, 4u, "unifcdf");
     bool upper = false;
-    const keel::ArrayRef<Value> s = stripUpper(opts, upper);
+    const keel::ArrayRef<Value> s = detail::stripStrictUpper(opts, 2u, "unifcdf", upper);
     if (s.size() > 2u) {
         throw Error("unifcdf: requires (x[, a, b][, 'upper'])",
                     0, 0, "unifcdf", "", "numkit:unifcdf:nargin");
@@ -428,6 +446,7 @@ Value unifrnd(const Value &a, const Value &b, keel::ArrayRef<Value> opts,
     return sys::sampleRngSameNumel(
         *rngBridge.active,
         [](sys::RngContext &r, keel::f64 pa, keel::f64 pb) {
+            if (pb == pa) return pa;
             if (!(pb > pa)) return keel::Limits<keel::f64>::quiet_nan();
             return pa + (pb - pa) * r.nextUniform();
         },
@@ -455,12 +474,13 @@ Value raylpdf(const Value &x, const Value &b, keel::Allocator *mr)
 
 Value raylcdf(const Value &x, const Value &b, const Value &flag, keel::Allocator *mr)
 {
-    if (b.isUnset() || isUpperText(b)) {
+    if (b.isUnset() || b.isText()) {
         throw Error("raylcdf: requires (x, b[, 'upper'])",
                     0, 0, "raylcdf", "", "numkit:raylcdf:nargin");
     }
+    const bool upper = detail::parseStrictUpperFlag(flag, "raylcdf");
     Value out = numkit::mapSameNumelDouble(stem::stats::rayl_cdf, mr, "raylcdf", x, b);
-    if (isUpperText(flag)) detail::applyUpperComplementInPlace(out);
+    if (upper) detail::applyUpperComplementInPlace(out);
     return out;
 }
 

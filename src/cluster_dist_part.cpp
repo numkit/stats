@@ -313,10 +313,10 @@ Value squareform(const Value &x, const Value &direction, keel::Allocator *mr)
                         0, 0, "squareform", "", "numkit:squareform:size");
         }
         Value out = Value::matrix(bigN, bigN, ValueType::DOUBLE, mr);
-        (void)stem::stats::squareform_to_matrix(
+        keel::discard(stem::stats::squareform_to_matrix(
             x.viewDouble(scratch),
             keel::MutMatRef<keel::f64>(
-                keel::MutArrayRef<keel::f64>(out.doubleDataMut(), bigN * bigN), bigN, bigN));
+                keel::MutArrayRef<keel::f64>(out.doubleDataMut(), bigN * bigN), bigN, bigN)));
         return out;
     }
 
@@ -325,9 +325,9 @@ Value squareform(const Value &x, const Value &direction, keel::Allocator *mr)
     }
     const keel::usize nPairs = r * (r - 1u) / 2u;
     Value out = Value::matrix(1u, nPairs, ValueType::DOUBLE, mr);
-    (void)stem::stats::squareform_to_condensed(
+    keel::discard(stem::stats::squareform_to_condensed(
         x.viewMatDouble(scratch),
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), nPairs));
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), nPairs)));
     return out;
 }
 
@@ -350,10 +350,10 @@ Value mahal(const Value &y, const Value &x, keel::Allocator *mr)
     Value out = Value::matrix(my, 1u, ValueType::DOUBLE, mr);
     if (my == 0u || d == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    (void)stem::stats::mahal_qr(
+    keel::discard(stem::stats::mahal_qr(
         x.viewMatDouble(scratch), y.viewMatDouble(scratch),
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), my),
-        scratch.allocator());
+        scratch.allocator()));
     return out;
 }
 
@@ -424,7 +424,7 @@ void kmeans(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
     detail::LocalRngBridge rngBridge(rng);
     keel::Array<keel::i32> repList(keel::as<keel::usize>(replicates), 0, sa);
     keel::for_each(repList, [&](keel::i32) {
-        (void)stem::stats::kmeans_pp_init(xRmMat, k, rngBridge.streams(), cRm.as_mut_ref(), sa);
+        keel::discard(stem::stats::kmeans_pp_init(xRmMat, k, rngBridge.streams(), cRm.as_mut_ref(), sa));
         if (d > 0u) {
             keel::linalg::blas::transpose_bytes_2d(cRm.data(), cCm.data(), d, ku, sizeof(keel::f64));
         }
@@ -447,12 +447,12 @@ void kmeans(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
     if (outs.size() > 3u) {
         Value dMat = Value::matrix(n, ku, ValueType::DOUBLE, mr);
         if (n > 0u && d > 0u) {
-            (void)stem::stats::pdist2(
+            keel::discard(stem::stats::pdist2(
                 xCmMat, keel::MatRef<keel::f64>(bestC.as_ref(), ku, d),
                 stem::stats::DistanceMetric::SqEuclidean, 2.0, {},
                 keel::MutMatRef<keel::f64>(
                     keel::MutArrayRef<keel::f64>(dMat.doubleDataMut(), n * ku), n, ku),
-                sa);
+                sa));
         }
         outs[3] = keel::move(dMat);
     }
@@ -697,8 +697,8 @@ void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
     keel::Array<keel::i32> repList(keel::as<keel::usize>(replicates), 0, sa);
     keel::iota(repList, 1);
     keel::for_each(repList, [&](keel::i32 rep) {
-        (void)stem::stats::sample_discrete_indices(
-            n, ku, false, {}, rngBridge.streams(), initMed.as_mut_ref(), sa);
+        keel::discard(stem::stats::sample_discrete_indices(
+            n, ku, false, {}, rngBridge.streams(), initMed.as_mut_ref(), sa));
         const auto pamRes = stem::stats::kmedoids_pam_step(
             xv, initMed.as_ref(), maxIter, metric, 2.0,
             idx.as_mut_ref(), med.as_mut_ref(), sumd.as_mut_ref(), sa);
@@ -732,12 +732,12 @@ void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
     if (outs.size() > 3u) {
         Value dOut = Value::matrix(n, ku, ValueType::DOUBLE, mr);
         if (d > 0u) {
-            (void)stem::stats::pdist2(
+            keel::discard(stem::stats::pdist2(
                 xv, keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(cOut.doubleData(), ku * d), ku, d),
                 metric, 2.0, {},
                 keel::MutMatRef<keel::f64>(
                     keel::MutArrayRef<keel::f64>(dOut.doubleDataMut(), n * ku), n, ku),
-                sa);
+                sa));
         }
         outs[3] = keel::move(dOut);
     }
@@ -812,11 +812,11 @@ void dbscan(const Value &x, const Value &epsilon, const Value &minptsVal,
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::Array<keel::i32> labels(n, -1, scratch.allocator());
         if (d > 0u) {
-            (void)stem::stats::dbscan(
+            keel::discard(stem::stats::dbscan(
                 x.viewMatDouble(scratch), eps, minpts, metric, p, precomputed,
                 labels.as_mut_ref(),
                 keel::MutArrayRef<keel::u8>(core.logicalDataMut(), n),
-                scratch.allocator());
+                scratch.allocator()));
         }
         keel::transform(labels.as_ref(),
                         [](keel::i32 lbl) { return keel::as<keel::f64>(lbl < 0 ? lbl : (lbl + 1)); },

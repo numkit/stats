@@ -831,26 +831,29 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @param x          Data matrix or vector.
 /// @param group      Grouping variable(s).
 /// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param ctx        Host plugin context for function-handle callbacks (`nullptr` in standalone C++).
 /// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-NUMKIT_STATS_API void grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+NUMKIT_STATS_API void grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts, PluginContext *ctx, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 /// @overload
 /// @param x          Data matrix or vector.
 /// @param group      Grouping variable(s).
 /// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param ctx        Host plugin context for function-handle callbacks (`nullptr` in standalone C++).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Primary output @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr);
 /// @overload
 /// @tparam N Number of requested outputs (`1..8`).
 /// @param x          Data matrix or vector.
 /// @param group      Grouping variable(s).
 /// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param ctx        Host plugin context for function-handle callbacks (`nullptr` in standalone C++).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
 template <keel::usize N> requires (N >= 1u && N <= 8u)
-[[nodiscard]] inline ValueOut<N> grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
-{ Value outBuf_[N]; grpstats(x, group, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+[[nodiscard]] inline ValueOut<N> grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; grpstats(x, group, opts, ctx, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Nearest correlation matrix (`X = nearcorr(A, ...)`).
 /// @param a          Input square matrix.
@@ -963,13 +966,30 @@ template <keel::usize N> requires (N >= 1u && N <= 6u)
 [[nodiscard]] inline ValueOut<N> rmoutliers(const Value &a, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; rmoutliers(a, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Replace outliers (`B = filloutliers(A, fillmethod, ...)`).
+/// @brief Replace outliers (`[B, TF, L, U, C] = filloutliers(A, fillmethod, ...)`).
+/// @param a          Input data array.
+/// @param fillmethod Replacement method or constant.
+/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param outs       Output array slice determining the number of computed outputs.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void filloutliers(const Value &a, const Value &fillmethod, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
 /// @param a          Input data array.
 /// @param fillmethod Replacement method or constant.
 /// @param opts       Optional positional tail parameters and Name-Value options.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value filloutliers(const Value &a, const Value &fillmethod, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..5`).
+/// @param a          Input data array.
+/// @param fillmethod Replacement method or constant.
+/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 5u)
+[[nodiscard]] inline ValueOut<N> filloutliers(const Value &a, const Value &fillmethod, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; filloutliers(a, fillmethod, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Fill missing entries (`[B, TF] = fillmissing(A, method, ...)`).
 /// @param a          Input data array.
@@ -1108,12 +1128,27 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value movmad(const Value &a, const Value &k, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
 
-/// @brief Smooth noisy data (`B = smoothdata(A, ...)`).
+/// @brief Smooth noisy data (`[B, window] = smoothdata(A, ...)`).
+/// @param a          Input numeric array.
+/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param outs       Output array slice determining the number of computed outputs.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void smoothdata(const Value &a, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
 /// @param a          Input numeric array.
 /// @param opts       Optional positional tail parameters and Name-Value options.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value smoothdata(const Value &a, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..2`).
+/// @param a          Input numeric array.
+/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> smoothdata(const Value &a, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; smoothdata(a, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Hampel outlier filter (`[y, i, xmedian, xsigma] = hampel(x[, k, nsigma])`).
 /// @param x          Input signal vector or matrix.
@@ -1197,22 +1232,58 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value normpdf(const Value &x, const Value &mu = Value(), const Value &sigma = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Normal cumulative distribution function (`p = normcdf(x, ...)`).
-/// @param x          Evaluation points.
-/// @param opts       Optional positional tail parameters and Name-Value options.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Normal cumulative distribution function (`[p, plo, pup] = normcdf(x, ...)`).
+/// @param x     Evaluation points.
+/// @param opts  Optional positional parameters (`mu`, `sigma`, `pcov`, `alpha`) and `'upper'`.
+/// @param outs  Output array slice `[p[, plo[, pup]]]`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void normcdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Evaluation points.
+/// @param opts  Optional positional parameters and `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value normcdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param x     Evaluation points.
+/// @param opts  Optional positional parameters and `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> normcdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; normcdf(x, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Normal inverse CDF (`x = norminv(p[, mu, sigma, ...])`).
-/// @param p          Cumulative probabilities.
-/// @param mu         Mean (default `0`).
-/// @param sigma      Standard deviation (default `1`).
-/// @param pcov       Optional parameter covariance matrix.
-/// @param alpha      Optional confidence significance level.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Normal inverse CDF (`[x, xlo, xup] = norminv(p[, mu, sigma, pcov, alpha])`).
+/// @param p      Cumulative probabilities.
+/// @param mu     Mean (default `0`).
+/// @param sigma  Standard deviation (default `1`).
+/// @param pcov   Optional parameter covariance matrix.
+/// @param alpha  Optional confidence significance level.
+/// @param outs   Output array slice `[x[, xlo[, xup]]]`.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void norminv(const Value &p, const Value &mu, const Value &sigma, const Value &pcov, const Value &alpha, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param p      Cumulative probabilities.
+/// @param mu     Mean (default `0`).
+/// @param sigma  Standard deviation (default `1`).
+/// @param pcov   Optional parameter covariance matrix.
+/// @param alpha  Optional confidence significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value norminv(const Value &p, const Value &mu = Value(), const Value &sigma = Value(), const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param p      Cumulative probabilities.
+/// @param mu     Mean (default `0`).
+/// @param sigma  Standard deviation (default `1`).
+/// @param pcov   Optional parameter covariance matrix.
+/// @param alpha  Optional confidence significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> norminv(const Value &p, const Value &mu = Value(), const Value &sigma = Value(), const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; norminv(p, mu, sigma, pcov, alpha, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Normal random numbers (`r = normrnd(mu, sigma, ...)`).
 /// @param mu         Mean.
@@ -1582,25 +1653,67 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value gampdf(const Value &x, const Value &a, const Value &b, keel::Allocator *mr = nullptr);
 
-/// @brief Gamma CDF (`p = gamcdf(x, a[, b, ...])`).
-/// @param x          Evaluation points.
-/// @param a          Shape parameter.
-/// @param b          Scale parameter (default `1`) or `'upper'`.
-/// @param arg4       Optional covariance or `'upper'`.
-/// @param arg5       Optional significance level.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Gamma CDF (`[p, plo, pup] = gamcdf(x, a[, b, ...])`).
+/// @param x     Evaluation points.
+/// @param a     Shape parameter.
+/// @param b     Scale parameter (default `1`) or `'upper'`.
+/// @param arg4  Optional covariance or `'upper'`.
+/// @param arg5  Optional significance level or `'upper'`.
+/// @param outs  Output array slice `[p[, plo[, pup]]]`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void gamcdf(const Value &x, const Value &a, const Value &b, const Value &arg4, const Value &arg5, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Evaluation points.
+/// @param a     Shape parameter.
+/// @param b     Scale parameter (default `1`) or `'upper'`.
+/// @param arg4  Optional covariance or `'upper'`.
+/// @param arg5  Optional significance level or `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value gamcdf(const Value &x, const Value &a, const Value &b = Value(), const Value &arg4 = Value(), const Value &arg5 = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param x     Evaluation points.
+/// @param a     Shape parameter.
+/// @param b     Scale parameter (default `1`) or `'upper'`.
+/// @param arg4  Optional covariance or `'upper'`.
+/// @param arg5  Optional significance level or `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> gamcdf(const Value &x, const Value &a, const Value &b = Value(), const Value &arg4 = Value(), const Value &arg5 = Value(), keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; gamcdf(x, a, b, arg4, arg5, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Gamma inverse CDF (`x = gaminv(p, a, b[, pcov, alpha])`).
-/// @param p          Cumulative probabilities.
-/// @param a          Shape parameter.
-/// @param b          Scale parameter.
-/// @param pcov       Optional covariance.
-/// @param alpha      Optional significance level.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Gamma inverse CDF (`[x, xlo, xup] = gaminv(p, a, b[, pcov, alpha])`).
+/// @param p      Cumulative probabilities.
+/// @param a      Shape parameter.
+/// @param b      Scale parameter.
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param outs   Output array slice `[x[, xlo[, xup]]]`.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void gaminv(const Value &p, const Value &a, const Value &b, const Value &pcov, const Value &alpha, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param p      Cumulative probabilities.
+/// @param a      Shape parameter.
+/// @param b      Scale parameter.
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value gaminv(const Value &p, const Value &a, const Value &b, const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param p      Cumulative probabilities.
+/// @param a      Shape parameter.
+/// @param b      Scale parameter.
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> gaminv(const Value &p, const Value &a, const Value &b, const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; gaminv(p, a, b, pcov, alpha, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Gamma random numbers (`r = gamrnd(a, b, ...)`).
 /// @param a          Shape parameter.
@@ -1647,21 +1760,55 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value exppdf(const Value &x, const Value &mu = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Exponential CDF (`p = expcdf(x, ...)`).
-/// @param x          Evaluation points.
-/// @param opts       Optional positional tail parameters and Name-Value options.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Exponential CDF (`[p, plo, pup] = expcdf(x, ...)`).
+/// @param x     Evaluation points.
+/// @param opts  Optional `mu`, `pcov`, `alpha`, and `'upper'`.
+/// @param outs  Output array slice `[p[, plo[, pup]]]`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void expcdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Evaluation points.
+/// @param opts  Optional parameters and `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value expcdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param x     Evaluation points.
+/// @param opts  Optional parameters and `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> expcdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; expcdf(x, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Exponential inverse CDF (`x = expinv(p[, mu, ...])`).
-/// @param p          Cumulative probabilities.
-/// @param mu         Scale mean (default `1`).
-/// @param pcov       Optional variance.
-/// @param alpha      Optional significance level.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Exponential inverse CDF (`[x, xlo, xup] = expinv(p[, mu, pcov, alpha])`).
+/// @param p      Cumulative probabilities.
+/// @param mu     Scale mean (default `1`).
+/// @param pcov   Optional variance.
+/// @param alpha  Optional significance level.
+/// @param outs   Output array slice `[x[, xlo[, xup]]]`.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void expinv(const Value &p, const Value &mu, const Value &pcov, const Value &alpha, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param p      Cumulative probabilities.
+/// @param mu     Scale mean (default `1`).
+/// @param pcov   Optional variance.
+/// @param alpha  Optional significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value expinv(const Value &p, const Value &mu = Value(), const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param p      Cumulative probabilities.
+/// @param mu     Scale mean (default `1`).
+/// @param pcov   Optional variance.
+/// @param alpha  Optional significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> expinv(const Value &p, const Value &mu = Value(), const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; expinv(p, mu, pcov, alpha, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Exponential random numbers (`r = exprnd(mu, ...)`).
 /// @param mu         Scale mean.
@@ -1698,22 +1845,58 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value evpdf(const Value &x, const Value &mu = Value(), const Value &sigma = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Extreme value CDF (`p = evcdf(x, ...)`).
-/// @param x          Evaluation points.
-/// @param opts       Optional positional tail parameters and Name-Value options.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Extreme value CDF (`[p, plo, pup] = evcdf(x, ...)`).
+/// @param x     Evaluation points.
+/// @param opts  Optional positional parameters (`mu`, `sigma`, `pcov`, `alpha`) and `'upper'`.
+/// @param outs  Output array slice `[p[, plo[, pup]]]`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void evcdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Evaluation points.
+/// @param opts  Optional parameters and `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value evcdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param x     Evaluation points.
+/// @param opts  Optional parameters and `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> evcdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; evcdf(x, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Extreme value inverse CDF (`x = evinv(p[, mu, sigma, ...])`).
-/// @param p          Cumulative probabilities.
-/// @param mu         Location parameter (default `0`).
-/// @param sigma      Scale parameter (default `1`).
-/// @param pcov       Optional covariance.
-/// @param alpha      Optional significance level.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Extreme value inverse CDF (`[x, xlo, xup] = evinv(p[, mu, sigma, pcov, alpha])`).
+/// @param p      Cumulative probabilities.
+/// @param mu     Location parameter (default `0`).
+/// @param sigma  Scale parameter (default `1`).
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param outs   Output array slice `[x[, xlo[, xup]]]`.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void evinv(const Value &p, const Value &mu, const Value &sigma, const Value &pcov, const Value &alpha, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param p      Cumulative probabilities.
+/// @param mu     Location parameter (default `0`).
+/// @param sigma  Scale parameter (default `1`).
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value evinv(const Value &p, const Value &mu = Value(), const Value &sigma = Value(), const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param p      Cumulative probabilities.
+/// @param mu     Location parameter (default `0`).
+/// @param sigma  Scale parameter (default `1`).
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> evinv(const Value &p, const Value &mu = Value(), const Value &sigma = Value(), const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; evinv(p, mu, sigma, pcov, alpha, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Extreme value random numbers (`r = evrnd(mu, sigma, ...)`).
 /// @param mu         Location parameter.
@@ -2102,22 +2285,58 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value lognpdf(const Value &x, const Value &mu = Value(), const Value &sigma = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Lognormal CDF (`p = logncdf(x, ...)`).
-/// @param x          Evaluation points.
-/// @param opts       Optional positional tail parameters and Name-Value options.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Lognormal CDF (`[p, plo, pup] = logncdf(x, ...)`).
+/// @param x     Evaluation points.
+/// @param opts  Optional positional parameters (`mu`, `sigma`, `pcov`, `alpha`) and `'upper'`.
+/// @param outs  Output array slice `[p[, plo[, pup]]]`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void logncdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Evaluation points.
+/// @param opts  Optional parameters and `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value logncdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param x     Evaluation points.
+/// @param opts  Optional parameters and `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> logncdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; logncdf(x, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Lognormal inverse CDF (`x = logninv(p[, mu, sigma, ...])`).
-/// @param p          Cumulative probabilities.
-/// @param mu         Log-mean (default `0`).
-/// @param sigma      Log-std (default `1`).
-/// @param pcov       Optional covariance.
-/// @param alpha      Optional significance level.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Lognormal inverse CDF (`[x, xlo, xup] = logninv(p[, mu, sigma, pcov, alpha])`).
+/// @param p      Cumulative probabilities.
+/// @param mu     Log-mean (default `0`).
+/// @param sigma  Log-std (default `1`).
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param outs   Output array slice `[x[, xlo[, xup]]]`.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void logninv(const Value &p, const Value &mu, const Value &sigma, const Value &pcov, const Value &alpha, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param p      Cumulative probabilities.
+/// @param mu     Log-mean (default `0`).
+/// @param sigma  Log-std (default `1`).
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value logninv(const Value &p, const Value &mu = Value(), const Value &sigma = Value(), const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param p      Cumulative probabilities.
+/// @param mu     Log-mean (default `0`).
+/// @param sigma  Log-std (default `1`).
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> logninv(const Value &p, const Value &mu = Value(), const Value &sigma = Value(), const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; logninv(p, mu, sigma, pcov, alpha, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Lognormal random numbers (`r = lognrnd(mu, sigma, ...)`).
 /// @param mu         Log-mean.
@@ -2158,22 +2377,58 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value wblpdf(const Value &x, const Value &a = Value(), const Value &b = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Weibull CDF (`p = wblcdf(x, ...)`).
-/// @param x          Evaluation points.
-/// @param opts       Optional positional tail parameters and Name-Value options.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Weibull CDF (`[p, plo, pup] = wblcdf(x, ...)`).
+/// @param x     Evaluation points.
+/// @param opts  Optional positional parameters (`a`, `b`, `pcov`, `alpha`) and `'upper'`.
+/// @param outs  Output array slice `[p[, plo[, pup]]]`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void wblcdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Evaluation points.
+/// @param opts  Optional parameters and `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value wblcdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param x     Evaluation points.
+/// @param opts  Optional parameters and `'upper'`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> wblcdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; wblcdf(x, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Weibull inverse CDF (`x = wblinv(p[, a, b, ...])`).
-/// @param p          Cumulative probabilities.
-/// @param a          Scale parameter (default `1`).
-/// @param b          Shape parameter (default `1`).
-/// @param pcov       Optional covariance.
-/// @param alpha      Optional significance level.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Weibull inverse CDF (`[x, xlo, xup] = wblinv(p[, a, b, pcov, alpha])`).
+/// @param p      Cumulative probabilities.
+/// @param a      Scale parameter (default `1`).
+/// @param b      Shape parameter (default `1`).
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param outs   Output array slice `[x[, xlo[, xup]]]`.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void wblinv(const Value &p, const Value &a, const Value &b, const Value &pcov, const Value &alpha, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param p      Cumulative probabilities.
+/// @param a      Scale parameter (default `1`).
+/// @param b      Shape parameter (default `1`).
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value wblinv(const Value &p, const Value &a = Value(), const Value &b = Value(), const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..3`).
+/// @param p      Cumulative probabilities.
+/// @param a      Scale parameter (default `1`).
+/// @param b      Shape parameter (default `1`).
+/// @param pcov   Optional covariance.
+/// @param alpha  Optional significance level.
+/// @param mr     Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> wblinv(const Value &p, const Value &a = Value(), const Value &b = Value(), const Value &pcov = Value(), const Value &alpha = Value(), keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; wblinv(p, a, b, pcov, alpha, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Weibull random numbers (`r = wblrnd(a, b, ...)`).
 /// @param a          Scale parameter.
@@ -2616,12 +2871,27 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 [[nodiscard]] inline ValueOut<N> mvnrnd(const Value &mu, const Value &sigma, const Value &cases = Value(), const Value &t = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; mvnrnd(mu, sigma, cases, t, rng, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Multivariate normal CDF (`p = mvncdf(X, ...)`).
-/// @param x          Upper integration bounds.
-/// @param opts       Optional positional tail parameters and Name-Value options.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Multivariate normal CDF (`[p, err] = mvncdf(X, ...)`).
+/// @param x     Upper integration bounds (or lower bounds with 4+ args).
+/// @param opts  Optional positional parameters and options struct.
+/// @param outs  Output array slice `[p[, err]]`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void mvncdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Upper integration bounds.
+/// @param opts  Optional positional parameters and options struct.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value mvncdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..2`).
+/// @param x     Upper integration bounds.
+/// @param opts  Optional positional parameters and options struct.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> mvncdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; mvncdf(x, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Multivariate t random numbers (`R = mvtrnd(C, df[, cases])`).
 /// @param c          Correlation/scale matrix.
@@ -2632,12 +2902,27 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value mvtrnd(const Value &c, const Value &df, const Value &cases = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
-/// @brief Multivariate t CDF (`p = mvtcdf(X, ...)`).
-/// @param x          Upper bounds (or lower bounds with 4+ args).
-/// @param opts       Optional positional tail parameters and Name-Value options.
-/// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @brief Multivariate t CDF (`[p, err] = mvtcdf(X, ...)`).
+/// @param x     Upper bounds (or lower bounds with 4+ args).
+/// @param opts  Optional positional parameters and options.
+/// @param outs  Output array slice `[p[, err]]`.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void mvtcdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Upper bounds (or lower bounds with 4+ args).
+/// @param opts  Optional positional parameters and options.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value mvtcdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..2`).
+/// @param x     Upper bounds (or lower bounds with 4+ args).
+/// @param opts  Optional positional parameters and options.
+/// @param mr    Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> mvtcdf(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; mvtcdf(x, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Multivariate t PDF (`y = mvtpdf(X, C, df)`).
 /// @param x          Evaluation matrix (`n x d`).
@@ -3242,23 +3527,61 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 [[nodiscard]] inline ValueOut<N> betalike(const Value &params, const Value &data, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; betalike(params, data, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Weibull negative log-likelihood (`nlogL = wbllike(params, data[, cens, freq])`).
+/// @brief Weibull negative log-likelihood (`[nlogL, avar] = wbllike(params, data[, cens, freq])`).
+/// @param params     Parameters `[A B]`.
+/// @param data       Sample data.
+/// @param censoring  Right-censoring indicator.
+/// @param freq       Observation frequencies.
+/// @param outs       Output array slice determining the number of computed outputs.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void wbllike(const Value &params, const Value &data, const Value &censoring, const Value &freq, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
 /// @param params     Parameters `[A B]`.
 /// @param data       Sample data.
 /// @param censoring  Right-censoring indicator.
 /// @param freq       Observation frequencies.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value wbllike(const Value &params, const Value &data, const Value &censoring = Value(), const Value &freq = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..2`).
+/// @param params     Parameters `[A B]`.
+/// @param data       Sample data.
+/// @param censoring  Right-censoring indicator.
+/// @param freq       Observation frequencies.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> wbllike(const Value &params, const Value &data, const Value &censoring = Value(), const Value &freq = Value(), keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; wbllike(params, data, censoring, freq, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Extreme value negative log-likelihood (`nlogL = evlike(params, data[, cens, freq])`).
+/// @brief Extreme value negative log-likelihood (`[nlogL, avar] = evlike(params, data[, cens, freq])`).
+/// @param params     Parameters `[mu sigma]`.
+/// @param data       Sample data.
+/// @param censoring  Right-censoring indicator.
+/// @param freq       Observation frequencies.
+/// @param outs       Output array slice determining the number of computed outputs.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void evlike(const Value &params, const Value &data, const Value &censoring, const Value &freq, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
 /// @param params     Parameters `[mu sigma]`.
 /// @param data       Sample data.
 /// @param censoring  Right-censoring indicator.
 /// @param freq       Observation frequencies.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value evlike(const Value &params, const Value &data, const Value &censoring = Value(), const Value &freq = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..2`).
+/// @param params     Parameters `[mu sigma]`.
+/// @param data       Sample data.
+/// @param censoring  Right-censoring indicator.
+/// @param freq       Observation frequencies.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> evlike(const Value &params, const Value &data, const Value &censoring = Value(), const Value &freq = Value(), keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; evlike(params, data, censoring, freq, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Generalized extreme value negative log-likelihood (`[nlogL, avar] = gevlike(params, data)`).
 /// @param params     Parameters `[k sigma mu]`.
@@ -4213,12 +4536,27 @@ template <keel::usize N> requires (N >= 1u && N <= 3u)
 [[nodiscard]] inline ValueOut<N> anova1(const Value &y, const Value &group = Value(), const Value &displayopt = Value(), const Value &extra = Value(), keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; anova1(y, group, displayopt, extra, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Multiple comparison of means (`c = multcompare(stats, ...)`).
+/// @brief Multiple comparison of means (`[c, m, h, gnames] = multcompare(stats, ...)`).
+/// @param stats      ANOVA stats struct.
+/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param outs       Output array slice determining the number of computed outputs.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void multcompare(const Value &stats, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
 /// @param stats      ANOVA stats struct.
 /// @param opts       Optional positional tail parameters and Name-Value options.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value multcompare(const Value &stats, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..4`).
+/// @param stats      ANOVA stats struct.
+/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 4u)
+[[nodiscard]] inline ValueOut<N> multcompare(const Value &stats, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; multcompare(stats, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Two-way analysis of variance (`[p, tbl, stats] = anova2(y[, reps, displayopt])`).
 /// @param y          Balanced two-way data matrix.
@@ -4657,35 +4995,54 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value datasample(const Value &data, const Value &k, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
-/// @brief Bootstrap statistics (`bootstat = bootstrp(nboot, bootfun, d1, ...)`).
+/// @brief Bootstrap statistics (`[bootstat, bootsam] = bootstrp(nboot, bootfun, d1, ...)`).
+/// @param nboot      Number of bootstrap replicates.
+/// @param bootfun    Statistic function handle.
+/// @param d1         First data input.
+/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param ctx        Host plugin context for function-handle and plot callbacks (`nullptr` in standalone C++).
+/// @param outs       Output array slice determining the number of computed outputs.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void bootstrp(const Value &nboot, const Value &bootfun, const Value &d1, keel::ArrayRef<Value> opts, PluginContext *ctx, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
 /// @param nboot      Number of bootstrap replicates.
 /// @param bootfun    Statistic function handle.
 /// @param d1         First data input.
 /// @param opts       Optional positional tail parameters and Name-Value options.
 /// @param ctx        Host plugin context for function-handle and plot callbacks (`nullptr` in standalone C++).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value bootstrp(const Value &nboot, const Value &bootfun, const Value &d1, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..2`).
+/// @param nboot      Number of bootstrap replicates.
+/// @param bootfun    Statistic function handle.
+/// @param d1         First data input.
+/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param ctx        Host plugin context for function-handle and plot callbacks (`nullptr` in standalone C++).
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> bootstrp(const Value &nboot, const Value &bootfun, const Value &d1, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; bootstrp(nboot, bootfun, d1, opts, ctx, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Bootstrap confidence interval (`ci = bootci(nboot, bootfun, d1, ...)`).
+/// @brief Bootstrap confidence interval (`ci = bootci(nboot, bootfun, ...)`).
 /// @param nboot      Number of bootstrap replicates.
 /// @param bootfun    Statistic function handle or cell `{bootfun, d...}`.
-/// @param d1         First data input or options.
 /// @param opts       Optional positional tail parameters and Name-Value options.
 /// @param ctx        Host plugin context for function-handle and plot callbacks (`nullptr` in standalone C++).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value bootci(const Value &nboot, const Value &bootfun, const Value &d1, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value bootci(const Value &nboot, const Value &bootfun, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr);
 
-/// @brief Cross-validation error estimate (`val = crossval(fun, X, y, ...)`).
-/// @param fun        Prediction loss function handle.
+/// @brief Cross-validation error estimate (`val = crossval(fun, X, ...)`).
+/// @param fun        Loss criterion string (`'mse'`/`'mcr'`) or prediction function handle.
 /// @param x          Predictor data.
-/// @param y          Response data.
 /// @param opts       Optional positional tail parameters and Name-Value options.
 /// @param ctx        Host plugin context for function-handle and plot callbacks (`nullptr` in standalone C++).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value crossval(const Value &fun, const Value &x, const Value &y, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value crossval(const Value &fun, const Value &x, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Jackknife leave-one-out replicates (`jackstat = jackknife(jackfun, X, ...)`).
 /// @param jackfun    Statistic function handle.

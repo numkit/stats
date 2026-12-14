@@ -141,7 +141,8 @@ keel::Array<keel::f64> validateSamplePoints(const Value &sp, keel::usize expecte
     return out;
 }
 
-OutlierPlan parseOutlierPlan(const Value &a, keel::ArrayRef<Value> opts, bool forRm)
+OutlierPlan parseOutlierPlan(const Value &a, keel::ArrayRef<Value> opts, bool forRm,
+                            const char *fn = "isoutlier")
 {
     static constexpr keel::StringRef kMethods[] = {
         "median", "mean", "quartiles", "grubbs", "gesd",
@@ -193,9 +194,12 @@ OutlierPlan parseOutlierPlan(const Value &a, keel::ArrayRef<Value> opts, bool fo
             i = 2u;
         } else if (m == "percentiles") {
             p.method.assign("percentiles");
+            const char *pctTag = (keel::StringRef(fn) == "filloutliers")
+                                     ? "numkit:filloutliers:percentiles"
+                                     : "numkit:isoutlier:badPercentiles";
             if (opts.size() < 2u) {
-                throw Error("isoutlier: 'Percentiles' requires a 2-element numeric row vector",
-                            0, 0, "isoutlier", "", "numkit:isoutlier:badPercentiles");
+                throw Error(keel::format("{}: 'Percentiles' requires a 2-element numeric row vector", fn),
+                            0, 0, fn, "", pctTag);
             }
             const Value &lu = opts[1];
             const bool row2 = lu.isNumeric() && !lu.isComplex() &&
@@ -211,9 +215,9 @@ OutlierPlan parseOutlierPlan(const Value &a, keel::ArrayRef<Value> opts, bool fo
             }
             if (!row2 || keel::is_nan(lo) || keel::is_nan(hi) ||
                 lo < 0.0 || lo > 100.0 || hi < 0.0 || hi > 100.0 || lo > hi) {
-                throw Error("isoutlier: 'Percentiles' value must be a sorted "
-                            "2-element numeric row vector with entries in [0, 100]",
-                            0, 0, "isoutlier", "", "numkit:isoutlier:badPercentiles");
+                throw Error(keel::format("{}: 'Percentiles' value must be a sorted "
+                                         "2-element numeric row vector with entries in [0, 100]", fn),
+                            0, 0, fn, "", pctTag);
             }
             p.loP = lo;
             p.hiP = hi;
@@ -364,13 +368,13 @@ SliceStats detectSlice(keel::ArrayRef<keel::f64> x, keel::StringRef method,
             movLo->assign(n, nanv);
             movHi->assign(n, nanv);
         }
-        (void)stem::stats::detect_moving_outliers_1d(
+        keel::discard(stem::stats::detect_moving_outliers_1d(
             x, isMed, tf, hb, hf, sp, hbSpan, hfSpan, winTwoElem,
             keel::MutArrayRef<keel::u8>(r.mask.data(), n),
             movCenter ? keel::MutArrayRef<keel::f64>(movCenter->data(), n) : keel::MutArrayRef<keel::f64>{},
             movLo ? keel::MutArrayRef<keel::f64>(movLo->data(), n) : keel::MutArrayRef<keel::f64>{},
             movHi ? keel::MutArrayRef<keel::f64>(movHi->data(), n) : keel::MutArrayRef<keel::f64>{},
-            mr);
+            mr));
         return r;
     }
 
@@ -380,7 +384,6 @@ SliceStats detectSlice(keel::ArrayRef<keel::f64> x, keel::StringRef method,
         om = stem::stats::OutlierMethod::Mean;
     } else if (method == "quartiles") {
         om = stem::stats::OutlierMethod::Quartiles;
-        factor = 0.5 * tf;
     } else if (method == "percentiles") {
         om = stem::stats::OutlierMethod::Percentiles;
     }
@@ -576,6 +579,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
             iso.lo = iso.hi = iso.center = nanRow;
         }
     } else {
+        if (!a.dims().isVector() && !a.isScalar() && dim == 2) p.dim = 1;
         iso = executeIsOutlier(a, p, outs.size() > 3u, mr);
         map = keel::move(iso.tf);
     }
@@ -619,7 +623,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
         keel::Array<keel::u8> rm(scratch.allocator());
         keel::Array<keel::usize> keepIds(scratch.allocator());
         keel::usize kept = 0u;
-        (void)buildKeptMask(cnt.as_ref(), minNum, rm, keepIds, kept, scratch.allocator());
+        keel::discard(buildKeptMask(cnt.as_ref(), minNum, rm, keepIds, kept, scratch.allocator()));
         B = a.indexRows(keepIds.data(), kept, mr);
         ind = Value::matrix(r, 1u, ValueType::LOGICAL, mr);
         keel::mem_copy(ind.logicalDataMut(), rm.data(), r);
@@ -632,7 +636,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
         keel::Array<keel::u8> rm(scratch.allocator());
         keel::Array<keel::usize> keepIds(scratch.allocator());
         keel::usize kept = 0u;
-        (void)buildKeptMask(cnt.as_ref(), minNum, rm, keepIds, kept, scratch.allocator());
+        keel::discard(buildKeptMask(cnt.as_ref(), minNum, rm, keepIds, kept, scratch.allocator()));
         B = a.indexCols(keepIds.data(), kept, mr);
         ind = Value::matrix(1u, c, ValueType::LOGICAL, mr);
         keel::mem_copy(ind.logicalDataMut(), rm.data(), c);
@@ -653,9 +657,10 @@ Value rmoutliers(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr
     return out;
 }
 
-Value filloutliers(const Value &a, const Value &fillmethod,
-                   keel::ArrayRef<Value> opts, keel::Allocator *mr)
+void filloutliers(const Value &a, const Value &fillmethod, keel::ArrayRef<Value> opts,
+                  keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    argcheck::requireClassSet(a, kFloatReal, "filloutliers", "A");
     bool fillIsConst = false;
     keel::f64 constVal = 0.0;
     keel::String fillName;
@@ -667,8 +672,7 @@ Value filloutliers(const Value &a, const Value &fillmethod,
             fm != "previous" && fm != "next" &&
             fm != "nearest" && fm != "linear") {
             throw Error("filloutliers: fillmethod must be a scalar, "
-                        "'center', 'clip', 'previous', 'next', "
-                        "'nearest', or 'linear'",
+                        "'center', 'clip', 'previous', 'next', 'nearest', or 'linear'",
                         0, 0, "filloutliers", "", "numkit:filloutliers:fillmethod");
         }
     } else {
@@ -676,117 +680,102 @@ Value filloutliers(const Value &a, const Value &fillmethod,
         constVal = fillmethod.toScalar();
     }
 
-    keel::String detect = keel::String::from("median");
-    keel::f64 tf = 0.0;
-    bool tfSet = false;
-    keel::f64 loP = 0.0;
-    keel::f64 hiP = 100.0;
-    keel::usize i = 0u;
-    if (!opts.empty() && opts[0].isText()) {
-        keel::String s = opts[0].toString();
-        s.to_ascii_lower_in_place();
-        const keel::StringRef sr = s.as_ref();
-        if (sr != "thresholdfactor" && sr != "maxnumoutliers" &&
-            sr != "samplepoints" && sr != "outlierlocations") {
-            if (sr == "median" || sr == "mean" || sr == "quartiles") {
-                detect = keel::move(s);
-                ++i;
-            } else if (sr == "percentiles") {
-                detect = keel::move(s);
-                ++i;
-                if (i >= opts.size() || !opts[i].isNumeric() || opts[i].isComplex() ||
-                    opts[i].numel() != 2u) {
-                    throw Error("filloutliers: 'percentiles' requires a "
-                                "2-element numeric [lower upper] vector",
-                                0, 0, "filloutliers", "", "numkit:filloutliers:percentiles");
-                }
-                keel::ArenaTemp scratch = keel::get_scratch(mr);
-                const auto pv = opts[i].viewDouble(scratch);
-                loP = pv[0];
-                hiP = pv[1];
-                ++i;
-            } else {
-                throw Error("filloutliers: findmethod must be 'median', "
-                            "'mean', 'quartiles', or 'percentiles' in this "
-                            "revision (the reference engine also "
-                            "supports 'grubbs', 'gesd', "
-                            "'movmedian', 'movmean' — deferred)",
-                            0, 0, "filloutliers", "", "numkit:filloutliers:findmethod");
-            }
-        }
-    }
+    OutlierPlan p = parseOutlierPlan(a, opts, false, "filloutliers");
+    if (outs.empty()) return;
 
-    static constexpr keel::StringRef kFoNv[] = {"thresholdfactor"};
-    argcheck::forEachNvPair(
-        opts, i, keel::ArrayRef<keel::StringRef>(kFoNv),
-        "filloutliers", "numkit:filloutliers:nv",
-        [&](keel::usize /*idx*/, const Value &v) {
-            tf = v.toScalar();
-            tfSet = true;
-        });
-
-    if (!tfSet) {
-        tf = (detect.as_ref() == "quartiles") ? 1.5 : 3.0;
-    }
-
+    const bool single = (a.type() == ValueType::SINGLE);
     if (a.numel() == 0u) {
-        return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+        const ValueType ft = single ? ValueType::SINGLE : ValueType::DOUBLE;
+        outs[0] = Value::matrix(0u, 0u, ft, mr);
+        if (outs.size() > 1u) outs[1] = Value::matrix(0u, 0u, ValueType::LOGICAL, mr);
+        if (outs.size() > 2u) outs[2] = Value::matrix(0u, 0u, ft, mr);
+        if (outs.size() > 3u) outs[3] = Value::matrix(0u, 0u, ft, mr);
+        if (outs.size() > 4u) outs[4] = Value::matrix(0u, 0u, ft, mr);
+        return;
     }
 
+    OutlierResult iso = executeIsOutlier(a, p, true, mr);
+    keel::i32 dim = (p.dim == 0) ? numkit::defaultWorkingDim(a.dims()) : p.dim;
+    if (dim > 2) dim = 2;
     const keel::usize r = a.dims().dim(0);
-    const keel::usize c = (a.dims().ndim() >= 2) ? a.dims().dim(1) : 1u;
-    Value out = Value::matrixUninit(r, c, ValueType::DOUBLE, mr);
+    const keel::usize cols = (a.dims().ndim() >= 2)
+                                 ? a.numel() / keel::max<keel::usize>(r, 1u)
+                                 : 1u;
+    const bool along2 = (dim == 2 && a.dims().ndim() >= 2);
+    const keel::usize sliceLen = along2 ? cols : r;
+    const bool isMoving = (p.method.as_ref() == "movmedian" || p.method.as_ref() == "movmean");
+
+    Value out = Value::matrixUninit(r, cols, ValueType::DOUBLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::ArrayRef<keel::f64> srcView = a.viewDouble(scratch);
-
-    stem::stats::OutlierMethod om = stem::stats::OutlierMethod::Median;
-    if (detect.as_ref() == "mean") om = stem::stats::OutlierMethod::Mean;
-    else if (detect.as_ref() == "quartiles") om = stem::stats::OutlierMethod::Quartiles;
-    else if (detect.as_ref() == "percentiles") om = stem::stats::OutlierMethod::Percentiles;
+    const keel::ArrayRef<keel::f64> loView = iso.lo.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> hiView = iso.hi.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> ceView = iso.center.viewDouble(scratch);
+    const keel::u8 *maskPtr = iso.tf.logicalData();
+    const keel::ArrayRef<keel::f64> spRef = p.samplePoints.as_ref();
 
     stem::stats::FillMissingMethod fm = stem::stats::FillMissingMethod::Linear;
     if (fillName.as_ref() == "previous") fm = stem::stats::FillMissingMethod::Previous;
     else if (fillName.as_ref() == "next") fm = stem::stats::FillMissingMethod::Next;
     else if (fillName.as_ref() == "nearest") fm = stem::stats::FillMissingMethod::Nearest;
 
-    const keel::usize sliceLen = (r == 1u) ? c : r;
-    keel::Array<keel::u8> mask(sliceLen, scratch.allocator());
+    keel::Array<keel::u8> sliceMask(sliceLen, scratch.allocator());
     keel::Array<keel::f64> work(sliceLen, scratch.allocator());
     keel::Array<keel::usize> idxSeq(sliceLen, scratch.allocator());
     keel::iota(idxSeq.begin(), idxSeq.end(), keel::usize{0});
 
     numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-        Dims(r, c), (r == 1u) ? 2 : 1, sliceLen, srcView, out.asMutArrayRef<keel::f64>(),
-        [&](keel::usize, keel::ArrayRef<keel::f64> inSlice, keel::MutArrayRef<keel::f64> outSlice) {
-            keel::fill_n(mask.data(), sliceLen, keel::u8{0});
-            const auto b = stem::stats::detect_outliers_1d(
-                inSlice, om, tf, loP, hiP, mask.as_mut_ref(), scratch.allocator());
-            const keel::f64 center = b.is_ok() ? b->center : keel::Limits<keel::f64>::quiet_nan();
-            const keel::f64 lo = b.is_ok() ? b->lo : -keel::Limits<keel::f64>::infinity();
-            const keel::f64 hi = b.is_ok() ? b->hi : keel::Limits<keel::f64>::infinity();
+        Dims(r, cols), along2 ? 2 : 1, sliceLen, srcView, out.asMutArrayRef<keel::f64>(),
+        [&](keel::usize k, keel::ArrayRef<keel::f64> inSlice, keel::MutArrayRef<keel::f64> outSlice) {
+            auto linOf = [&](keel::usize j) -> keel::usize {
+                return along2 ? (k + j * r) : (k * r + j);
+            };
+            keel::for_each(idxSeq.as_ref(), [&](keel::usize j) {
+                sliceMask[j] = maskPtr[linOf(j)];
+            });
 
             if (fillIsConst || fillName.as_ref() == "center" || fillName.as_ref() == "clip") {
-                const keel::f64 rep = fillIsConst ? constVal : center;
                 const bool doClip = (!fillIsConst && fillName.as_ref() == "clip");
                 keel::for_each(idxSeq.as_ref(), [&](keel::usize j) {
                     const keel::f64 v = inSlice[j];
-                    if (!mask[j]) outSlice[j] = v;
-                    else if (doClip) outSlice[j] = (v > hi ? hi : (v < lo ? lo : v));
-                    else outSlice[j] = rep;
+                    if (!sliceMask[j]) {
+                        outSlice[j] = v;
+                        return;
+                    }
+                    const keel::usize tIdx = isMoving ? linOf(j) : k;
+                    if (doClip) {
+                        const keel::f64 lo = loView[tIdx];
+                        const keel::f64 hi = hiView[tIdx];
+                        outSlice[j] = (v > hi ? hi : (v < lo ? lo : v));
+                    } else {
+                        outSlice[j] = fillIsConst ? constVal : ceView[tIdx];
+                    }
                 });
                 return;
             }
 
             const keel::f64 nanv = keel::Limits<keel::f64>::quiet_nan();
             keel::for_each(idxSeq.as_ref(), [&](keel::usize j) {
-                work[j] = mask[j] ? nanv : inSlice[j];
+                work[j] = sliceMask[j] ? nanv : inSlice[j];
             });
-            (void)stem::stats::fill_missing_1d(work.as_mut_ref(), fm, 0.0, {}, scratch.allocator());
+            keel::discard(stem::stats::fill_missing_1d(work.as_mut_ref(), fm, 0.0, spRef, scratch.allocator()));
             keel::for_each(idxSeq.as_ref(), [&](keel::usize j) {
-                outSlice[j] = mask[j] ? work[j] : inSlice[j];
+                outSlice[j] = sliceMask[j] ? work[j] : inSlice[j];
             });
         });
 
+    outs[0] = numkit::narrowDoubleToSingleIf(keel::move(out), single, mr);
+    if (outs.size() > 1u) outs[1] = keel::move(iso.tf);
+    if (outs.size() > 2u) outs[2] = keel::move(iso.lo);
+    if (outs.size() > 3u) outs[3] = keel::move(iso.hi);
+    if (outs.size() > 4u) outs[4] = keel::move(iso.center);
+}
+
+Value filloutliers(const Value &a, const Value &fillmethod,
+                   keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    Value out;
+    filloutliers(a, fillmethod, opts, keel::MutArrayRef<Value>(&out, 1u), mr);
     return out;
 }
 

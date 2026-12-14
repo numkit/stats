@@ -9,6 +9,7 @@
 #include <keel/string.h>
 
 #include <numkit/sys/rng_context.hpp>
+#include <numkit/value/object.hpp>
 #include <numkit/value/transform.hpp>
 #include <numkit/stats.hpp>
 #include <numkit/value/argcheck.hpp>
@@ -364,16 +365,29 @@ inline const DistSpec *lookupDistSpec(keel::StringRef name) noexcept
     return (it != kDistAliases + kCount) ? it->spec : nullptr;
 }
 
+inline const Value *distFieldPtr(const Value &v, keel::StringRef name) noexcept
+{
+    if (v.isObject()) {
+        const ObjectState *st = v.objectStateConst();
+        return st ? st->props.get(name) : nullptr;
+    }
+    if (v.isStruct()) {
+        return v.hasField(name) ? &v.field(name) : nullptr;
+    }
+    return nullptr;
+}
+
 inline bool isDistStruct(const Value &v)
 {
-    return v.isStruct() && v.hasField("DistributionName")
-        && (v.hasField("__nparams") || v.hasField("ParameterValues"));
+    return distFieldPtr(v, "DistributionName") != nullptr
+        && (distFieldPtr(v, "__nparams") != nullptr || distFieldPtr(v, "ParameterValues") != nullptr);
 }
 
 inline const DistSpec *readStructParams(const Value &pd, const char *fnName, keel::Allocator *mr,
                                         keel::i32 &nparams, keel::f64 &p1, keel::f64 &p2, keel::f64 &p3)
 {
-    const keel::String dist = pd.field("DistributionName").toString();
+    const Value *distF = distFieldPtr(pd, "DistributionName");
+    const keel::String dist = distF->toString();
     const DistSpec *spec = lookupDistSpec(dist.as_ref());
     if (!spec) {
         throw Error(keel::format("{}: unsupported distribution '{}'", fnName, dist),
@@ -382,15 +396,15 @@ inline const DistSpec *readStructParams(const Value &pd, const char *fnName, kee
     p1 = spec->def1;
     p2 = spec->def2;
     p3 = spec->def3;
-    if (pd.hasField("__nparams")) {
-        nparams = keel::as<keel::i32>(pd.field("__nparams").toScalar());
-        if (nparams >= 1) p1 = pd.field("p1").toScalar();
-        if (nparams >= 2) p2 = pd.field("p2").toScalar();
-        if (nparams >= 3) p3 = pd.field("p3").toScalar();
+    if (const Value *npF = distFieldPtr(pd, "__nparams")) {
+        nparams = keel::as<keel::i32>(npF->toScalar());
+        if (const Value *f1 = distFieldPtr(pd, "p1"); nparams >= 1 && f1) p1 = f1->toScalar();
+        if (const Value *f2 = distFieldPtr(pd, "p2"); nparams >= 2 && f2) p2 = f2->toScalar();
+        if (const Value *f3 = distFieldPtr(pd, "p3"); nparams >= 3 && f3) p3 = f3->toScalar();
     } else {
-        const Value &pv = pd.field("ParameterValues");
+        const Value *pv = distFieldPtr(pd, "ParameterValues");
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const auto arr = pv.viewDouble(scratch);
+        const auto arr = pv->viewDouble(scratch);
         nparams = keel::as<keel::i32>(arr.size());
         if (nparams >= 1) p1 = arr[0];
         if (nparams >= 2) p2 = arr[1];
@@ -428,11 +442,12 @@ inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
     keel::i32 nparams = 0;
     keel::f64 p1 = 0.0, p2 = 1.0, p3 = 1.0;
     const DistSpec *spec = readStructParams(pd, fnName, mr, nparams, p1, p2, p3);
-    const bool isTrunc = pd.hasField("IsTruncated") && pd.field("IsTruncated").toBool();
-    const keel::f64 tLo = pd.hasField("TruncLower") ? pd.field("TruncLower").toScalar()
-                                                    : -keel::Limits<keel::f64>::infinity();
-    const keel::f64 tHi = pd.hasField("TruncUpper") ? pd.field("TruncUpper").toScalar()
-                                                    : keel::Limits<keel::f64>::infinity();
+    const Value *truncF = distFieldPtr(pd, "IsTruncated");
+    const Value *loF = distFieldPtr(pd, "TruncLower");
+    const Value *hiF = distFieldPtr(pd, "TruncUpper");
+    const bool isTrunc = truncF && truncF->toBool();
+    const keel::f64 tLo = loF ? loF->toScalar() : -keel::Limits<keel::f64>::infinity();
+    const keel::f64 tHi = hiF ? hiF->toScalar() : keel::Limits<keel::f64>::infinity();
 
     if (op == "rnd") {
         if (!isTrunc) {
@@ -455,7 +470,7 @@ inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
     }
 
     bool upper = false;
-    if (op == "cdf") (void)stripUpper(opts, upper);
+    if (op == "cdf") keel::discard(stripUpper(opts, upper));
 
     if (!isTrunc) {
         return evalStructBase(spec, nparams, p1, p2, p3, op, xVal, upper, mr);
@@ -590,6 +605,14 @@ Value truncate(const Value &pd, const Value &lower, const Value &upper, keel::Al
         throw Error("truncate: lower bound must be strictly less than upper bound",
                     0, 0, "truncate", "", "numkit:truncate:bounds");
     }
+    if (pd.isObject() && pd.objectStateConst()) {
+        keel::Allocator *alloc = mr ? mr : keel::default_allocator();
+        auto st = pd.objectStateConst()->deepCopy(alloc);
+        st->props.put(keel::String::from("IsTruncated", alloc), Value::logicalScalar(true, alloc));
+        st->props.put(keel::String::from("TruncLower", alloc), Value::scalar(lo, alloc));
+        st->props.put(keel::String::from("TruncUpper", alloc), Value::scalar(hi, alloc));
+        return Value::object(pd.objectClassNameRef(), keel::move(st), false, alloc);
+    }
     Value out = pd;
     out.setFieldAll("IsTruncated", Value::logicalScalar(true, mr));
     out.setFieldAll("TruncLower", Value::scalar(lo, mr));
@@ -627,5 +650,90 @@ Value random(const Value &pd, keel::ArrayRef<Value> opts, sys::RngContext *rng, 
     const keel::ArrayRef<Value> sizeOpts = (opts.size() > np) ? opts.slice(np) : keel::ArrayRef<Value>{};
     return spec->evalRnd(p1, p2, p3, sizeOpts, rng, mr);
 }
+
+namespace detail {
+
+Value makeProbDistObject(keel::StringRef className,
+                         keel::StringRef distName,
+                         keel::ArrayRef<keel::StringRef> paramNames,
+                         const Value &paramValues,
+                         keel::usize nObs,
+                         keel::Allocator *mr)
+{
+    keel::Allocator *alloc = mr ? mr : keel::default_allocator();
+    auto st = keel::make_arc_in<ObjectState>(alloc, alloc);
+    st->props.put(keel::String::from("DistributionName", alloc), Value::fromString(distName, alloc));
+    st->props.put(keel::String::from("ParameterValues", alloc), paramValues);
+    Value namesCell = Value::cell(1u, paramNames.size(), alloc);
+    keel::ArenaTemp scratch = keel::get_scratch(alloc);
+    const auto pv = paramValues.viewDouble(scratch);
+    eachIndex(paramNames.size(), alloc, [&](keel::usize i) {
+        namesCell.cellAt(i) = Value::fromString(paramNames[i], alloc);
+        if (i < pv.size()) {
+            st->props.put(keel::String::from(paramNames[i], alloc), Value::scalar(pv[i], alloc));
+        }
+    });
+    st->props.put(keel::String::from("ParameterNames", alloc), keel::move(namesCell));
+    st->props.put(keel::String::from("NumObservations", alloc), Value::scalar(keel::as<keel::f64>(nObs), alloc));
+    st->props.put(keel::String::from("IsTruncated", alloc), Value::logicalScalar(false, alloc));
+    st->props.put(keel::String::from("TruncLower", alloc), Value::scalar(-keel::Limits<keel::f64>::infinity(), alloc));
+    st->props.put(keel::String::from("TruncUpper", alloc), Value::scalar(keel::Limits<keel::f64>::infinity(), alloc));
+    return Value::object(className, keel::move(st), false, alloc);
+}
+
+void registerProbDistClasses(PluginContext &ctx)
+{
+    static constexpr const char *kClasses[] = {
+        "prob.NormalDistribution", "prob.ExponentialDistribution", "prob.GammaDistribution",
+        "prob.LognormalDistribution", "prob.PoissonDistribution", "prob.WeibullDistribution",
+        "prob.BetaDistribution", "prob.RayleighDistribution", "prob.ExtremeValueDistribution",
+        "prob.GeneralizedExtremeValueDistribution", "prob.GeneralizedParetoDistribution",
+        "prob.NegativeBinomialDistribution", "prob.UniformDistribution", "prob.BinomialDistribution"
+    };
+    auto mPdf = [](Value &self, keel::ArrayRef<Value> args, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
+        if (outs.empty()) return;
+        const Value x = args.empty() ? Value() : args[0];
+        outs[0] = pdf(self, x, args.empty() ? keel::ArrayRef<Value>{} : args.slice(1u), c.engine ? c.engine->allocator() : nullptr);
+    };
+    auto mCdf = [](Value &self, keel::ArrayRef<Value> args, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
+        if (outs.empty()) return;
+        const Value x = args.empty() ? Value() : args[0];
+        outs[0] = cdf(self, x, args.empty() ? keel::ArrayRef<Value>{} : args.slice(1u), c.engine ? c.engine->allocator() : nullptr);
+    };
+    auto mIcdf = [](Value &self, keel::ArrayRef<Value> args, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
+        if (outs.empty()) return;
+        const Value x = args.empty() ? Value() : args[0];
+        outs[0] = icdf(self, x, args.empty() ? keel::ArrayRef<Value>{} : args.slice(1u), c.engine ? c.engine->allocator() : nullptr);
+    };
+    auto mRnd = [](Value &self, keel::ArrayRef<Value> args, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
+        if (outs.empty()) return;
+        outs[0] = random(self, args, c.engine ? &c.engine->rng() : nullptr, c.engine ? c.engine->allocator() : nullptr);
+    };
+    auto mTrunc = [](Value &self, keel::ArrayRef<Value> args, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
+        if (outs.empty() || args.size() < 2u) return;
+        outs[0] = truncate(self, args[0], args[1], c.engine ? c.engine->allocator() : nullptr);
+    };
+    keel::for_each(keel::ArrayRef<const char *const>(kClasses), [&](const char *clsName) {
+        BuiltinClass cls;
+        cls.name = keel::String::from(clsName);
+        cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &) -> bool {
+            const ObjectState *st = self.objectStateConst();
+            if (!st) return false;
+            if (const Value *v = st->props.get(name)) {
+                out = *v;
+                return true;
+            }
+            return false;
+        };
+        cls.methods.put(keel::String::from("pdf"), +mPdf);
+        cls.methods.put(keel::String::from("cdf"), +mCdf);
+        cls.methods.put(keel::String::from("icdf"), +mIcdf);
+        cls.methods.put(keel::String::from("random"), +mRnd);
+        cls.methods.put(keel::String::from("truncate"), +mTrunc);
+        ctx.registerClass(keel::move(cls));
+    });
+}
+
+} // namespace detail
 
 } // namespace numkit::stats
