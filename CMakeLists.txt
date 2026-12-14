@@ -175,6 +175,7 @@ set(STATS_SOURCES
     src/nan_aware.cpp
     src/pca_lda_qmc_lhs.cpp
     src/regress.cpp
+    src/regress_glm_lasso.cpp
     src/regress_nl_lm.cpp
     src/resample.cpp
     src/splines.cpp

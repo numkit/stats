@@ -48,14 +48,16 @@ TEST_F(RobustTest, RobustfitHuberOption)
     EXPECT_NEAR(evalScalar("b(2)"), 1.5, 0.1);   // slope is b(2)
 }
 
-TEST_F(RobustTest, RobustfitReturnsScalarScale)
+TEST_F(RobustTest, RobustfitReturnsStatsStruct)
 {
     eval("x = (1:50)';"
          "y = 2 * x + randn(50, 1);"
-         "[b, s] = robustfit(x, y);");
+         "[b, st] = robustfit(x, y);");
     EXPECT_EQ(static_cast<int>(evalScalar("numel(b)")), 2);  // intercept + slope
-    EXPECT_EQ(static_cast<int>(evalScalar("numel(s)")), 1);
-    EXPECT_GT(evalScalar("s"), 0.0);
+    EXPECT_TRUE(eval("isstruct(st)").toBool());
+    EXPECT_GT(evalScalar("st.s"), 0.0);
+    EXPECT_GT(evalScalar("st.ols_s"), 0.0);
+    EXPECT_EQ(static_cast<int>(evalScalar("numel(st.resid)")), 50);
 }
 
 // Exact recovery: with the outlier fully downweighted by the bisquare

@@ -308,7 +308,7 @@ Value nlparci(const Value &beta, const Value &resid, keel::ArrayRef<Value> opts,
 // --- 3. nlpredci ---
 
 void nlpredci(const Value &modelfun, const Value &x, const Value &beta, const Value &resid,
-              const Value &j, keel::ArrayRef<Value> opts, PluginContext *ctx,
+              keel::ArrayRef<Value> opts, PluginContext *ctx,
               keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     argcheck::checkNargout(outs.size(), 2, "nlpredci");
@@ -318,79 +318,126 @@ void nlpredci(const Value &modelfun, const Value &x, const Value &beta, const Va
     requireRealData(x, "nlpredci", "X", 2);
     requireRealData(beta, "nlpredci", "beta", 3);
     requireRealData(resid, "nlpredci", "resid", 4);
-    requireRealData(j, "nlpredci", "J", 5);
+    if (opts.empty())
+        throw Error("nlpredci: requires Jacobian or Covariance input",
+                    0, 0, "nlpredci", "", "numkit:nlpredci:tooFewInputs");
 
+    Value jVal, covVal;
     keel::f64 alpha = 0.05;
-    const keel::usize nvStart = (!opts.empty() && !opts[0].isText()) ? 1u : 0u;
-    if (nvStart > 0u && !opts[0].isEmpty())
-        alpha = opts[0].toScalar();
-    argcheck::ArgParser(opts.slice(nvStart), "nlpredci", 6u + nvStart).forEachRawNvPair(
-        [&](keel::StringRef key, const Value &val) {
-            if (lowerAscii(key) == "alpha" && !val.isEmpty()) alpha = val.toScalar();
-        });
+    bool obsPred = false;
+    bool simultaneous = false;
+
+    static constexpr argcheck::EnumChoice<bool> kPredOpts[] = {
+        {"curve", false},
+        {"observation", true},
+    };
+    static constexpr argcheck::EnumChoice<bool> kSimOpts[] = {
+        {"off", false},
+        {"on", true},
+        {"false", false},
+        {"true", true},
+    };
+
+    keel::usize nvStart = 0u;
+    if (!opts[0].isText()) {
+        jVal = opts[0];
+        nvStart = 1u;
+        if (opts.size() >= 2u && !opts[1].isText()) {
+            if (!opts[1].isEmpty()) alpha = opts[1].toScalar();
+            nvStart = 2u;
+        }
+    }
+    if (nvStart < opts.size()) {
+        argcheck::ArgParser ap(opts.slice(nvStart), "nlpredci", keel::as<keel::i32>(5u + nvStart));
+        ap.parse(
+            argcheck::optValue(jVal, "Jacobian"),
+            argcheck::optValue(covVal, "Covar"),
+            argcheck::optValue(covVal, "Covariance"),
+            argcheck::optReal(alpha, "Alpha"),
+            argcheck::optEnum(obsPred, "PredOpt", kPredOpts),
+            argcheck::optCustom("SimOpt", [&](const Value &v) {
+                if (v.isLogical()) simultaneous = v.toBool();
+                else if (v.isText()) argcheck::detail::applyEnumChoice(simultaneous, kSimOpts, v, 5, "SimOpt", "nlpredci", "badSimOpt", true);
+                else simultaneous = (v.toScalar() != 0.0);
+            })
+        );
+    }
+
     if (!keel::is_finite(alpha) || alpha <= 0.0 || alpha >= 1.0)
         throw Error("nlpredci: alpha must be in (0, 1)", 0, 0, "nlpredci", "", "numkit:nlpredci:badAlpha");
+
+    const bool isCov = !covVal.isUnset() && !covVal.isEmpty();
+    const bool hasJac = !jVal.isUnset() && !jVal.isEmpty();
+    if (!isCov && !hasJac)
+        throw Error("nlpredci: requires 'Jacobian' or 'Covar'", 0, 0, "nlpredci", "", "numkit:nlpredci:tooFewInputs");
 
     const keel::usize p = beta.numel();
     const keel::usize n = resid.numel();
     const keel::usize m = x.dims().rows();
-    if (j.dims().rows() != n || j.dims().cols() != p)
-        throw Error("nlpredci: J must be n-by-p consistent with resid and beta",
-                    0, 0, "nlpredci", "", "numkit:nlpredci:shapeMismatch");
+    if (isCov) {
+        requireRealData(covVal, "nlpredci", "Covariance", 5);
+        if (covVal.dims().rows() != p || covVal.dims().cols() != p)
+            throw Error("nlpredci: Covariance must be p-by-p matching beta",
+                        0, 0, "nlpredci", "", "numkit:nlpredci:shapeMismatch");
+    } else {
+        requireRealData(jVal, "nlpredci", "Jacobian", 5);
+        if (jVal.dims().rows() != n || jVal.dims().cols() != p)
+            throw Error("nlpredci: J must be n-by-p consistent with resid and beta",
+                        0, 0, "nlpredci", "", "numkit:nlpredci:shapeMismatch");
+    }
     if (n <= p)
         throw Error("nlpredci: need n > p degrees of freedom", 0, 0, "nlpredci", "", "numkit:nlpredci:noDOF");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto bv = beta.viewDouble(scratch);
     const auto rv = resid.viewDouble(scratch);
-    const auto jm = j.viewMatDouble(scratch);
+    const auto jOrCov = isCov ? covVal.viewMatDouble(scratch) : jVal.viewMatDouble(scratch);
 
     Value ypred = Value::matrix(m, 1u, ValueType::DOUBLE, mr);
     evalNonlinearModel(ctx, modelfun, x, bv, m, "nlpredci",
                        keel::MutArrayRef<keel::f64>(ypred.doubleDataMut(), m), mr);
-    outs[0] = keel::move(ypred);
-    if (outs.size() <= 1u) return;
+    if (outs.size() <= 1u) {
+        outs[0] = keel::move(ypred);
+        return;
+    }
 
+    const keel::f64 *y0 = ypred.doubleData();
     keel::Array<keel::f64> jqBuf(m * p, 0.0, scratch.allocator());
     keel::Array<keel::f64> bp(p, 0.0, scratch.allocator());
-    keel::Array<keel::f64> bm(p, 0.0, scratch.allocator());
     keel::Array<keel::f64> fp(m, 0.0, scratch.allocator());
-    keel::Array<keel::f64> fm(m, 0.0, scratch.allocator());
     keel::Array<keel::usize> pIdx(p, scratch.allocator());
     keel::iota(pIdx.as_mut_ref(), keel::usize{0});
     keel::Array<keel::usize> mIdx(m, scratch.allocator());
     keel::iota(mIdx.as_mut_ref(), keel::usize{0});
     keel::copy_n(bv.data(), p, bp.data());
-    keel::copy_n(bv.data(), p, bm.data());
+    const keel::f64 fdEps = keel::cbrt(keel::Limits<keel::f64>::kEpsilon);
     keel::for_each(pIdx.as_ref(), [&](keel::usize col) {
         const keel::f64 bOrig = bv[col];
-        const keel::f64 h = 1e-7 * keel::max(keel::abs(bOrig), 1.0);
+        const keel::f64 h = fdEps * (bOrig != 0.0 ? bOrig : 1.0);
         bp[col] = bOrig + h;
-        bm[col] = bOrig - h;
         evalNonlinearModel(ctx, modelfun, x, bp.as_ref(), m, "nlpredci", fp.as_mut_ref(), mr);
-        evalNonlinearModel(ctx, modelfun, x, bm.as_ref(), m, "nlpredci", fm.as_mut_ref(), mr);
         bp[col] = bOrig;
-        bm[col] = bOrig;
-        const keel::f64 inv2h = 0.5 / h;
+        const keel::f64 invH = 1.0 / h;
         keel::for_each(mIdx.as_ref(), [&](keel::usize row) {
-            jqBuf[row + col * m] = (fp[row] - fm[row]) * inv2h;
+            jqBuf[row + col * m] = (fp[row] - y0[row]) * invH;
         });
     });
 
+    outs[0] = keel::move(ypred);
     Value delta = Value::matrix(m, 1u, ValueType::DOUBLE, mr);
-    const keel::Error err = stem::stats::nlpredci_delta(
-        jm, keel::MatRef<keel::f64>(jqBuf.as_ref(), m, p), rv, alpha,
-        keel::MutArrayRef<keel::f64>(delta.doubleDataMut(), m), scratch.allocator());
+    const keel::Error err = stem::stats::nlpredci_delta_ex(
+        jOrCov, isCov, keel::MatRef<keel::f64>(jqBuf.as_ref(), m, p), rv, alpha,
+        obsPred, simultaneous, keel::MutArrayRef<keel::f64>(delta.doubleDataMut(), m), scratch.allocator());
     if (!err.is_ok())
         throw Error(keel::format("nlpredci: {}", keel::error_message(err)), 0, 0, "nlpredci", "", "numkit:nlpredci:failed");
     outs[1] = keel::move(delta);
 }
 
 Value nlpredci(const Value &modelfun, const Value &x, const Value &beta, const Value &resid,
-               const Value &j, keel::ArrayRef<Value> opts, PluginContext *ctx, keel::Allocator *mr)
+               keel::ArrayRef<Value> opts, PluginContext *ctx, keel::Allocator *mr)
 {
     Value out;
-    nlpredci(modelfun, x, beta, resid, j, opts, ctx, {&out, 1}, mr);
+    nlpredci(modelfun, x, beta, resid, opts, ctx, {&out, 1}, mr);
     return out;
 }
 

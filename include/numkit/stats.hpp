@@ -4724,42 +4724,39 @@ template <keel::usize N> requires (N >= 1u && N <= 5u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value nlparci(const Value &beta, const Value &resid, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
 
-/// @brief Confidence intervals for nonlinear predictions (`[ypred, delta] = nlpredci(modelfun, X, beta, resid, J, ...)`).
+/// @brief Confidence intervals for nonlinear predictions (`[ypred, delta] = nlpredci(modelfun, X, beta, resid, 'Jacobian'|'Covar', J_or_Sigma, ...)`).
 /// @param modelfun   Model function handle.
 /// @param x          Prediction points.
 /// @param beta       Fitted parameters.
 /// @param resid      Fit residuals.
-/// @param j          Jacobian matrix.
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Positional `(J[, alpha])` or Name-Value options (`'Jacobian'`, `'Covar'`, `'Alpha'`, `'PredOpt'`, `'SimOpt'`).
 /// @param ctx        Host plugin context for function-handle and plot callbacks (`nullptr` in standalone C++).
 /// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-NUMKIT_STATS_API void nlpredci(const Value &modelfun, const Value &x, const Value &beta, const Value &resid, const Value &j, keel::ArrayRef<Value> opts, PluginContext *ctx, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+NUMKIT_STATS_API void nlpredci(const Value &modelfun, const Value &x, const Value &beta, const Value &resid, keel::ArrayRef<Value> opts, PluginContext *ctx, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 /// @overload
 /// @param modelfun   Model function handle.
 /// @param x          Prediction points.
 /// @param beta       Fitted parameters.
 /// @param resid      Fit residuals.
-/// @param j          Jacobian matrix.
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Positional `(J[, alpha])` or Name-Value options (`'Jacobian'`, `'Covar'`, `'Alpha'`, `'PredOpt'`, `'SimOpt'`).
 /// @param ctx        Host plugin context for function-handle and plot callbacks (`nullptr` in standalone C++).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Primary output @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value nlpredci(const Value &modelfun, const Value &x, const Value &beta, const Value &resid, const Value &j, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value nlpredci(const Value &modelfun, const Value &x, const Value &beta, const Value &resid, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr);
 /// @overload
 /// @tparam N Number of requested outputs (`1..2`).
 /// @param modelfun   Model function handle.
 /// @param x          Prediction points.
 /// @param beta       Fitted parameters.
 /// @param resid      Fit residuals.
-/// @param j          Jacobian matrix.
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Positional `(J[, alpha])` or Name-Value options (`'Jacobian'`, `'Covar'`, `'Alpha'`, `'PredOpt'`, `'SimOpt'`).
 /// @param ctx        Host plugin context for function-handle and plot callbacks (`nullptr` in standalone C++).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
 template <keel::usize N> requires (N >= 1u && N <= 2u)
-[[nodiscard]] inline ValueOut<N> nlpredci(const Value &modelfun, const Value &x, const Value &beta, const Value &resid, const Value &j, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr)
-{ Value outBuf_[N]; nlpredci(modelfun, x, beta, resid, j, opts, ctx, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+[[nodiscard]] inline ValueOut<N> nlpredci(const Value &modelfun, const Value &x, const Value &beta, const Value &resid, keel::ArrayRef<Value> opts = {}, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; nlpredci(modelfun, x, beta, resid, opts, ctx, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Robust linear regression (`[b, stats] = robustfit(X, y, ...)`).
 /// @param x          Predictor matrix.
@@ -4798,25 +4795,25 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 [[nodiscard]] inline ValueOut<N> robustfit(const Value &x, const Value &y, const Value &wfun = Value(), const Value &tune = Value(), const Value &constflag = Value(), const Value &opt6 = Value(), const Value &opt7 = Value(), keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; robustfit(x, y, wfun, tune, constflag, opt6, opt7, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Robust covariance and location estimate (`[sig, mu] = robustcov(X, ...)`).
+/// @brief Robust covariance and location estimate (`[sig, mu, mah, outliers] = robustcov(X, ...)`).
 /// @param x          Data matrix (`n x p`).
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Optional Name-Value options (`'Method'`, `'StartMethod'`, `'NumOGKIterations'`, `'OutlierFraction'`).
 /// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 NUMKIT_STATS_API void robustcov(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 /// @overload
 /// @param x          Data matrix (`n x p`).
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Optional Name-Value options (`'Method'`, `'StartMethod'`, `'NumOGKIterations'`, `'OutlierFraction'`).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value robustcov(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
 /// @overload
-/// @tparam N Number of requested outputs (`1..2`).
+/// @tparam N Number of requested outputs (`1..4`).
 /// @param x          Data matrix (`n x p`).
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Optional Name-Value options (`'Method'`, `'StartMethod'`, `'NumOGKIterations'`, `'OutlierFraction'`).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 2u)
+template <keel::usize N> requires (N >= 1u && N <= 4u)
 [[nodiscard]] inline ValueOut<N> robustcov(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; robustcov(x, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
@@ -4882,61 +4879,55 @@ template <keel::usize N> requires (N >= 1u && N <= 3u)
 /// @brief LASSO and elastic-net linear regression (`[B, FitInfo] = lasso(X, y, ...)`).
 /// @param x          Predictor matrix.
 /// @param y          Response vector.
-/// @param lambda     Regularization penalties or empty.
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Optional Name-Value options (`'Lambda'`, `'Alpha'`, `'Standardize'`, `'Weights'`, `'RelTol'`, etc.).
 /// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-NUMKIT_STATS_API void lasso(const Value &x, const Value &y, const Value &lambda, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+NUMKIT_STATS_API void lasso(const Value &x, const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 /// @overload
 /// @param x          Predictor matrix.
 /// @param y          Response vector.
-/// @param lambda     Regularization penalties or empty.
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Optional Name-Value options (`'Lambda'`, `'Alpha'`, `'Standardize'`, `'Weights'`, `'RelTol'`, etc.).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Primary output @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value lasso(const Value &x, const Value &y, const Value &lambda, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value lasso(const Value &x, const Value &y, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
 /// @overload
-/// @tparam N Number of requested outputs (`1..3`).
+/// @tparam N Number of requested outputs (`1..2`).
 /// @param x          Predictor matrix.
 /// @param y          Response vector.
-/// @param lambda     Regularization penalties or empty.
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Optional Name-Value options (`'Lambda'`, `'Alpha'`, `'Standardize'`, `'Weights'`, `'RelTol'`, etc.).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 3u)
-[[nodiscard]] inline ValueOut<N> lasso(const Value &x, const Value &y, const Value &lambda, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
-{ Value outBuf_[N]; lasso(x, y, lambda, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> lasso(const Value &x, const Value &y, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; lasso(x, y, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief LASSO and elastic-net GLM regression (`[B, FitInfo] = lassoglm(X, y, distr, ...)`).
 /// @param x          Predictor matrix.
 /// @param y          Response vector.
 /// @param distr      Distribution family.
-/// @param lambda     Regularization penalties or empty.
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Optional Name-Value options (`'Lambda'`, `'Alpha'`, `'Standardize'`, `'Weights'`, `'RelTol'`, etc.).
 /// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-NUMKIT_STATS_API void lassoglm(const Value &x, const Value &y, const Value &distr, const Value &lambda, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+NUMKIT_STATS_API void lassoglm(const Value &x, const Value &y, const Value &distr, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 /// @overload
 /// @param x          Predictor matrix.
 /// @param y          Response vector.
 /// @param distr      Distribution family.
-/// @param lambda     Regularization penalties or empty.
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Optional Name-Value options (`'Lambda'`, `'Alpha'`, `'Standardize'`, `'Weights'`, `'RelTol'`, etc.).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Primary output @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value lassoglm(const Value &x, const Value &y, const Value &distr, const Value &lambda, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_STATS_API Value lassoglm(const Value &x, const Value &y, const Value &distr, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
 /// @overload
-/// @tparam N Number of requested outputs (`1..3`).
+/// @tparam N Number of requested outputs (`1..2`).
 /// @param x          Predictor matrix.
 /// @param y          Response vector.
 /// @param distr      Distribution family.
-/// @param lambda     Regularization penalties or empty.
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Optional Name-Value options (`'Lambda'`, `'Alpha'`, `'Standardize'`, `'Weights'`, `'RelTol'`, etc.).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 3u)
-[[nodiscard]] inline ValueOut<N> lassoglm(const Value &x, const Value &y, const Value &distr, const Value &lambda, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
-{ Value outBuf_[N]; lassoglm(x, y, distr, lambda, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> lassoglm(const Value &x, const Value &y, const Value &distr, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; lassoglm(x, y, distr, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Weighted/generalized least squares (`[x, stdx, mse, S] = lscov(A, b[, V, alg])`).
 /// @param a          Design matrix.

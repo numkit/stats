@@ -53,36 +53,6 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
     return tail.substr(0u, tail.size() - lastRev);
 }
 
-[[nodiscard]] stem::stats::GlmDist parseGlmDist(const Value &v, const char *fnName)
-{
-    if (!v.isText())
-        throw Error(keel::format("{}: distr must be a string", fnName),
-                    0, 0, fnName, "", keel::format("numkit:{}:badDistr", fnName));
-    const keel::String s = lowerAscii(v.toString().as_ref());
-    if (s == "normal") return stem::stats::GlmDist::Normal;
-    if (s == "binomial") return stem::stats::GlmDist::Binomial;
-    if (s == "poisson") return stem::stats::GlmDist::Poisson;
-    if (s == "gamma") return stem::stats::GlmDist::Gamma;
-    if (s == "inverse gaussian" || s == "inversegaussian") return stem::stats::GlmDist::InverseGaussian;
-    throw Error(keel::format("{}: unknown distribution '{}'", fnName, v.toString()),
-                0, 0, fnName, "", keel::format("numkit:{}:badDistr", fnName));
-}
-
-[[nodiscard]] stem::stats::GlmLink parseGlmLinkName(const Value &v, const char *fnName, const char *tag)
-{
-    const keel::String raw = v.toString();
-    const keel::String s = lowerAscii(raw.as_ref());
-    if (s.empty() || s == "canonical" || s == "identity") return stem::stats::GlmLink::Identity;
-    if (s == "logit") return stem::stats::GlmLink::Logit;
-    if (s == "log" || s == "exp") return stem::stats::GlmLink::Log;
-    if (s == "reciprocal") return stem::stats::GlmLink::Reciprocal;
-    if (s == "probit") return stem::stats::GlmLink::Probit;
-    if (s == "comploglog") return stem::stats::GlmLink::ComplLogLog;
-    if (s == "loglog") return stem::stats::GlmLink::LogLog;
-    throw Error(keel::format("{}: unrecognized link '{}'", fnName, raw),
-                0, 0, fnName, "", keel::format("numkit:{}:{}", fnName, tag));
-}
-
 [[nodiscard]] Value bufToCol(keel::ArrayRef<keel::f64> src, keel::Allocator *mr)
 {
     Value v = Value::matrix(src.size(), 1u, ValueType::DOUBLE, mr);
@@ -97,33 +67,6 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
     return v;
 }
 
-void parseGlmvalNvRec(keel::ArrayRef<Value> tail, keel::usize idx, keel::f64 &clev, Value &nv,
-                      Value &offset, bool &isconst, bool &simultaneous,
-                      bool &haveConf, bool &haveAlpha, bool &haveSize, bool &haveBinom)
-{
-    if (idx >= tail.size()) return;
-    if (idx + 1u >= tail.size() || !tail[idx].isText())
-        throw Error("glmval: invalid NV parameter", 0, 0, "glmval", "", "numkit:glmval:badParamName");
-    const keel::String raw = tail[idx].toString();
-    const keel::String name = lowerAscii(raw.as_ref());
-    const Value &v = tail[idx + 1u];
-    if (name == "confidence") { clev = v.toScalar(); haveConf = true; }
-    else if (name == "alpha") { clev = 1.0 - v.toScalar(); haveAlpha = true; }
-    else if (name == "size") { nv = v; haveSize = true; }
-    else if (name == "binomialsize") { nv = v; haveBinom = true; }
-    else if (name == "offset") offset = v;
-    else if (name == "constant") isconst = (lowerAscii(v.toString().as_ref()) == "on");
-    else if (name == "simultaneous") {
-        if (v.isLogical()) simultaneous = v.toBool();
-        else if (v.isText()) {
-            const keel::String sv = lowerAscii(v.toString().as_ref());
-            simultaneous = (sv == "true" || sv == "on");
-        } else simultaneous = (v.toScalar() != 0.0);
-    } else throw Error(keel::format("glmval: unrecognized parameter '{}'", raw), 0, 0, "glmval", "", "numkit:glmval:badParamName");
-    parseGlmvalNvRec(tail, idx + 2u, clev, nv, offset, isconst, simultaneous,
-                     haveConf, haveAlpha, haveSize, haveBinom);
-}
-
 void parseFormulaRhsRec(keel::StringRef rhs, keel::usize pos, const TablePayload *tp, keel::Array<keel::i32> &pIdx)
 {
     if (pos > rhs.size()) return;
@@ -134,47 +77,6 @@ void parseFormulaRhsRec(keel::StringRef rhs, keel::usize pos, const TablePayload
         if (pi >= 0) pIdx.push_back(pi);
     }
     if (plus != keel::kInvalidIndex) parseFormulaRhsRec(rhs, plus + 1u, tp, pIdx);
-}
-
-template <typename SolveFn>
-void runLassoCommon(const Value &x, const Value &y, const Value &lambda, keel::ArrayRef<Value> opts,
-                    const char *fnName, keel::MutArrayRef<Value> outs, keel::Allocator *mr, SolveFn &&solve)
-{
-    argcheck::checkNargout(outs.size(), 3, fnName);
-    requireRealData(x, fnName, "X", 1);
-    requireRealData(y, fnName, "y", 2);
-    requireRealData(lambda, fnName, "Lambda", 3);
-
-    const keel::usize n = x.dims().rows(), p = x.dims().cols(), L = lambda.numel();
-    if (y.numel() != n || L == 0u || p == 0u)
-        throw Error(keel::format("{}: invalid X, y, or Lambda dimensions", fnName),
-                    0, 0, fnName, "", keel::format("numkit:{}:shapeMismatch", fnName));
-
-    keel::f64 alpha = 1.0;
-    const keel::usize nvStart = (!opts.empty() && !opts[0].isText()) ? 1u : 0u;
-    if (nvStart > 0u && !opts[0].isEmpty()) alpha = opts[0].toScalar();
-    argcheck::ArgParser(opts.slice(nvStart), fnName, 4u + nvStart).forEachRawNvPair(
-        [&](keel::StringRef key, const Value &val) {
-            if (lowerAscii(key) == "alpha") alpha = val.toScalar();
-        });
-    if (!keel::is_finite(alpha) || alpha <= 0.0 || alpha > 1.0)
-        throw Error(keel::format("{}: Alpha must be in (0, 1]", fnName),
-                    0, 0, fnName, "", keel::format("numkit:{}:badAlpha", fnName));
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto lv = lambda.viewDouble(scratch);
-    Value bOut = Value::matrix(p, L, ValueType::DOUBLE, mr);
-    Value iOut = Value::matrix(1u, L, ValueType::DOUBLE, mr);
-    Value lOut = bufToMat(lv, 1u, L, mr);
-    const keel::Error err = solve(
-        x.viewMatDouble(scratch), y.viewDouble(scratch), lv, alpha,
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bOut.doubleDataMut(), p * L), p, L),
-        keel::MutArrayRef<keel::f64>(iOut.doubleDataMut(), L), scratch.allocator());
-    if (!err.is_ok())
-        throw Error(keel::format("{}: {}", fnName, keel::error_message(err)), 0, 0, fnName, "", keel::format("numkit:{}:failed", fnName));
-    outs[0] = keel::move(bOut);
-    if (outs.size() > 1u) outs[1] = keel::move(iOut);
-    if (outs.size() > 2u) outs[2] = keel::move(lOut);
 }
 
 } // namespace
@@ -276,11 +178,33 @@ void robustfit(const Value &x, const Value &y, const Value &wfunVal, const Value
         stem::stats::prepend_ones_col(xm, xAugBuf.as_mut_ref());
         xMat = keel::MatRef<keel::f64>(xAugBuf.as_ref(), n, p);
     }
-    Value bv = Value::matrix(p, 1u, ValueType::DOUBLE, mr);
-    const keel::f64 s = stem::stats::robustfit(
-        xMat, yv, wt, tune, keel::MutArrayRef<keel::f64>(bv.doubleDataMut(), p), scratch.allocator()).value_or(1.0);
-    outs[0] = keel::move(bv);
-    if (outs.size() > 1u) outs[1] = Value::scalar(s, mr);
+    const auto fitRes = stem::stats::robustfit_ex(xMat, yv, wt, tune, scratch.allocator());
+    if (!fitRes)
+        throw Error(keel::format("robustfit: {}", keel::error_message(fitRes.error())),
+                    0, 0, "robustfit", "", "numkit:robustfit:failed");
+    const auto &rf = fitRes.value();
+    outs[0] = bufToCol(rf.beta.as_ref(), mr);
+    if (outs.size() > 1u) {
+        Value st = Value::structure(mr);
+        st.field("ols_s") = Value::scalar(rf.ols_s, mr);
+        st.field("robust_s") = Value::scalar(rf.robust_s, mr);
+        st.field("mad_s") = Value::scalar(rf.mad_s, mr);
+        st.field("s") = Value::scalar(rf.s, mr);
+        st.field("resid") = bufToCol(rf.resid.as_ref(), mr);
+        st.field("rstud") = bufToCol(rf.rstud.as_ref(), mr);
+        st.field("se") = bufToCol(rf.se.as_ref(), mr);
+        st.field("covb") = bufToMat(rf.covb.as_ref(), p, p, mr);
+        st.field("coeffcorr") = bufToMat(rf.coeffcorr.as_ref(), p, p, mr);
+        st.field("t") = bufToCol(rf.t.as_ref(), mr);
+        st.field("p") = bufToCol(rf.p.as_ref(), mr);
+        st.field("w") = bufToCol(rf.w.as_ref(), mr);
+        st.field("Qy") = bufToCol(rf.qy.as_ref(), mr);
+        st.field("R") = bufToMat(rf.r_mat.as_ref(), p, p, mr);
+        st.field("dfe") = Value::scalar(rf.dfe, mr);
+        st.field("h") = bufToCol(rf.h.as_ref(), mr);
+        st.field("Rtol") = Value::scalar(rf.rtol, mr);
+        outs[1] = keel::move(st);
+    }
 }
 
 Value robustfit(const Value &x, const Value &y, const Value &wfun, const Value &tune,
@@ -289,23 +213,62 @@ Value robustfit(const Value &x, const Value &y, const Value &wfun, const Value &
     Value out; robustfit(x, y, wfun, tune, addConstVal, opt6, opt7, {&out, 1u}, mr); return out;
 }
 
-void robustcov(const Value &x, keel::ArrayRef<Value> /*opts*/, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+void robustcov(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    argcheck::checkNargout(outs.size(), 2, "robustcov");
+    argcheck::checkNargout(outs.size(), 4, "robustcov");
     requireRealData(x, "robustcov", "X", 1);
     const keel::usize n = x.dims().rows(), d = x.dims().cols();
     if (n <= d + 1u) throw Error("robustcov: need n > d + 1", 0, 0, "robustcov", "", "numkit:robustcov:noDOF");
 
-    Value sigma = Value::matrix(d, d, ValueType::DOUBLE, mr), muV = Value::matrix(1u, d, ValueType::DOUBLE, mr);
+    stem::stats::RobustCovOptions rOpts;
+    using stem::stats::RobustCovMethod;
+    using stem::stats::RobustCovStart;
+    static constexpr argcheck::EnumChoice<RobustCovMethod> kMethods[] = {
+        {"fmcd", RobustCovMethod::Fmcd},
+        {"ogk", RobustCovMethod::Ogk},
+        {"olivehawkins", RobustCovMethod::OliveHawkins},
+    };
+    static constexpr argcheck::EnumChoice<RobustCovStart> kStarts[] = {
+        {"classical", RobustCovStart::Classical},
+        {"medianball", RobustCovStart::MedianBall},
+        {"elemental", RobustCovStart::Elemental},
+    };
+    if (!opts.empty()) {
+        Value ignoredOpt1, ignoredOpt2, ignoredOpt3;
+        argcheck::ArgParser ap(opts, "robustcov", 2);
+        ap.parse(
+            argcheck::optEnum(rOpts.method, "Method", kMethods),
+            argcheck::optEnum(rOpts.start, "StartMethod", kStarts),
+            argcheck::optSize(rOpts.num_ogk_iter, "NumOGKIterations"),
+            argcheck::optReal(rOpts.outlier_fraction, "OutlierFraction"),
+            argcheck::optValue(ignoredOpt1, "ReweightingMethod"),
+            argcheck::optValue(ignoredOpt2, "NumTrials"),
+            argcheck::optValue(ignoredOpt3, "BiasCorrection")
+        );
+    }
+
+    Value sigma = Value::matrix(d, d, ValueType::DOUBLE, mr);
+    Value muV = Value::matrix(1u, d, ValueType::DOUBLE, mr);
+    Value mahV = (outs.size() > 2u) ? Value::matrix(n, 1u, ValueType::DOUBLE, mr) : Value();
+    Value outV = (outs.size() > 3u) ? Value::matrix(n, 1u, ValueType::LOGICAL, mr) : Value();
     if (d > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        keel::discard(stem::stats::robustcov(
-            x.viewMatDouble(scratch),
+        keel::MutArrayRef<keel::f64> mahRef = (outs.size() > 2u)
+            ? keel::MutArrayRef<keel::f64>(mahV.doubleDataMut(), n) : keel::MutArrayRef<keel::f64>{};
+        keel::MutArrayRef<keel::u8> outRef = (outs.size() > 3u)
+            ? keel::MutArrayRef<keel::u8>(outV.logicalDataMut(), n) : keel::MutArrayRef<keel::u8>{};
+        const keel::Error err = stem::stats::robustcov_ex(
+            x.viewMatDouble(scratch), rOpts,
             keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(sigma.doubleDataMut(), d * d), d, d),
-            keel::MutArrayRef<keel::f64>(muV.doubleDataMut(), d), scratch.allocator()));
+            keel::MutArrayRef<keel::f64>(muV.doubleDataMut(), d), mahRef, outRef, scratch.allocator());
+        if (!err.is_ok())
+            throw Error(keel::format("robustcov: {}", keel::error_message(err)),
+                        0, 0, "robustcov", "", "numkit:robustcov:failed");
     }
     outs[0] = keel::move(sigma);
     if (outs.size() > 1u) outs[1] = keel::move(muV);
+    if (outs.size() > 2u) outs[2] = keel::move(mahV);
+    if (outs.size() > 3u) outs[3] = keel::move(outV);
 }
 
 Value robustcov(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -313,232 +276,7 @@ Value robustcov(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     Value out; robustcov(x, opts, {&out, 1u}, mr); return out;
 }
 
-// --- 4 & 5. glmfit & glmval ---
-
-void glmfit(const Value &x, const Value &y, const Value &distr, keel::ArrayRef<Value> opts,
-            keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    argcheck::checkNargout(outs.size(), 3, "glmfit");
-    requireRealData(x, "glmfit", "X", 1);
-    requireRealData(y, "glmfit", "y", 2);
-    const auto d = parseGlmDist(distr, "glmfit");
-
-    stem::stats::GlmLink lk = stem::stats::GlmLink::Identity;
-    keel::usize nvStart = 0u;
-    if (!opts.empty() && opts[0].isText()) {
-        const keel::String k0 = lowerAscii(opts[0].toString().as_ref());
-        if (k0 != "link" && k0 != "constant" && k0 != "estdisp" && k0 != "offset" && k0 != "weights") {
-            lk = parseGlmLinkName(opts[0], "glmfit", "badLink");
-            nvStart = 1u;
-        }
-    }
-    argcheck::ArgParser(opts.slice(nvStart), "glmfit", 4u + nvStart).forEachRawNvPair(
-        [&](keel::StringRef key, const Value &val) {
-            if (lowerAscii(key) == "link" && val.isText()) lk = parseGlmLinkName(val, "glmfit", "badLink");
-        });
-
-    const keel::usize n = y.numel(), pIn = x.dims().cols(), p = pIn + 1u;
-    if (x.dims().rows() != n) throw Error("glmfit: shape mismatch", 0, 0, "glmfit", "", "numkit:glmfit:shapeMismatch");
-    if (n <= p) throw Error("glmfit: need rows(X) > cols(X) + 1", 0, 0, "glmfit", "", "numkit:glmfit:noDOF");
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto fitRes = stem::stats::glmfit(x.viewMatDouble(scratch), y.viewDouble(scratch), d, lk, scratch.allocator());
-    stem::stats::GlmFitOut fit = fitRes.is_ok() ? keel::move(*fitRes) : stem::stats::GlmFitOut(scratch.allocator());
-
-    Value bv = fitRes.is_ok() ? bufToCol(fit.beta.as_ref(), mr) : Value::matrix(p, 1u, ValueType::DOUBLE, mr);
-    outs[0] = bv;
-    if (outs.size() > 1u) outs[1] = Value::scalar(fit.deviance, mr);
-    if (outs.size() > 2u) {
-        Value st = Value::structure(mr);
-        st.field("beta") = bv;
-        st.field("dfe") = Value::scalar(fit.dfe, mr);
-        st.field("sfit") = Value::scalar(fit.sfit, mr);
-        st.field("s") = Value::scalar(fit.s, mr);
-        st.field("estdisp") = Value::scalar(fit.estdisp ? 1.0 : 0.0, mr);
-        st.field("covb") = fitRes.is_ok() ? bufToMat(fit.covb.as_ref(), p, p, mr) : Value::matrix(p, p, ValueType::DOUBLE, mr);
-        st.field("se") = fitRes.is_ok() ? bufToCol(fit.se.as_ref(), mr) : Value::matrix(p, 1u, ValueType::DOUBLE, mr);
-        st.field("coeffcorr") = fitRes.is_ok() ? bufToMat(fit.coeffcorr.as_ref(), p, p, mr) : Value::matrix(p, p, ValueType::DOUBLE, mr);
-        st.field("t") = fitRes.is_ok() ? bufToCol(fit.t_stat.as_ref(), mr) : Value::matrix(p, 1u, ValueType::DOUBLE, mr);
-        st.field("resid") = fitRes.is_ok() ? bufToCol(fit.resid.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
-        st.field("wts") = fitRes.is_ok() ? bufToCol(fit.wts.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
-        outs[2] = keel::move(st);
-    }
-}
-
-Value glmfit(const Value &x, const Value &y, const Value &distr, keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    Value out; glmfit(x, y, distr, opts, {&out, 1u}, mr); return out;
-}
-
-void glmval(const Value &b, const Value &x, const Value &link, keel::ArrayRef<Value> opts,
-            PluginContext *ctx, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    argcheck::checkNargout(outs.size(), 3, "glmval");
-    requireRealData(b, "glmval", "b", 1);
-    requireRealData(x, "glmval", "X", 2);
-    const bool wantBounds = (outs.size() >= 2u);
-
-    stem::stats::GlmLink lk = stem::stats::GlmLink::Identity;
-    Value invHandle;
-    bool useCustom = false;
-    if (link.isText()) {
-        lk = parseGlmLinkName(link, "glmval", "unrecognizedLink");
-    } else if (link.isStruct() || (link.isCell() && link.numel() >= 3u)) {
-        if (link.isStruct()) {
-            if (link.hasField("Inverse")) invHandle = link.field("Inverse");
-            else if (link.hasField("inverse")) invHandle = link.field("inverse");
-            else throw Error("glmval: custom link struct needs 'Inverse'", 0, 0, "glmval", "", "numkit:glmval:badLink");
-        } else invHandle = link.cellAt(2u);
-        if (invHandle.isFuncHandle() && ctx != nullptr) useCustom = true;
-        else if (invHandle.isText()) lk = parseGlmLinkName(invHandle, "glmval", "unrecognizedLink");
-        else throw Error("glmval: bad custom link 'Inverse'", 0, 0, "glmval", "", "numkit:glmval:badLink");
-    } else throw Error("glmval: link must be name, struct, or cell", 0, 0, "glmval", "", "numkit:glmval:badLink");
-
-    bool haveStats = false;
-    Value statsVal;
-    keel::usize optIdx = 0u;
-    if (!opts.empty() && !opts[0].isText()) { haveStats = !opts[0].isEmpty(); statsVal = opts[0]; optIdx = 1u; }
-
-    keel::f64 clev = 0.95;
-    Value nv = Value::scalar(1.0, mr), offset = Value::scalar(0.0, mr);
-    bool isconst = true, simultaneous = false;
-    if (optIdx < opts.size() && opts[optIdx].isText()) {
-        bool haveConf = false, haveAlpha = false, haveSize = false, haveBinom = false;
-        parseGlmvalNvRec(opts, optIdx, clev, nv, offset, isconst, simultaneous, haveConf, haveAlpha, haveSize, haveBinom);
-        if (haveConf && haveAlpha) throw Error("glmval: cannot pass both Confidence and Alpha", 0, 0, "glmval", "", "numkit:glmval:argCombination");
-        if (haveSize && haveBinom) throw Error("glmval: cannot pass both Size and BinomialSize", 0, 0, "glmval", "", "numkit:glmval:argCombination");
-    } else {
-        if (optIdx < opts.size() && !opts[optIdx].isEmpty()) clev = opts[optIdx].toScalar();
-        if (optIdx + 1u < opts.size() && !opts[optIdx + 1u].isEmpty()) nv = opts[optIdx + 1u];
-        if (optIdx + 2u < opts.size() && !opts[optIdx + 2u].isEmpty()) offset = opts[optIdx + 2u];
-        if (optIdx + 3u < opts.size() && !opts[optIdx + 3u].isEmpty()) isconst = (lowerAscii(opts[optIdx + 3u].toString().as_ref()) == "on");
-        if (optIdx + 4u < opts.size() && !opts[optIdx + 4u].isEmpty()) simultaneous = (opts[optIdx + 4u].toScalar() != 0.0);
-    }
-
-    if (wantBounds && (!haveStats || !statsVal.isStruct()))
-        throw Error("glmval: STATS required for bounds", 0, 0, "glmval", "", "numkit:glmval:needSTATS");
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    Value xWork = x;
-    if (x.dims().rows() == 1u && x.dims().cols() > 1u && ((b.numel() == 2u && isconst) || (b.numel() == 1u && !isconst)))
-        xWork = bufToCol(x.viewDouble(scratch), mr);
-    const keel::usize rows = xWork.dims().rows(), cols = xWork.dims().cols();
-    if (!nv.isScalar() && (nv.dims().cols() != 1u || nv.numel() != rows))
-        throw Error("glmval: bad BinomialSize", 0, 0, "glmval", "", "numkit:glmval:wrongArgSizeBinomialSize");
-    if (!offset.isScalar() && (offset.dims().cols() != 1u || offset.numel() != rows))
-        throw Error("glmval: bad Offset", 0, 0, "glmval", "", "numkit:glmval:wrongArgSizeOffset");
-
-    const bool scalarBeta = (b.numel() == 1u);
-    const keel::usize wantCoef = isconst ? (cols + 1u) : cols;
-    if (!scalarBeta && b.numel() != wantCoef)
-        throw Error("glmval: length(beta) mismatch", 0, 0, "glmval", "", "numkit:glmval:shapeMismatch");
-
-    const auto bv = b.viewDouble(scratch), nvv = nv.viewDouble(scratch), offv = offset.viewDouble(scratch);
-    const auto xm = xWork.viewMatDouble(scratch);
-    stem::stats::GlmValOptions gOpts;
-    gOpts.has_constant = isconst;
-    gOpts.simultaneous = simultaneous;
-    gOpts.confidence = clev;
-    gOpts.offset = offv;
-    gOpts.binomial_size = nvv;
-
-    keel::Array<keel::f64> covBuf(scratch.allocator());
-    keel::MatRef<keel::f64> covMat;
-    if (wantBounds) {
-        covBuf.resize(wantCoef * wantCoef, 0.0);
-        if (statsVal.hasField("covb") && statsVal.field("covb").numel() == wantCoef * wantCoef) {
-            keel::copy_n(statsVal.field("covb").viewDouble(scratch).data(), wantCoef * wantCoef, covBuf.data());
-        } else if (statsVal.hasField("se") && statsVal.field("se").numel() == wantCoef) {
-            const auto se = statsVal.field("se").viewDouble(scratch);
-            const bool hasCorr = statsVal.hasField("coeffcorr") && statsVal.field("coeffcorr").numel() == wantCoef * wantCoef;
-            const keel::MatRef<keel::f64> corrMat = hasCorr
-                ? keel::MatRef<keel::f64>(statsVal.field("coeffcorr").viewDouble(scratch), wantCoef, wantCoef)
-                : keel::MatRef<keel::f64>{};
-            keel::MutMatRef<keel::f64> covMut(covBuf.as_mut_ref(), wantCoef, wantCoef);
-            if (!stem::stats::glm_covb_from_se(se, corrMat, covMut).is_ok())
-                throw Error("glmval: STATS needs 'covb' or ('se' and 'coeffcorr')", 0, 0, "glmval", "", "numkit:glmval:needSTATS");
-        } else throw Error("glmval: STATS needs 'covb' or ('se' and 'coeffcorr')", 0, 0, "glmval", "", "numkit:glmval:needSTATS");
-        covMat = keel::MatRef<keel::f64>(covBuf.as_ref(), wantCoef, wantCoef);
-        gOpts.dfe = statsVal.hasField("dfe") ? statsVal.field("dfe").toScalar() : keel::Limits<keel::f64>::infinity();
-        gOpts.estdisp = statsVal.hasField("estdisp") ? (statsVal.field("estdisp").toScalar() != 0.0) : keel::is_finite(gOpts.dfe);
-    }
-
-    const keel::usize yCols = (scalarBeta && !wantBounds) ? wantCoef : 1u;
-    Value yhat = Value::matrix(rows, yCols, ValueType::DOUBLE, mr);
-    Value dylo = (outs.size() > 1u) ? Value::matrix(rows, 1u, ValueType::DOUBLE, mr) : Value();
-    Value dyhi = (outs.size() > 2u) ? Value::matrix(rows, 1u, ValueType::DOUBLE, mr) : Value();
-    keel::MutArrayRef<keel::f64> yRef(yhat.doubleDataMut(), rows * yCols);
-    keel::MutArrayRef<keel::f64> dloRef = (outs.size() > 1u)
-        ? keel::MutArrayRef<keel::f64>(dylo.doubleDataMut(), rows) : keel::MutArrayRef<keel::f64>{};
-    keel::MutArrayRef<keel::f64> dhiRef = (outs.size() > 2u)
-        ? keel::MutArrayRef<keel::f64>(dyhi.doubleDataMut(), rows) : keel::MutArrayRef<keel::f64>{};
-
-    keel::Error err = keel::Error::ok();
-    if (useCustom) {
-        auto customInv = [&](keel::f64 eta) -> keel::f64 {
-            Value etaVal = Value::scalar(eta, mr);
-            return detail::invokeCallbackScalar(ctx, invHandle, {&etaVal, 1u}, "glmval", mr).toScalar();
-        };
-        err = stem::stats::glmval_custom(bv, xm, customInv, gOpts, covMat, yRef, dloRef, dhiRef);
-    } else {
-        err = stem::stats::glmval(bv, xm, lk, gOpts, covMat, yRef, dloRef, dhiRef);
-    }
-    if (!err.is_ok())
-        throw Error(keel::format("glmval: {}", keel::error_message(err)), 0, 0, "glmval", "", "numkit:glmval:failed");
-
-    outs[0] = keel::move(yhat);
-    if (outs.size() > 1u) outs[1] = keel::move(dylo);
-    if (outs.size() > 2u) outs[2] = keel::move(dyhi);
-}
-
-Value glmval(const Value &b, const Value &x, const Value &link, keel::ArrayRef<Value> opts,
-             PluginContext *ctx, keel::Allocator *mr)
-{
-    Value out; glmval(b, x, link, opts, ctx, {&out, 1u}, mr); return out;
-}
-
-// --- 6 & 7. lasso & lassoglm ---
-
-void lasso(const Value &x, const Value &y, const Value &lambda, keel::ArrayRef<Value> opts,
-           keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    runLassoCommon(x, y, lambda, opts, "lasso", outs, mr,
-                   [](keel::MatRef<keel::f64> xm, keel::ArrayRef<keel::f64> yv, keel::ArrayRef<keel::f64> lv,
-                      keel::f64 alpha, keel::MutMatRef<keel::f64> ob, keel::MutArrayRef<keel::f64> oi, keel::Allocator *a) {
-        return stem::stats::lasso(xm, yv, lv, alpha, ob, oi, a);
-    });
-}
-
-Value lasso(const Value &x, const Value &y, const Value &lambda, keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    Value out; lasso(x, y, lambda, opts, {&out, 1u}, mr); return out;
-}
-
-void lassoglm(const Value &x, const Value &y, const Value &distr, const Value &lambda,
-              keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    if (!distr.isText()) throw Error("lassoglm: distr must be a string", 0, 0, "lassoglm", "", "numkit:lassoglm:badDistr");
-    const keel::String ds = lowerAscii(distr.toString().as_ref());
-    stem::stats::GlmFamily fam = stem::stats::GlmFamily::Normal;
-    if (ds == "normal") fam = stem::stats::GlmFamily::Normal;
-    else if (ds == "binomial") fam = stem::stats::GlmFamily::Binomial;
-    else if (ds == "poisson") fam = stem::stats::GlmFamily::Poisson;
-    else throw Error(keel::format("lassoglm: unsupported distribution '{}'", ds), 0, 0, "lassoglm", "", "numkit:lassoglm:badDistr");
-
-    runLassoCommon(x, y, lambda, opts, "lassoglm", outs, mr,
-                   [&](keel::MatRef<keel::f64> xm, keel::ArrayRef<keel::f64> yv, keel::ArrayRef<keel::f64> lv,
-                       keel::f64 alpha, keel::MutMatRef<keel::f64> ob, keel::MutArrayRef<keel::f64> oi, keel::Allocator *a) {
-        return stem::stats::lassoglm(xm, yv, fam, lv, alpha, ob, oi, a);
-    });
-}
-
-Value lassoglm(const Value &x, const Value &y, const Value &distr, const Value &lambda,
-               keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    Value out; lassoglm(x, y, distr, lambda, opts, {&out, 1u}, mr); return out;
-}
-
-// --- 8 & 9. lscov & ridge ---
+// --- 4 & 5. lscov & ridge ---
 
 void lscov(const Value &a, const Value &b, const Value &v, const Value & /*alg*/,
            keel::MutArrayRef<Value> outs, keel::Allocator *mr)
