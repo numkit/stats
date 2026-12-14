@@ -157,6 +157,7 @@ set(STATS_SOURCES
     src/descriptive_group.cpp
     src/descriptive_group_kde.cpp
     src/descriptive_metrics.cpp
+    src/descriptive_ts_cov.cpp
     src/dist_beta_gamma_exp.cpp
     src/dist_discrete.cpp
     src/dist_extreme_radio.cpp

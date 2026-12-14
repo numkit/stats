@@ -379,16 +379,32 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 [[nodiscard]] inline ValueOut<N> partialcorr(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; partialcorr(x, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Partial correlation controlling for a subset (`R = partialcorri(Y, X, ...)`).
+/// @brief Partial correlation controlling for a subset (`[R, P] = partialcorri(Y, X, ...)`).
 /// @param y          Target matrix.
 /// @param x          Regressor matrix.
-/// @param z          Optional conditioning variables.
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param opts       Optional conditioning matrix @p Z and Name-Value options.
+/// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value partialcorri(const Value &y, const Value &x, const Value &z = Value(), keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+NUMKIT_STATS_API void partialcorri(const Value &y, const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param y          Target matrix.
+/// @param x          Regressor matrix.
+/// @param opts       Optional conditioning matrix @p Z and Name-Value options.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
+[[nodiscard]] NUMKIT_STATS_API Value partialcorri(const Value &y, const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..2`).
+/// @param y          Target matrix.
+/// @param x          Regressor matrix.
+/// @param opts       Optional conditioning matrix @p Z and Name-Value options.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> partialcorri(const Value &y, const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; partialcorri(y, x, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Canonical correlation analysis (`[A, B, r] = canoncorr(X, Y)`).
+/// @brief Canonical correlation analysis (`[A, B, r, U, V, stats] = canoncorr(X, Y)`).
 /// @param x          First multivariate sample matrix.
 /// @param y          Second multivariate sample matrix.
 /// @param outs       Output array slice determining the number of computed outputs.
@@ -401,12 +417,12 @@ NUMKIT_STATS_API void canoncorr(const Value &x, const Value &y, keel::MutArrayRe
 /// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value canoncorr(const Value &x, const Value &y, keel::Allocator *mr = nullptr);
 /// @overload
-/// @tparam N Number of requested outputs (`1..3`).
+/// @tparam N Number of requested outputs (`1..6`).
 /// @param x          First multivariate sample matrix.
 /// @param y          Second multivariate sample matrix.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 3u)
+template <keel::usize N> requires (N >= 1u && N <= 6u)
 [[nodiscard]] inline ValueOut<N> canoncorr(const Value &x, const Value &y, keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; canoncorr(x, y, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
@@ -4024,15 +4040,15 @@ NUMKIT_STATS_API void classify(const Value &sample, const Value &training, const
 /// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value classify(const Value &sample, const Value &training, const Value &group, const Value &type = Value(), const Value &prior = Value(), keel::Allocator *mr = nullptr);
 /// @overload
-/// @tparam N Number of requested outputs (`1..4`).
+/// @tparam N Number of requested outputs (`1..5`).
 /// @param sample     Test samples.
 /// @param training   Training samples.
 /// @param group      Training group labels.
-/// @param type       Discriminant type (`'linear'`, `'quadratic'`, etc.).
+/// @param type       Discriminant type (`'linear'`, `'quadratic'`, `'mahalanobis'`, etc.).
 /// @param prior      Prior probabilities (accepted).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 4u)
+template <keel::usize N> requires (N >= 1u && N <= 5u)
 [[nodiscard]] inline ValueOut<N> classify(const Value &sample, const Value &training, const Value &group, const Value &type = Value(), const Value &prior = Value(), keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; classify(sample, training, group, type, prior, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 

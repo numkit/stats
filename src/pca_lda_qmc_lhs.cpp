@@ -16,9 +16,11 @@
 
 #include <numkit/value/value_factory.hpp>
 #include <numkit/stats.hpp>
+#include <numkit/value/arg_parser.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 
 #include "stats_internal.hpp"
 
@@ -41,7 +43,7 @@ stem::stats::DiscrimType parseDiscrimType(const Value &type)
     if (type.isUnset() || type.isEmpty())
         return stem::stats::DiscrimType::Linear;
     if (!argcheck::isTextScalar(type)) {
-        throw Error("classify: unsupported type (linear|diaglinear|quadratic|diagquadratic)",
+        throw Error("classify: unsupported type (linear|diaglinear|quadratic|diagquadratic|mahalanobis)",
                     0, 0, "classify", "", "numkit:classify:type");
     }
     const keel::StringRef sr = type.asStringRef();
@@ -49,7 +51,8 @@ stem::stats::DiscrimType parseDiscrimType(const Value &type)
     if (sr.equals_ignore_ascii_case("diaglinear"))    return stem::stats::DiscrimType::DiagLinear;
     if (sr.equals_ignore_ascii_case("quadratic"))     return stem::stats::DiscrimType::Quadratic;
     if (sr.equals_ignore_ascii_case("diagquadratic")) return stem::stats::DiscrimType::DiagQuadratic;
-    throw Error("classify: unsupported type (linear|diaglinear|quadratic|diagquadratic)",
+    if (sr.equals_ignore_ascii_case("mahalanobis"))   return stem::stats::DiscrimType::Mahalanobis;
+    throw Error("classify: unsupported type (linear|diaglinear|quadratic|diagquadratic|mahalanobis)",
                 0, 0, "classify", "", "numkit:classify:type");
 }
 
@@ -60,7 +63,7 @@ stem::stats::DiscrimType parseDiscrimType(const Value &type)
 void pca(const Value &x, keel::ArrayRef<Value> opts,
          keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    keel::unused(opts);
+    argcheck::checkNargout(outs.size(), 6, "pca");
     if (outs.empty()) return;
     checkPcaShape(x, "pca");
     const keel::usize n = x.dims().rows();
@@ -69,7 +72,61 @@ void pca(const Value &x, keel::ArrayRef<Value> opts,
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::MatRef<keel::f64> xv = x.viewMatDouble(scratch);
 
-    Value coeff = Value::matrix(d, d, ValueType::DOUBLE, mr);
+    bool centered = true;
+    keel::usize numComp = 0u;
+    keel::Array<keel::f64> varWts(scratch.allocator());
+
+    static constexpr argcheck::EnumChoice<keel::i32> kAlgs[] = {{"svd", 0}, {"eig", 1}, {"als", 2}};
+    keel::i32 algChoice = 0;
+    argcheck::ArgParser ap(opts, "pca", 2u);
+    ap.unknownTag("badOption");
+    ap.parse(
+        argcheck::optCustom("Algorithm", [&](const Value &v, keel::i32 argPos, keel::StringRef fn) {
+            argcheck::detail::applyEnumChoice(algChoice, kAlgs, v, argPos, "Algorithm", fn, "badAlgorithm", false);
+        }),
+        argcheck::optCustom("NumComponents", [&](const Value &v, keel::i32 argPos, keel::StringRef fn) {
+            const keel::i32 k = argcheck::expectedPositiveInteger(
+                argcheck::expectedReal(v, argPos, "NumComponents", fn), argPos, "NumComponents", fn);
+            if (keel::as<keel::usize>(k) > d)
+                throw Error("pca: NumComponents must not exceed number of variables",
+                            0, 0, "pca", "", "numkit:pca:badNumComponents");
+            numComp = keel::as<keel::usize>(k);
+        }),
+        argcheck::optCustom("Centered", [&](const Value &v, keel::i32 argPos, keel::StringRef fn) {
+            const keel::f64 cv = argcheck::expectedReal(v, argPos, "Centered", fn);
+            centered = (cv != 0.0);
+        }),
+        argcheck::optCustom("VariableWeights", [&](const Value &v, keel::i32 argPos, keel::StringRef fn) {
+            if (v.isText()) {
+                const keel::StringRef sr = v.asStringRef();
+                if (!sr.equals_ignore_ascii_case("variance"))
+                    throw Error("pca: VariableWeights string must be 'variance'",
+                                0, 0, "pca", "", "numkit:pca:badVarWeights");
+                varWts.resize(d);
+                detail::eachIndex(d, scratch.allocator(), [&](keel::usize c) {
+                    const keel::f64 s = stem::stats::stddev(xv.col(c), false);
+                    varWts[c] = (s > 0.0) ? (1.0 / (s * s)) : 1.0;
+                });
+            } else {
+                const auto wv = v.viewDouble(scratch);
+                if (wv.size() != d)
+                    throw Error("pca: VariableWeights vector length must match columns of X",
+                                0, 0, "pca", "", "numkit:pca:badVarWeights");
+                varWts.assign(wv);
+                keel::for_each(varWts.as_ref(), [&](keel::f64 w) {
+                    if (!keel::is_finite(w) || !(w > 0.0))
+                        throw Error("pca: VariableWeights must be finite positive",
+                                    argPos, 0, fn, "", "numkit:pca:badVarWeights");
+                });
+            }
+        }),
+        argcheck::optCustom("Economy", [&](const Value &, keel::i32, keel::StringRef) {}),
+        argcheck::optCustom("Rows", [&](const Value &, keel::i32, keel::StringRef) {}),
+        argcheck::optCustom("Weights", [&](const Value &, keel::i32, keel::StringRef) {})
+    );
+
+    const keel::usize kOut = (numComp > 0u && numComp < d) ? numComp : d;
+    Value coeff = Value::matrix(d, kOut, ValueType::DOUBLE, mr);
     Value score;
     Value latent = Value::matrix(d, 1u, ValueType::DOUBLE, mr);
     Value tsq;
@@ -78,9 +135,9 @@ void pca(const Value &x, keel::ArrayRef<Value> opts,
 
     keel::MutMatRef<keel::f64> scoreRef{};
     if (outs.size() > 1u) {
-        score = Value::matrix(n, d, ValueType::DOUBLE, mr);
+        score = Value::matrix(n, kOut, ValueType::DOUBLE, mr);
         scoreRef = keel::MutMatRef<keel::f64>(
-            keel::MutArrayRef<keel::f64>(score.doubleDataMut(), n * d), n, d);
+            keel::MutArrayRef<keel::f64>(score.doubleDataMut(), n * kOut), n, kOut);
     }
     keel::MutArrayRef<keel::f64> tsqRef{};
     if (outs.size() > 3u) {
@@ -98,10 +155,14 @@ void pca(const Value &x, keel::ArrayRef<Value> opts,
         muRef = keel::MutArrayRef<keel::f64>(mu.doubleDataMut(), d);
     }
 
-    keel::discard(stem::stats::pca(
-        xv,
+    stem::stats::PcaOptions popts{};
+    popts.centered = centered;
+    popts.num_components = kOut;
+    popts.var_weights = varWts.as_ref();
+    keel::discard(stem::stats::pca_ex(
+        xv, popts,
         keel::MutMatRef<keel::f64>(
-            keel::MutArrayRef<keel::f64>(coeff.doubleDataMut(), d * d), d, d),
+            keel::MutArrayRef<keel::f64>(coeff.doubleDataMut(), d * kOut), d, kOut),
         scoreRef,
         keel::MutArrayRef<keel::f64>(latent.doubleDataMut(), d),
         tsqRef, explainedRef, muRef, scratch.allocator()));
@@ -203,7 +264,7 @@ void classify(const Value &sample, const Value &training, const Value &group,
               const Value &type, const Value &prior,
               keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    keel::unused(prior);
+    argcheck::checkNargout(outs.size(), 5, "classify");
     if (outs.empty()) return;
     const keel::usize d = training.dims().cols();
     const keel::usize ntr = training.dims().rows();
@@ -223,12 +284,30 @@ void classify(const Value &sample, const Value &training, const Value &group,
     const keel::ArrayRef<keel::f64> gv = group.viewDouble(scratch);
     const keel::MatRef<keel::f64> sv = sample.viewMatDouble(scratch);
 
-    auto ldaRes = stem::stats::lda_classify(tv, gv, sv, dtype, scratch.allocator());
+    keel::Array<keel::f64> priorBuf(scratch.allocator());
+    if (!prior.isUnset() && !prior.isEmpty()) {
+        if (prior.isText()) {
+            const keel::StringRef pr = prior.asStringRef();
+            if (pr.equals_ignore_ascii_case("uniform")) {
+                keel::Array<keel::f64> uniq(gv, scratch.allocator());
+                keel::sort(uniq);
+                const auto last = keel::unique(uniq.begin(), uniq.end(), [](keel::f64 a, keel::f64 b) { return a == b; });
+                priorBuf.assign(keel::as<keel::usize>(last - uniq.begin()), 1.0);
+            } else if (!pr.equals_ignore_ascii_case("empirical")) {
+                throw Error("classify: prior must be 'empirical', 'uniform', or a numeric vector",
+                            0, 0, "classify", "", "numkit:classify:prior");
+            }
+        } else {
+            priorBuf.assign(prior.viewDouble(scratch));
+        }
+    }
+
+    auto ldaRes = stem::stats::lda_classify(tv, gv, sv, dtype, scratch.allocator(), priorBuf.as_ref());
     if (nsamp == 0u && ldaRes.is_err() && ldaRes.error().code == keel::ErrorCode::InvalidArgument
         && ntr > 0u && d > 0u) {
         keel::Array<keel::f64> dummy(d, 0.0, scratch.allocator());
         ldaRes = stem::stats::lda_classify(
-            tv, gv, keel::MatRef<keel::f64>(dummy.as_ref(), 1u, d), dtype, scratch.allocator());
+            tv, gv, keel::MatRef<keel::f64>(dummy.as_ref(), 1u, d), dtype, scratch.allocator(), priorBuf.as_ref());
     }
     if (ldaRes.is_err() && ldaRes.error().code == keel::ErrorCode::Singular) {
         throw Error("classify: covariance is not positive definite",
@@ -252,6 +331,74 @@ void classify(const Value &sample, const Value &training, const Value &group,
     if (outs.size() > 1u) outs[1] = Value::scalar(res.train_error, mr);
     if (outs.size() > 2u) outs[2] = keel::move(postV);
     if (outs.size() > 3u) outs[3] = keel::move(logpV);
+    if (outs.size() > 4u) {
+        const keel::usize K = res.num_classes;
+        const bool isMahal = (dtype == stem::stats::DiscrimType::Mahalanobis);
+        const bool isQuad = (dtype == stem::stats::DiscrimType::Quadratic ||
+                             dtype == stem::stats::DiscrimType::DiagQuadratic || isMahal);
+        const char *typeStr = (dtype == stem::stats::DiscrimType::DiagLinear) ? "diaglinear"
+                            : (dtype == stem::stats::DiscrimType::Quadratic) ? "quadratic"
+                            : (dtype == stem::stats::DiscrimType::DiagQuadratic) ? "diagquadratic"
+                            : isMahal ? "mahalanobis" : "linear";
+        Value coeffArr = Value::structArray(K, K, mr);
+        detail::eachIndex(K * K, scratch.allocator(), [&](keel::usize idx) {
+            const keel::usize i = idx % K;
+            const keel::usize j = idx / K;
+            coeffArr.setField(idx, "type", Value::fromString(typeStr, mr));
+            if (i == j) {
+                coeffArr.setField(idx, "name1", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
+                coeffArr.setField(idx, "name2", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
+                coeffArr.setField(idx, "const", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
+                coeffArr.setField(idx, "linear", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
+                if (isQuad) coeffArr.setField(idx, "quadratic", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
+                return;
+            }
+            coeffArr.setField(idx, "name1", Value::scalar(res.class_labels[i], mr));
+            coeffArr.setField(idx, "name2", Value::scalar(res.class_labels[j], mr));
+            Value linV = Value::matrix(d, 1u, ValueType::DOUBLE, mr);
+            keel::f64 *ld = linV.doubleDataMut();
+            const keel::f64 *mui = res.class_means.data() + i * d;
+            const keel::f64 *muj = res.class_means.data() + j * d;
+            if (!isQuad) {
+                const keel::f64 *si = res.cov_inv.data();
+                detail::eachIndex(d, scratch.allocator(), [&](keel::usize r) {
+                    keel::f64 acc = 0.0;
+                    detail::eachIndex(d, scratch.allocator(), [&](keel::usize c) {
+                        acc += si[r + c * d] * (mui[c] - muj[c]);
+                    });
+                    ld[r] = acc;
+                });
+                keel::f64 dot = 0.0;
+                detail::eachIndex(d, scratch.allocator(), [&](keel::usize r) { dot += (mui[r] + muj[r]) * ld[r]; });
+                const keel::f64 cVal = -0.5 * dot + (res.class_log_prior[i] - res.class_log_prior[j]);
+                coeffArr.setField(idx, "const", Value::scalar(cVal, mr));
+                coeffArr.setField(idx, "linear", keel::move(linV));
+            } else {
+                const keel::f64 *si = res.cov_inv.data() + i * d * d;
+                const keel::f64 *sj = res.cov_inv.data() + j * d * d;
+                Value qV = Value::matrix(d, d, ValueType::DOUBLE, mr);
+                keel::f64 *qd = qV.doubleDataMut();
+                keel::f64 qform = 0.0;
+                detail::eachIndex(d, scratch.allocator(), [&](keel::usize r) {
+                    keel::f64 lval = 0.0, qi = 0.0, qj = 0.0;
+                    detail::eachIndex(d, scratch.allocator(), [&](keel::usize c) {
+                        qd[r + c * d] = -0.5 * (si[r + c * d] - sj[r + c * d]);
+                        lval += si[r + c * d] * mui[c] - sj[r + c * d] * muj[c];
+                        qi += si[r + c * d] * mui[c];
+                        qj += sj[r + c * d] * muj[c];
+                    });
+                    ld[r] = lval;
+                    qform += mui[r] * qi - muj[r] * qj;
+                });
+                const keel::f64 logTerm = isMahal ? 0.0
+                    : (-0.5 * (res.log_det_cov[i] - res.log_det_cov[j]) + (res.class_log_prior[i] - res.class_log_prior[j]));
+                coeffArr.setField(idx, "const", Value::scalar(-0.5 * qform + logTerm, mr));
+                coeffArr.setField(idx, "linear", keel::move(linV));
+                coeffArr.setField(idx, "quadratic", keel::move(qV));
+            }
+        });
+        outs[4] = keel::move(coeffArr);
+    }
 }
 
 Value classify(const Value &sample, const Value &training, const Value &group,

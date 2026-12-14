@@ -270,8 +270,8 @@ TEST_F(CorrContractTest, PartialcorrValuesAndOptions)
     EXPECT_NEAR(at("R1", 1), -0.89588471005352044, 1e-9);
     EXPECT_NEAR(at("R1", 2), 0.92309308324574424, 1e-9);
     EXPECT_NEAR(at("R1", 5), 0.99481826471109192, 1e-9);
-    // df = 5 - 1 - 2 = 2; diagonal of P1 is 1, off-diagonal is 2*tcdf(-|t|, 2).
-    EXPECT_NEAR(at("P1", 0), 1.0, 1e-12);
+    // df = 5 - 1 - 2 = 2; diagonal of P1 is 0 (or NaN), off-diagonal is 2*tcdf(-|t|, 2).
+    EXPECT_NEAR(at("P1", 0), 0.0, 1e-12);
     EXPECT_NEAR(at("P1", 1), 0.10411528994647956, 1e-9);
     // Spearman ranks before residualising; 'sp' prefix matches (P07/P08).
     engine.eval("R7 = partialcorr(X, Z, 'Type', 'spearman'); "

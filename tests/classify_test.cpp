@@ -60,10 +60,10 @@ TEST_F(ClassifyTest, DiagQuadratic)
     EXPECT_DOUBLE_EQ(evalScalar("c(3)"), 3.0);
 }
 
-TEST_F(ClassifyTest, MahalanobisRejected)
+TEST_F(ClassifyTest, Mahalanobis)
 {
-    bool threw = false;
-    try { eval("classify(sample, training, group, 'mahalanobis');"); }
-    catch (const std::exception &) { threw = true; }
-    EXPECT_TRUE(threw);
+    eval("c = classify(sample, training, group, 'mahalanobis');");
+    EXPECT_DOUBLE_EQ(evalScalar("c(1)"), 1.0);
+    EXPECT_DOUBLE_EQ(evalScalar("c(2)"), 2.0);
+    EXPECT_DOUBLE_EQ(evalScalar("c(3)"), 3.0);
 }

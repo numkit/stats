@@ -157,7 +157,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
     return stem::stats::CorrTail::Both;
 }
 
-void emitPartialResult(Value R, bool crossCorr, keel::i32 tail, keel::usize dfObs, bool wantSingle,
+void emitPartialResult(Value R, bool /*crossCorr*/, keel::i32 tail, keel::usize dfObs, bool wantSingle,
                        keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (outs.size() >= 2u) {
@@ -165,7 +165,7 @@ void emitPartialResult(Value R, bool crossCorr, keel::i32 tail, keel::usize dfOb
         Value P = Value::matrix(dx, dy, ValueType::DOUBLE, mr);
         keel::discard(stem::stats::corr_pearson_stats_matrix(
             keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(R.doubleData(), dx * dy), dx, dy),
-            {}, dfObs, 0.05, toCorrTail(tail), !crossCorr,
+            {}, dfObs, 0.05, toCorrTail(tail), false,
             keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(P.doubleDataMut(), dx * dy), dx, dy)));
         outs[1] = numkit::narrowDoubleToSingleIf(keel::move(P), wantSingle, mr);
     }
@@ -202,48 +202,6 @@ void emitPartialResult(Value R, bool crossCorr, keel::i32 tail, keel::usize dfOb
     if (muOut) *muOut = keel::move(mu);
     if (sigmaOut) *sigmaOut = keel::move(sg);
     return out;
-}
-
-template <typename KernelFn>
-void runSampleCorr(const Value &y, keel::ArrayRef<Value> opts, keel::usize baseArgIdx, const char *fn,
-                   bool twoSided, KernelFn &&kernel, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    keel::i32 numLags = -1; keel::f64 numSTD = 2.0;
-    keel::usize start = 0u;
-    if (!opts.empty() && !opts[0].isText()) {
-        if (!opts[0].isEmpty()) {
-            const keel::i32 argNum = keel::as<keel::i32>(baseArgIdx + 1u);
-            numLags = argcheck::expectedInteger(argcheck::expectedReal(opts[0], argNum, "NumLags", fn), argNum, "NumLags", fn);
-            argcheck::expectedPositive(keel::as<keel::f64>(numLags), argNum, "NumLags", fn);
-        }
-        start = 1u;
-    }
-    static constexpr keel::StringRef kNames[] = {"numlags", "numstd"};
-    argcheck::forEachNvPair(opts, start, keel::ArrayRef<const keel::StringRef>(kNames),
-                            fn, keel::format_small<64>("numkit:{}:nv", fn).as_ref(),
-                            [&](keel::usize hit, const Value &val) {
-        if (hit == 0u) {
-            const keel::i32 argNum = keel::as<keel::i32>(baseArgIdx + 2u);
-            numLags = argcheck::expectedInteger(argcheck::expectedReal(val, argNum, "NumLags", fn), argNum, "NumLags", fn);
-            argcheck::expectedPositive(keel::as<keel::f64>(numLags), argNum, "NumLags", fn);
-        } else { numSTD = val.toScalar(); }
-    });
-    const keel::usize N = y.numel();
-    const keel::usize K = (numLags >= 0) ? keel::as<keel::usize>(numLags) : keel::min<keel::usize>(20u, N >= 1u ? N - 1u : 0u);
-    const keel::usize len = twoSided ? (2u * K + 1u) : (K + 1u);
-    Value coef = Value::matrix(len, 1u, ValueType::DOUBLE, mr);
-    Value lags = Value::matrix(len, 1u, ValueType::DOUBLE, mr);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    kernel(y.viewDouble(scratch), K, keel::MutArrayRef<keel::f64>(coef.doubleDataMut(), len), scratch.allocator());
-    keel::iota(lags.doubleDataMut(), lags.doubleDataMut() + len, twoSided ? -keel::as<keel::f64>(K) : 0.0);
-    outs[0] = keel::move(coef);
-    if (outs.size() > 1u) outs[1] = keel::move(lags);
-    if (outs.size() > 2u) {
-        const keel::f64 b = (N > 0u) ? (numSTD / keel::sqrt(keel::as<keel::f64>(N))) : 0.0;
-        Value bnd = Value::matrix(2u, 1u, ValueType::DOUBLE, mr);
-        bnd.doubleDataMut()[0] = b; bnd.doubleDataMut()[1] = -b;
-        outs[2] = keel::move(bnd);
-    }
 }
 
 } // namespace
@@ -394,7 +352,7 @@ void partialcorr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
             const auto zSV = zS.viewDouble(scratch);
             const keel::i64 df = keel::as<keel::i64>(m) - keel::as<keel::i64>(stem::stats::centered_rank({zSV, m, dz}, scratch.allocator())) - 2;
             if (df < 0) { rd[idx] = keel::kNaN; if (pd) pd[idx] = keel::kNaN; return; }
-            if (!y && i == j) { rd[idx] = 1.0; if (pd) pd[idx] = 1.0; return; }
+            if (!y && i == j) { rd[idx] = 1.0; if (pd) pd[idx] = 0.0; return; }
             keel::f64 rij = 0.0;
             keel::discard(stem::stats::partialcorr_xyz(
                 keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(xS.doubleData(), m), m, 1u),
@@ -449,29 +407,131 @@ void partialcorr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
 }
 Value partialcorr(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr) { Value o; partialcorr(x, opts, {&o, 1u}, mr); return o; }
 
-Value partialcorri(const Value &Y, const Value &X, const Value &Z, keel::ArrayRef<Value>, keel::Allocator *mr)
+void partialcorri(const Value &Y, const Value &X, keel::ArrayRef<Value> opts,
+                  keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    argcheck::checkNargout(outs.size(), 2, "partialcorri");
     if (X.dims().ndim() > 2 || Y.dims().ndim() > 2)
         throw Error("partialcorri: X, Y must be 2D matrices", 0, 0, "partialcorri", "", "numkit:partialcorri:notMatrix");
     const keel::usize n = keel::as<keel::usize>(Y.dims().dim(0)), pY = keel::as<keel::usize>(Y.dims().dim(1)), pX = keel::as<keel::usize>(X.dims().dim(1));
     if (keel::as<keel::usize>(X.dims().dim(0)) != n)
         throw Error("partialcorri: rows(X) must equal rows(Y)", 0, 0, "partialcorri", "", "numkit:partialcorri:dimMismatch");
-    const bool hasZ = !Z.isUnset() && !Z.isEmpty();
-    const keel::usize pZ = hasZ ? keel::as<keel::usize>(Z.dims().dim(1)) : 0u;
-    if (hasZ && (Z.dims().ndim() > 2 || keel::as<keel::usize>(Z.dims().dim(0)) != n))
-        throw Error("partialcorri: invalid Z dimensions", 0, 0, "partialcorri", "", Z.dims().ndim() > 2 ? "numkit:partialcorri:notMatrix" : "numkit:partialcorri:dimMismatch");
-    Value Rout = Value::matrix(pY, pX, ValueType::DOUBLE, mr);
-    if (n == 0u || pY == 0u || pX == 0u) return Rout;
+
+    const Value *Z = nullptr;
+    keel::usize nvStart = 0u;
+    if (!opts.empty() && !opts[0].isText()) {
+        if (!opts[0].isEmpty()) Z = &opts[0];
+        nvStart = 1u;
+    }
+    const bool hasZ = Z != nullptr;
+    const keel::usize pZ = hasZ ? keel::as<keel::usize>(Z->dims().dim(1)) : 0u;
+    if (hasZ && (Z->dims().ndim() > 2 || keel::as<keel::usize>(Z->dims().dim(0)) != n))
+        throw Error("partialcorri: invalid Z dimensions", 0, 0, "partialcorri", "", Z->dims().ndim() > 2 ? "numkit:partialcorri:notMatrix" : "numkit:partialcorri:dimMismatch");
+
+    static constexpr keel::StringRef kRows[] = {"all", "complete", "pairwise"};
+    static constexpr keel::StringRef kTypes[] = {"pearson", "kendall", "spearman"};
+    static constexpr keel::StringRef kTails[] = {"both", "right", "left"};
+    static constexpr keel::StringRef kNv[] = {"rows", "type", "tail"};
+    keel::i32 rows = 0, ct = 0, tail = 0;
+    argcheck::forEachNvPair(opts, nvStart, keel::ArrayRef<const keel::StringRef>(kNv),
+                            "partialcorri", "numkit:partialcorri:badParamName", [&](keel::usize hit, const Value &v) {
+        if (hit == 0u) rows = parseChoice(v, kRows, "partialcorri", "numkit:partialcorri:unknownRows", "{}: Rows must be 'all', 'complete', or 'pairwise', got '{}'.");
+        else if (hit == 1u) {
+            ct = parseChoice(v, kTypes, "partialcorri", "numkit:partialcorri:unknownType", "{}: Type must be 'Pearson' or 'Spearman', got '{}'.");
+            if (ct == 1) throw Error("partialcorri: Kendall's partial rank correlation cannot be computed.", 0, 0, "partialcorri", "", "numkit:partialcorri:kendall");
+        } else tail = parseChoice(v, kTails, "partialcorri", "numkit:partialcorri:unknownTail", "{}: Tail must be 'both', 'right', or 'left', got '{}'.");
+    });
+
+    const bool wantSingle = (Y.type() == ValueType::SINGLE) || (X.type() == ValueType::SINGLE) || (Z && Z->type() == ValueType::SINGLE);
+    const bool wantP = outs.size() >= 2u;
+    if (n == 0u || pY == 0u || pX == 0u) {
+        outs[0] = Value::matrix(pY, pX, wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
+        if (wantP) outs[1] = Value::matrix(pY, pX, wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
+        return;
+    }
+
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto zv = (hasZ && pZ > 0u) ? Z.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    keel::discard(stem::stats::partialcorri({Y.viewDouble(scratch), n, pY}, {X.viewDouble(scratch), n, pX},
-                                    (hasZ && pZ > 0u) ? keel::MatRef<keel::f64>(zv, n, pZ) : keel::MatRef<keel::f64>{},
-                                    {{Rout.doubleDataMut(), pY * pX}, pY, pX}, mr));
-    return Rout;
+    Value Yw = Y, Xw = X, Zw = hasZ ? *Z : Value();
+    if (rows == 1) {
+        keel::Array<keel::u8> keep(n, keel::u8{1u}, scratch.allocator());
+        auto mark = [&](const Value &M) {
+            const keel::usize cols = keel::as<keel::usize>(M.dims().dim(1));
+            const auto mv = M.viewDouble(scratch);
+            eachIndex(n, scratch.allocator(), [&](keel::usize r) {
+                eachIndex(cols, scratch.allocator(), [&](keel::usize c) { if (keel::is_nan(mv[r + c * n])) keep[r] = 0u; });
+            });
+        };
+        mark(Yw); mark(Xw); if (hasZ) mark(Zw);
+        const keel::usize m = keel::as<keel::usize>(keel::count(keep.begin(), keep.end(), keel::u8{1u}));
+        Yw = compactMatrixByMask(Yw, keep.as_ref(), m, mr);
+        Xw = compactMatrixByMask(Xw, keep.as_ref(), m, mr);
+        if (hasZ) Zw = compactMatrixByMask(Zw, keep.as_ref(), m, mr);
+    }
+
+    const keel::usize m = keel::as<keel::usize>(Yw.dims().dim(0));
+    if (m < 2u) {
+        outs[0] = nanMat(pY, pX, wantSingle, mr);
+        if (wantP) outs[1] = nanMat(pY, pX, wantSingle, mr);
+        return;
+    }
+    if (ct == 2) {
+        Yw = rankColumnsMat(Yw, mr);
+        Xw = rankColumnsMat(Xw, mr);
+        if (hasZ) Zw = rankColumnsMat(Zw, mr);
+    }
+
+    const auto yv = Yw.viewDouble(scratch), xv = Xw.viewDouble(scratch);
+    const auto zv = (hasZ && pZ > 0u) ? Zw.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    keel::Array<keel::f64> tmpR(pX * pY, keel::kNaN, scratch.allocator());
+    keel::discard(stem::stats::partialcorri(
+        {xv, m, pX}, {yv, m, pY},
+        (hasZ && pZ > 0u) ? keel::MatRef<keel::f64>(zv, m, pZ) : keel::MatRef<keel::f64>{},
+        keel::MutMatRef<keel::f64>(tmpR.as_mut_ref(), pX, pY), scratch.allocator()));
+
+    Value Rout = Value::matrix(pY, pX, ValueType::DOUBLE, mr);
+    keel::f64 *rd = Rout.doubleDataMut();
+    eachIndex(pX, scratch.allocator(), [&](keel::usize j) {
+        eachIndex(pY, scratch.allocator(), [&](keel::usize i) { rd[i + j * pY] = tmpR[j + i * pX]; });
+    });
+
+    if (wantP) {
+        Value Pout = Value::matrix(pY, pX, ValueType::DOUBLE, mr);
+        keel::f64 *pd = Pout.doubleDataMut();
+        const keel::usize pCtrlCols = (pX > 0u ? pX - 1u : 0u) + pZ;
+        keel::Array<keel::f64> ctrlBuf(m * keel::max<keel::usize>(1u, pCtrlCols), 0.0, scratch.allocator());
+        eachIndex(pX, scratch.allocator(), [&](keel::usize j) {
+            keel::usize rnk = 0u;
+            if (pCtrlCols > 0u) {
+                keel::usize colOff = 0u;
+                eachIndex(pX, scratch.allocator(), [&](keel::usize jj) {
+                    if (jj == j) return;
+                    keel::copy_n(xv.data() + jj * m, m, ctrlBuf.data() + colOff * m);
+                    ++colOff;
+                });
+                if (hasZ && pZ > 0u) keel::copy_n(zv.data(), m * pZ, ctrlBuf.data() + colOff * m);
+                rnk = stem::stats::centered_rank({ctrlBuf.as_ref().first(m * pCtrlCols), m, pCtrlCols}, scratch.allocator());
+            }
+            const keel::i64 df = keel::as<keel::i64>(m) - keel::as<keel::i64>(rnk) - 2;
+            eachIndex(pY, scratch.allocator(), [&](keel::usize i) {
+                const keel::f64 rij = rd[i + j * pY];
+                pd[i + j * pY] = (df >= 1 && !keel::is_nan(rij))
+                    ? stem::stats::corr_pearson_pval(toCorrTail(tail), rij, keel::as<keel::usize>(df) + 2u)
+                    : keel::kNaN;
+            });
+        });
+        outs[1] = numkit::narrowDoubleToSingleIf(keel::move(Pout), wantSingle, mr);
+    }
+    outs[0] = numkit::narrowDoubleToSingleIf(keel::move(Rout), wantSingle, mr);
+}
+
+Value partialcorri(const Value &Y, const Value &X, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    Value out; partialcorri(Y, X, opts, {&out, 1u}, mr); return out;
 }
 
 void canoncorr(const Value &X, const Value &Y, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    argcheck::checkNargout(outs.size(), 6, "canoncorr");
     if (X.dims().ndim() > 2 || Y.dims().ndim() > 2)
         throw Error("canoncorr: X, Y must be 2D matrices", 0, 0, "canoncorr", "", "numkit:canoncorr:notMatrix");
     const keel::usize n = keel::as<keel::usize>(X.dims().dim(0)), p = keel::as<keel::usize>(X.dims().dim(1)), q = keel::as<keel::usize>(Y.dims().dim(1));
@@ -479,15 +539,42 @@ void canoncorr(const Value &X, const Value &Y, keel::MutArrayRef<Value> outs, ke
         throw Error("canoncorr: rows(Y) must equal rows(X)", 0, 0, "canoncorr", "", "numkit:canoncorr:dimMismatch");
     if (n < p + q) throw Error("canoncorr: insufficient observations (need n >= p + q)", 0, 0, "canoncorr", "", "numkit:canoncorr:tooFewRows");
     const keel::usize k = keel::min(p, q);
-    Value A = Value::matrix(p, k, ValueType::DOUBLE, mr), B = Value::matrix(q, k, ValueType::DOUBLE, mr), r = Value::matrix(k, 1u, ValueType::DOUBLE, mr);
+    Value A = Value::matrix(p, k, ValueType::DOUBLE, mr), B = Value::matrix(q, k, ValueType::DOUBLE, mr), r = Value::matrix(1u, k, ValueType::DOUBLE, mr);
+    Value U = (outs.size() > 3u) ? Value::matrix(n, k, ValueType::DOUBLE, mr) : Value();
+    Value V = (outs.size() > 4u) ? Value::matrix(n, k, ValueType::DOUBLE, mr) : Value();
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    stem::stats::CanonCorrStats cstats(scratch.allocator());
     if (n > 0u && k > 0u) {
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
-        keel::discard(stem::stats::canoncorr({X.viewDouble(scratch), n, p}, {Y.viewDouble(scratch), n, q},
-                                     {{A.doubleDataMut(), p * k}, p, k}, {{B.doubleDataMut(), q * k}, q, k}, {r.doubleDataMut(), k}, mr));
+        keel::MutMatRef<keel::f64> uRef = (outs.size() > 3u) ? keel::MutMatRef<keel::f64>({U.doubleDataMut(), n * k}, n, k) : keel::MutMatRef<keel::f64>{};
+        keel::MutMatRef<keel::f64> vRef = (outs.size() > 4u) ? keel::MutMatRef<keel::f64>({V.doubleDataMut(), n * k}, n, k) : keel::MutMatRef<keel::f64>{};
+        keel::discard(stem::stats::canoncorr_ex(
+            {X.viewDouble(scratch), n, p}, {Y.viewDouble(scratch), n, q},
+            {{A.doubleDataMut(), p * k}, p, k}, {{B.doubleDataMut(), q * k}, q, k}, {r.doubleDataMut(), k},
+            uRef, vRef, (outs.size() > 5u) ? &cstats : nullptr, scratch.allocator()));
     }
     outs[0] = keel::move(A);
     if (outs.size() > 1u) outs[1] = keel::move(B);
     if (outs.size() > 2u) outs[2] = keel::move(r);
+    if (outs.size() > 3u) outs[3] = keel::move(U);
+    if (outs.size() > 4u) outs[4] = keel::move(V);
+    if (outs.size() > 5u) {
+        auto toRow = [&](const keel::Array<keel::f64> &src) {
+            Value m = Value::matrix(1u, k, ValueType::DOUBLE, mr);
+            if (!src.empty()) keel::copy_n(src.data(), k, m.doubleDataMut());
+            return m;
+        };
+        Value st = Value::structure(mr);
+        st.field("Wilks") = toRow(cstats.wilks);
+        st.field("df1") = toRow(cstats.df1);
+        st.field("df2") = toRow(cstats.df2);
+        st.field("F") = toRow(cstats.f_stat);
+        st.field("pF") = toRow(cstats.p_f);
+        st.field("chisq") = toRow(cstats.chisq);
+        st.field("pChisq") = toRow(cstats.p_chisq);
+        st.field("dfe") = toRow(cstats.dfe);
+        st.field("p") = toRow(cstats.p);
+        outs[5] = keel::move(st);
+    }
 }
 Value canoncorr(const Value &X, const Value &Y, keel::Allocator *mr) { Value o; canoncorr(X, Y, {&o, 1u}, mr); return o; }
 
@@ -698,139 +785,6 @@ void tiedrank(const Value &x, const Value &tieflag, const Value &bidirectional, 
 Value tiedrank(const Value &x, const Value &tf, const Value &bd, const Value &dim, const Value &ex, keel::Allocator *mr)
 {
     Value o; tiedrank(x, tf, bd, dim, ex, {&o, 1u}, mr); return o;
-}
-
-void autocorr(const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    runSampleCorr(y, opts, 1u, "autocorr", false,
-                  [](keel::ArrayRef<keel::f64> yv, keel::usize K, keel::MutArrayRef<keel::f64> out, keel::Allocator *a) {
-                      keel::discard(stem::stats::autocorr_1d(yv, K, out, a));
-                  }, outs, mr);
-}
-Value autocorr(const Value &y, keel::ArrayRef<Value> opts, keel::Allocator *mr) { Value o; autocorr(y, opts, {&o, 1u}, mr); return o; }
-
-void crosscorr(const Value &y1, const Value &y2, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    if (y2.numel() != y1.numel())
-        throw Error("crosscorr: y1 and y2 must have the same length", 0, 0, "crosscorr", "", "numkit:crosscorr:lengthMismatch");
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto y2v = y2.viewDouble(scratch);
-    runSampleCorr(y1, opts, 2u, "crosscorr", true,
-                  [&](keel::ArrayRef<keel::f64> y1v, keel::usize K, keel::MutArrayRef<keel::f64> out, keel::Allocator *a) {
-                      keel::discard(stem::stats::crosscorr_1d(y1v, y2v, K, out, a));
-                  }, outs, mr);
-}
-Value crosscorr(const Value &y1, const Value &y2, keel::ArrayRef<Value> opts, keel::Allocator *mr) { Value o; crosscorr(y1, y2, opts, {&o, 1u}, mr); return o; }
-
-void parcorr(const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    runSampleCorr(y, opts, 1u, "parcorr", false,
-                  [](keel::ArrayRef<keel::f64> yv, keel::usize K, keel::MutArrayRef<keel::f64> out, keel::Allocator *a) {
-                      keel::discard(stem::stats::parcorr_1d(yv, K, out, a));
-                  }, outs, mr);
-}
-Value parcorr(const Value &y, keel::ArrayRef<Value> opts, keel::Allocator *mr) { Value o; parcorr(y, opts, {&o, 1u}, mr); return o; }
-
-void corrcov(const Value &c, const Value &checkflag, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    keel::unused(checkflag);
-    if (c.dims().rows() != c.dims().cols()) throw Error("corrcov: input must be a square matrix", 0, 0, "corrcov", "", "numkit:corrcov:NotSquare");
-    const keel::usize R = c.dims().rows();
-    if (R == 0u) throw Error("corrcov: input must be non-empty", 0, 0, "corrcov", "", "numkit:corrcov:Empty");
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    Value Rv = Value::matrix(R, R, ValueType::DOUBLE, mr), Sv = Value::matrix(1u, R, ValueType::DOUBLE, mr);
-    if (!stem::stats::corrcov({c.viewDouble(scratch), R, R}, {{Rv.doubleDataMut(), R * R}, R, R}, {Sv.doubleDataMut(), R}).is_ok())
-        throw Error("corrcov: negative variance on diagonal", 0, 0, "corrcov", "", "numkit:corrcov:NegativeVar");
-    outs[0] = keel::move(Rv);
-    if (outs.size() > 1u) outs[1] = keel::move(Sv);
-}
-Value corrcov(const Value &c, const Value &checkflag, keel::Allocator *mr) { Value o; corrcov(c, checkflag, {&o, 1u}, mr); return o; }
-
-void cholcov(const Value &sigma, const Value &flag, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    keel::unused(flag);
-    if (sigma.dims().rows() != sigma.dims().cols()) throw Error("cholcov: SIGMA must be square", 0, 0, "cholcov", "", "numkit:cholcov:NotSquare");
-    const keel::usize R = sigma.dims().rows();
-    if (R == 0u) { outs[0] = Value::matrix(0u, 0u, ValueType::DOUBLE, mr); if (outs.size() > 1u) outs[1] = Value::scalar(0.0, mr); return; }
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto resR = stem::stats::cholcov({sigma.viewDouble(scratch), R, R}, mr);
-    if (!resR.is_ok()) throw Error("cholcov: invalid matrix", 0, 0, "cholcov", "", "numkit:cholcov:Invalid");
-    const auto &res = *resR;
-    if (res.non_pd_count > 0u) {
-        outs[0] = Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
-        if (outs.size() > 1u) outs[1] = Value::scalar(keel::as<keel::f64>(res.non_pd_count), mr);
-        return;
-    }
-    Value T = Value::matrix(res.rows, res.cols, ValueType::DOUBLE, mr);
-    if (!res.t.empty()) keel::copy_n(res.t.data(), res.rows * res.cols, T.doubleDataMut());
-    outs[0] = keel::move(T);
-    if (outs.size() > 1u) outs[1] = Value::scalar(0.0, mr);
-}
-Value cholcov(const Value &sigma, const Value &flag, keel::Allocator *mr) { Value o; cholcov(sigma, flag, {&o, 1u}, mr); return o; }
-
-Value nearcorr(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    const auto rejectA = [&](keel::StringRef why) {
-        throw Error(keel::format("nearcorr: invalid value of 'A'. Expected A to be a symmetric matrix with unit diagonal and entries in [-1,1] of double or single class ({}).", why),
-                    0, 0, "nearcorr", "", "numkit:nearcorr:invalidInputA");
-    };
-    if (!a.isNumeric() || a.numel() == 0u || a.dims().ndim() > 2)
-        rejectA(keel::format("got a {}{}", keel::StringRef(mtypeName(a.type())), a.numel() == 0u ? " empty" : " non-matrix"));
-    if (a.type() != ValueType::DOUBLE && a.type() != ValueType::SINGLE) rejectA("integer classes are not accepted; pass double or single");
-    if (a.isComplex()) rejectA("got a complex array");
-    const keel::usize N = a.dims().rows();
-    if (a.dims().cols() != N) rejectA("the matrix is not square");
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto av = a.viewDouble(scratch);
-    eachIndex(N * N, scratch.allocator(), [&](keel::usize idx) {
-        const keel::usize i = idx % N, j = idx / N;
-        if (av[idx] < -1.0 || av[idx] > 1.0) rejectA(keel::format("entry ({},{}) is outside [-1,1]", i + 1u, j + 1u));
-        if (i < j && av[idx] != av[j + i * N]) rejectA("the matrix is not symmetric");
-        if (i == j && av[idx] != 1.0) rejectA(keel::format("diagonal entry ({},{}) is not 1", i + 1u, i + 1u));
-    });
-
-    const bool wantSingle = (a.type() == ValueType::SINGLE);
-    keel::f64 tol = 1e-6, maxIterD = 200.0;
-    keel::Array<keel::f64> wScale(scratch.allocator());
-    static constexpr keel::StringRef kNv[] = {"tolerance", "maxiterations", "method", "weights"};
-    const auto badOpt = [&](keel::StringRef why) {
-        throw Error(keel::format("nearcorr: error in optional input arguments ({}).", why), 0, 0, "nearcorr", "", "numkit:nearcorr:optionalInputError");
-    };
-    argcheck::forEachNvPair(opts, 0u, keel::ArrayRef<const keel::StringRef>(kNv),
-                            "nearcorr", "numkit:nearcorr:optionalInputError", [&](keel::usize hit, const Value &v) {
-        if (hit == 0u) {
-            if (v.type() != ValueType::DOUBLE || !v.isScalar()) badOpt("'Tolerance' must be a double scalar");
-            tol = v.toScalar(); if (!(tol > 0.0)) badOpt(keel::format("'Tolerance' must be positive, got {}", tol));
-        } else if (hit == 1u) {
-            if (v.type() != ValueType::DOUBLE || !v.isScalar()) badOpt("'MaxIterations' must be a double scalar");
-            maxIterD = v.toScalar();
-            if (!(maxIterD > 0.0) || maxIterD != keel::floor(maxIterD)) badOpt(keel::format("'MaxIterations' must be a positive integer, got {}", maxIterD));
-        } else if (hit == 2u) {
-            keel::String mv = v.toString(); mv.to_ascii_lower_in_place();
-            if (mv != "newton" && mv != "projection") badOpt(keel::format("'Method' must be 'newton' or 'projection', got '{}'", v.toString()));
-        } else {
-            if (!v.isNumeric() || v.isComplex() || v.numel() == 0u || v.dims().ndim() > 2 || (v.type() != ValueType::DOUBLE && v.type() != ValueType::SINGLE))
-                badOpt("'Weights' must be a real float vector or symmetric matrix");
-            const bool isVec = v.dims().isVector() && v.numel() == N, isMat = (v.dims().rows() == N && v.dims().cols() == N);
-            if (!isVec && !isMat) badOpt("'Weights' must be a length-N vector or N-by-N matrix");
-            const auto wv = v.viewDouble(scratch);
-            keel::for_each(wv, [&](keel::f64 wk) { if (!(wk > 0.0) || !keel::is_finite(wk)) badOpt("'Weights' entries must be finite and positive"); });
-            wScale.resize(N * N);
-            eachIndex(N * N, scratch.allocator(), [&](keel::usize idx) {
-                const keel::usize i = idx % N, j = idx / N;
-                if (isVec) wScale[idx] = keel::sqrt(wv[i] * wv[j]);
-                else { if (i < j && wv[idx] != wv[j + i * N]) badOpt("'Weights' matrix must be symmetric"); wScale[idx] = keel::sqrt(wv[idx]); }
-            });
-        }
-    });
-    if (N == 1u) return wantSingle ? Value::scalar(keel::as<keel::f32>(1.0)) : Value::scalar(1.0);
-    keel::Array<keel::f64> res(N * N, 0.0, scratch.allocator());
-    keel::discard(stem::stats::nearcorr(keel::MatRef<keel::f64>(av, N, N),
-                                wScale.empty() ? keel::MatRef<keel::f64>{} : keel::MatRef<keel::f64>(wScale.as_ref(), N, N),
-                                tol, keel::as<keel::i64>(maxIterD),
-                                keel::MutMatRef<keel::f64>(res.as_mut_ref(), N, N), scratch.allocator()));
-    return Value::fromBuffer(Dims{N, N}, res.as_ref(), wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
 }
 
 } // namespace numkit::stats

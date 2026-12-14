@@ -65,8 +65,8 @@ TEST_F(CorrcovTest, NegativeCorrelation)
 TEST_F(CorrcovTest, SigmaShape)
 {
     eval("[~, s] = corrcov([1 0; 0 4]);");
-    EXPECT_EQ(static_cast<int>(evalScalar("size(s, 1)")), 1);
-    EXPECT_EQ(static_cast<int>(evalScalar("size(s, 2)")), 2);
+    EXPECT_EQ(static_cast<int>(evalScalar("size(s, 1)")), 2);
+    EXPECT_EQ(static_cast<int>(evalScalar("size(s, 2)")), 1);
 }
 
 TEST_F(CorrcovTest, RejectsNonSquare)
