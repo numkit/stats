@@ -209,6 +209,7 @@ Value linkage(const Value &y, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 
 Value cluster(const Value &z, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
+    Value maxClustVal, cutoffVal;
     keel::i32 maxclust = -1;
     keel::f64 cutoff = -1.0;
     keel::i32 depth = 2;
@@ -219,7 +220,7 @@ Value cluster(const Value &z, keel::ArrayRef<Value> opts, keel::Allocator *mr)
             throw Error("cluster: expected a parameter name.",
                         0, 0, "cluster", "", "numkit:cluster:nvMismatch");
         }
-        cutoff = opts[0].toScalar();
+        cutoffVal = opts[0];
     } else {
         static constexpr argcheck::EnumChoice<bool> kCritChoices[] = {
             {"inconsistent", false},
@@ -229,17 +230,51 @@ Value cluster(const Value &z, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         argcheck::ArgParser ap(opts, "cluster", 2u);
         ap.unknownTag("badParamName");
         ap.parse(
-            argcheck::optInt(maxclust, "MaxClust"),
-            argcheck::optReal(cutoff, "Cutoff").allowNonFinite(),
+            argcheck::optValue(maxClustVal, "MaxClust"),
+            argcheck::optValue(cutoffVal, "Cutoff"),
             argcheck::optInt(depth, "Depth"),
             argcheck::optEnum(byDistance, "Criterion", kCritChoices).tag("badCriterion")
         );
     }
 
-    if (maxclust < 0 && cutoff < 0.0) {
+    const bool hasMaxClust = !maxClustVal.isUnset() && !maxClustVal.isEmpty();
+    const bool hasCutoff = !cutoffVal.isUnset() && !cutoffVal.isEmpty();
+    if (!hasMaxClust && !hasCutoff) {
         throw Error("cluster: one of 'MaxClust' or 'Cutoff' is required.",
                     0, 0, "cluster", "", "numkit:cluster:needOption");
     }
+
+    if (hasMaxClust && maxClustVal.numel() > 1u) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const auto mcv = maxClustVal.viewDouble(scratch);
+        const keel::usize n = z.dims().rows() + 1u;
+        const keel::usize cols = mcv.size();
+        Value out = Value::matrix(n, cols, ValueType::DOUBLE, mr);
+        keel::Array<keel::usize> cIdx(cols, 0u, scratch.allocator());
+        keel::iota(cIdx.as_mut_ref(), keel::usize{0});
+        keel::for_each(cIdx.as_ref(), [&](keel::usize j) {
+            const keel::i32 mc = argcheck::expectedInteger(mcv[j], 3, "MaxClust", "cluster");
+            Value col = clusterFromLinkage(z, mc, -1.0, byDistance, depth, mr);
+            keel::copy_n(col.doubleData(), n, out.doubleDataMut() + j * n);
+        });
+        return out;
+    }
+    if (!hasMaxClust && hasCutoff && cutoffVal.numel() > 1u) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const auto cv = cutoffVal.viewDouble(scratch);
+        const keel::usize n = z.dims().rows() + 1u;
+        const keel::usize cols = cv.size();
+        Value out = Value::matrix(n, cols, ValueType::DOUBLE, mr);
+        keel::Array<keel::usize> cIdx(cols, 0u, scratch.allocator());
+        keel::iota(cIdx.as_mut_ref(), keel::usize{0});
+        keel::for_each(cIdx.as_ref(), [&](keel::usize j) {
+            Value col = clusterFromLinkage(z, -1, cv[j], byDistance, depth, mr);
+            keel::copy_n(col.doubleData(), n, out.doubleDataMut() + j * n);
+        });
+        return out;
+    }
+    if (hasMaxClust) maxclust = argcheck::expectedInteger(argcheck::expectedReal(maxClustVal, 3, "MaxClust", "cluster"), 3, "MaxClust", "cluster");
+    if (hasCutoff) cutoff = cutoffVal.toScalar();
     return clusterFromLinkage(z, maxclust, cutoff, byDistance, depth, mr);
 }
 
@@ -428,6 +463,7 @@ void knnsearch(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     keel::i32 k = 1;
     Value metricVal = Value::fromString("euclidean", mr);
     keel::f64 p = 2.0;
+    bool includeTies = false;
     Value ignoredOpt;
 
     if (opts.size() == 1u && opts[0].isNumeric() && opts[0].isScalar()) {
@@ -440,7 +476,7 @@ void knnsearch(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
             argcheck::optReal(p, "P").alias("MinkowskiExponent").allowNonFinite(),
             argcheck::optValue(ignoredOpt, "NSMethod"),
             argcheck::optValue(ignoredOpt, "BucketSize"),
-            argcheck::optValue(ignoredOpt, "IncludeTies")
+            argcheck::optBool(includeTies, "IncludeTies")
         );
     }
     if (k < 1) {
@@ -451,6 +487,42 @@ void knnsearch(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     const keel::usize ny = y.dims().rows();
     const keel::usize ku = keel::as<keel::usize>(k);
     const keel::usize kEff = keel::min(nx, ku);
+
+    if (includeTies) {
+        Value idxCells = Value::cell(ny, 1u, mr);
+        Value dCells = Value::cell(ny, 1u, mr);
+        if (nx > 0u && ny > 0u && kEff > 0u) {
+            Value dOpts[2] = { metricVal, Value::scalar(p, mr) };
+            Value full = pdist2(x, y, keel::ArrayRef<Value>(dOpts, 2u), mr);
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            keel::Allocator *sa = scratch.allocator();
+            const keel::ArrayRef<keel::f64> fullView = full.viewDouble(scratch);
+            keel::Array<keel::usize> order(nx, 0u, sa);
+            numkit::forEachSliceAlongDim<keel::f64>(
+                full.dims(), 1, fullView,
+                [&](keel::usize q, keel::ArrayRef<keel::f64> colD) {
+                    keel::iota(order, keel::usize{0});
+                    keel::sort(order.begin(), order.end(), [&](keel::usize a, keel::usize b) {
+                        const keel::f64 da = colD[a], db = colD[b];
+                        if (da != db) return da < db;
+                        return a < b;
+                    });
+                    const keel::f64 dThresh = colD[order[kEff - 1u]];
+                    const keel::usize m = keel::as<keel::usize>(
+                        keel::find_if(order.begin() + kEff, order.end(),
+                                      [&](keel::usize ix) { return colD[ix] > dThresh; }) - order.begin());
+                    idxCells.cellAt(q) = numkit::fromIndices0Based(Dims(1u, m), keel::ArrayRef<const keel::usize>(order.data(), m), mr);
+                    Value dRow = Value::matrix(1u, m, ValueType::DOUBLE, mr);
+                    keel::transform(keel::ArrayRef<keel::usize>(order.data(), m),
+                                    [&](keel::usize ix) { return colD[ix]; },
+                                    keel::MutArrayRef<keel::f64>(dRow.doubleDataMut(), m));
+                    dCells.cellAt(q) = keel::move(dRow);
+                });
+        }
+        outs[0] = keel::move(idxCells);
+        if (outs.size() > 1u) outs[1] = keel::move(dCells);
+        return;
+    }
 
     Value idxOut = Value::matrix(ny, ku, ValueType::DOUBLE, mr);
     Value dOut = Value::matrix(ny, ku, ValueType::DOUBLE, mr);

@@ -1,8 +1,7 @@
 // src/resample.cpp
 //
 // Flat C++20 numkit::stats implementations for sampling & resampling:
-//   randsample, datasample, bootstrp, bootci, crossval, jackknife, combnk,
-//   cvpartition, training, test, repartition.
+//   randsample, datasample, bootstrp, bootci, crossval, jackknife.
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -63,80 +62,6 @@ keel::Array<keel::f64> parseWeightVector(const Value &w, keel::usize n,
         throw Error(keel::format("{}: W must contain non-negative values with at least one positive value.", fn),
                     0, 0, fn, "", badTag);
     }
-    return out;
-}
-
-stem::stats::CvPartitionKind parseCvKind(keel::StringRef typeStr, keel::StringRef fn, keel::StringRef tag)
-{
-    if (typeStr.equals_ignore_ascii_case("holdout"))        return stem::stats::CvPartitionKind::Holdout;
-    if (typeStr.equals_ignore_ascii_case("kfold"))          return stem::stats::CvPartitionKind::KFold;
-    if (typeStr.equals_ignore_ascii_case("leaveout"))       return stem::stats::CvPartitionKind::LeaveOut;
-    if (typeStr.equals_ignore_ascii_case("resubstitution")) return stem::stats::CvPartitionKind::Resubstitution;
-    throw Error(keel::format("{}: unknown partition type '{}'", fn, typeStr),
-                0, 0, fn, "", tag);
-}
-
-Value buildCvPartitionStruct(keel::StringRef typeLower, keel::usize nObs,
-                             keel::usize numTestSets, keel::ArrayRef<keel::i32> foldIds,
-                             keel::ArrayRef<keel::usize> trainSizes,
-                             keel::ArrayRef<keel::usize> testSizes,
-                             bool stratified, keel::Allocator *mr)
-{
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Allocator *sa = scratch.allocator();
-
-    keel::Array<keel::f64> foldDbl(nObs, 0.0, sa);
-    keel::transform(foldIds, [](keel::i32 id) { return keel::as<keel::f64>(id); }, foldDbl);
-
-    keel::Array<keel::f64> trDbl(numTestSets, 0.0, sa);
-    keel::transform(trainSizes, [](keel::usize s) { return keel::as<keel::f64>(s); }, trDbl);
-
-    keel::Array<keel::f64> tsDbl(numTestSets, 0.0, sa);
-    keel::transform(testSizes, [](keel::usize s) { return keel::as<keel::f64>(s); }, tsDbl);
-
-    Value c = Value::structure(mr);
-    c.field("Type") = Value::fromString(typeLower, mr);
-    c.field("NumObservations") = Value::scalar(keel::as<keel::f64>(nObs), mr);
-    c.field("NumTestSets") = Value::scalar(keel::as<keel::f64>(numTestSets), mr);
-    c.field("TrainSize") = numkit::fromBufferDouble(Dims(1u, numTestSets), trDbl.as_ref(), mr);
-    c.field("TestSize") = numkit::fromBufferDouble(Dims(1u, numTestSets), tsDbl.as_ref(), mr);
-    c.field("ImplFoldId_") = numkit::fromBufferDouble(Dims(nObs, 1u), foldDbl.as_ref(), mr);
-    c.field("IsStratified_") = Value::logicalScalar(stratified, mr);
-    return c;
-}
-
-Value cvPartitionMaskImpl(const Value &c, bool isTest, const Value &kVal,
-                          keel::StringRef fnName, keel::Allocator *mr)
-{
-    if (!c.isStruct() || !c.hasField("ImplFoldId_") || !c.hasField("Type")) {
-        throw Error(keel::format("{}: first argument must be a cvpartition object", fnName),
-                    0, 0, fnName, "", keel::format("numkit:{}:invalidPartition", fnName));
-    }
-    const keel::i32 foldIdx = (kVal.isUnset() || kVal.isEmpty())
-        ? 1
-        : argcheck::expectedInteger(
-              argcheck::expectedReal(kVal, 2, "i", fnName), 2, "i", fnName);
-
-    const Value &foldVal = c.field("ImplFoldId_");
-    const keel::usize nObs = foldVal.numel();
-    const keel::usize numTestSets = keel::as<keel::usize>(c.field("NumTestSets").toScalar());
-    if (foldIdx < 1 || keel::as<keel::usize>(foldIdx) > numTestSets) {
-        throw Error(keel::format("{}: fold index {} out of range [1, {}]", fnName, foldIdx, numTestSets),
-                    0, 0, fnName, "", keel::format("numkit:{}:badFoldIndex", fnName));
-    }
-
-    const keel::String type = c.field("Type").toString();
-    const stem::stats::CvPartitionKind kind = parseCvKind(
-        type.as_ref(), fnName, keel::format("numkit:{}:invalidPartition", fnName));
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::i32> foldIds(nObs, 0, scratch.allocator());
-    stem::stats::doubles_to_i32s(foldVal.viewDouble(scratch), foldIds.as_mut_ref());
-
-    Value out = Value::matrix(nObs, 1u, ValueType::LOGICAL, mr);
-    stem::stats::cvpartition_mask_1based(
-        foldIds.as_ref(), kind, isTest, foldIdx,
-        keel::MutArrayRef<keel::u8>(out.logicalDataMut(), nObs));
     return out;
 }
 
@@ -239,9 +164,10 @@ Value randsample(const Value &nVal, const Value &kVal, keel::ArrayRef<Value> opt
 
 // ── datasample ───────────────────────────────────────────────────────────────
 
-Value datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opts,
-                 sys::RngContext *rng, keel::Allocator *mr)
+void datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opts,
+                sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    argcheck::checkNargout(outs.size(), 2, "datasample");
     if (!kVal.isScalar() || !kVal.isNumeric()) {
         throw Error("datasample: sample size K must be a non-negative integer.",
                     0, 0, "datasample", "", "numkit:datasample:invalidK");
@@ -288,7 +214,11 @@ Value datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opt
 
     if (replace) {
         if (n == 0u) {
-            if (k == 0u) return Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+            if (k == 0u) {
+                outs[0] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+                if (outs.size() > 1u) outs[1] = Value::matrix(1u, 0u, ValueType::DOUBLE, mr);
+                return;
+            }
             throw Error("datasample: sample size K must be 0 when sampling from empty data.",
                         0, 0, "datasample", "", "numkit:datasample:emptyData");
         }
@@ -340,18 +270,29 @@ Value datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opt
                 out.stringElemSet(i, data.stringElemRef(outLin[i]));
             });
         }
-        return out;
+        outs[0] = keel::move(out);
+    } else {
+        Value out = Value::forDims(outDims, ValueType::DOUBLE, mr);
+        const keel::ArrayRef<keel::f64> xv = data.viewDouble(scratch);
+        numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
+            inDims, dimI, k, xv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel()),
+            [&](keel::usize, keel::ArrayRef<keel::f64> src, keel::MutArrayRef<keel::f64> dst) {
+                keel::transform(idx.as_ref(), [&](keel::i32 ix) {
+                    return src[keel::as<keel::usize>(ix)];
+                }, dst);
+            });
+        outs[0] = keel::move(out);
     }
+    if (outs.size() > 1u) {
+        outs[1] = numkit::fromIndices0Based(Dims(1u, k), idx.as_ref(), mr);
+    }
+}
 
-    Value out = Value::forDims(outDims, ValueType::DOUBLE, mr);
-    const keel::ArrayRef<keel::f64> xv = data.viewDouble(scratch);
-    numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-        inDims, dimI, k, xv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel()),
-        [&](keel::usize, keel::ArrayRef<keel::f64> src, keel::MutArrayRef<keel::f64> dst) {
-            keel::transform(idx.as_ref(), [&](keel::i32 ix) {
-                return src[keel::as<keel::usize>(ix)];
-            }, dst);
-        });
+Value datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opts,
+                 sys::RngContext *rng, keel::Allocator *mr)
+{
+    Value out;
+    datasample(data, kVal, opts, rng, {&out, 1u}, mr);
     return out;
 }
 
@@ -670,203 +611,6 @@ Value jackknife(const Value &jackfun, const Value &x, keel::ArrayRef<Value> opts
         keel::for_each(kSeq.as_ref(), [&](keel::usize j) { outCm[skip + j * n] = sv[j]; });
     });
     return numkit::fromBufferDouble(Dims(n, outK), outCm.as_ref(), mr);
-}
-
-// ── combnk ───────────────────────────────────────────────────────────────────
-
-Value combnk(const Value &v, const Value &kVal, keel::Allocator *mr)
-{
-    const keel::i32 k = argcheck::expectedInteger(
-        argcheck::expectedReal(kVal, 2, "k", "combnk"), 2, "k", "combnk");
-    if (k < 0) {
-        throw Error("combnk: K must be non-negative", 0, 0, "combnk", "", "numkit:combnk:badK");
-    }
-    const keel::usize ku = keel::as<keel::usize>(k);
-    const keel::usize nu = v.numel();
-    if (ku > nu) {
-        return Value::matrix(0u, ku, ValueType::DOUBLE, mr);
-    }
-
-    const keel::i64 cSigned = stem::stats::combnk_count(nu, ku);
-    if (cSigned < 0) {
-        throw Error("combnk: combination count overflows", 0, 0, "combnk", "", "numkit:combnk:overflow");
-    }
-    const keel::usize cu = keel::as<keel::usize>(cSigned);
-    Value out = Value::matrix(cu, ku, ValueType::DOUBLE, mr);
-    if (cu == 0u || ku == 0u) return out;
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::discard(stem::stats::combnk_matrix(
-        v.viewDouble(scratch), ku,
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), cu * ku), cu, ku),
-        scratch.allocator()));
-    return out;
-}
-
-// ── cvpartition / training / test / repartition ──────────────────────────────
-
-Value cvpartition(const Value &nOrGroup, const Value &method, const Value &kOrP,
-                  const Value &opt4, const Value &opt5, const Value &opt6,
-                  const Value &opt7, sys::RngContext *rng, keel::Allocator *mr)
-{
-    keel::unused(opt4);
-    keel::unused(opt5);
-    keel::unused(opt6);
-    keel::unused(opt7);
-
-    if (!method.isText()) {
-        throw Error("cvpartition: partition type must be a string",
-                    0, 0, "cvpartition", "", "numkit:cvpartition:badType");
-    }
-    const keel::String typeLower = [&]() {
-        keel::String s = method.toString();
-        s.to_ascii_lower_in_place();
-        return s;
-    }();
-    const stem::stats::CvPartitionKind kind = parseCvKind(
-        typeLower.as_ref(), "cvpartition", "numkit:cvpartition:badType");
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Allocator *sa = scratch.allocator();
-
-    keel::usize nObs = 0u;
-    bool stratified = false;
-    keel::Array<keel::i32> groupIds(sa);
-    keel::usize nGroups = 0u;
-
-    if (nOrGroup.isNumeric() && nOrGroup.isScalar()) {
-        const keel::f64 nv = nOrGroup.toScalar();
-        if (!keel::is_finite(nv) || nv < 1.0 || nv != keel::floor(nv)) {
-            throw Error("cvpartition: N must be a positive integer",
-                        0, 0, "cvpartition", "", "numkit:cvpartition:badN");
-        }
-        nObs = keel::as<keel::usize>(nv);
-    } else {
-        nObs = nOrGroup.numel();
-        if (nObs < 1u) {
-            throw Error("cvpartition: grouping vector must be nonempty",
-                        0, 0, "cvpartition", "", "numkit:cvpartition:emptyGroup");
-        }
-        stratified = true;
-        keel::Array<keel::String> keys(nObs, sa);
-        keel::Array<keel::usize> pos(nObs, 0u, sa);
-        keel::iota(pos, keel::usize{0});
-        if (nOrGroup.isNumeric() || nOrGroup.isLogical()) {
-            const keel::ArrayRef<keel::f64> vals = nOrGroup.viewDouble(scratch);
-            keel::transform(vals, [](keel::f64 v) {
-                return keel::format("{:.17g}", v);
-            }, keys);
-        } else if (nOrGroup.isString()) {
-            keel::for_each(pos, [&](keel::usize i) {
-                keys[i] = keel::String::from(nOrGroup.stringElemRef(i));
-            });
-        } else if (nOrGroup.isCell()) {
-            keel::for_each(pos, [&](keel::usize i) {
-                keys[i] = nOrGroup.cellAt(i).toString();
-            });
-        } else {
-            keel::for_each(pos, [&](keel::usize i) {
-                keys[i] = nOrGroup.toString();
-            });
-        }
-        keel::Array<keel::StringRef> uniq(nObs, sa);
-        keel::transform(keys.as_ref(), [](const keel::String &k) { return k.as_ref(); }, uniq);
-        keel::sort(uniq);
-        uniq.resize(keel::as<keel::usize>(keel::unique(uniq.begin(), uniq.end()) - uniq.begin()));
-        nGroups = uniq.size();
-        groupIds.resize(nObs);
-        keel::transform(keys.as_ref(), [&](const keel::String &k) {
-            return keel::as<keel::i32>(keel::lower_bound(uniq.as_ref(), k.as_ref()));
-        }, groupIds);
-    }
-
-    keel::f64 param = keel::Limits<keel::f64>::quiet_nan();
-    const bool hasParam = !kOrP.isUnset() && !kOrP.isEmpty();
-    if (kind == stem::stats::CvPartitionKind::Holdout && hasParam) {
-        if (!kOrP.isNumeric() || !kOrP.isScalar()) {
-            throw Error("cvpartition: Holdout parameter must be a real scalar",
-                        0, 0, "cvpartition", "", "numkit:cvpartition:badHoldout");
-        }
-        param = kOrP.toScalar();
-        if (!keel::is_finite(param) || param <= 0.0 || param >= keel::as<keel::f64>(nObs)
-            || (param >= 1.0 && param != keel::floor(param))) {
-            throw Error("cvpartition: Holdout value must be in (0, 1) or integer in [1, N-1]",
-                        0, 0, "cvpartition", "", "numkit:cvpartition:badHoldout");
-        }
-    } else if (kind == stem::stats::CvPartitionKind::KFold && hasParam) {
-        if (!kOrP.isNumeric() || !kOrP.isScalar()) {
-            throw Error("cvpartition: KFold K must be a positive integer scalar",
-                        0, 0, "cvpartition", "", "numkit:cvpartition:badKFold");
-        }
-        param = kOrP.toScalar();
-        if (!keel::is_finite(param) || param < 2.0 || param > keel::as<keel::f64>(nObs)
-            || param != keel::floor(param)) {
-            throw Error("cvpartition: KFold K must be an integer in [2, N]",
-                        0, 0, "cvpartition", "", "numkit:cvpartition:badKFold");
-        }
-    }
-
-    detail::LocalRngBridge rngBridge(rng);
-    keel::Array<keel::i32> foldIds(nObs, 0, sa);
-    keel::usize numTestSets = 1u;
-    keel::Array<keel::usize> trainSizes(sa);
-    keel::Array<keel::usize> testSizes(sa);
-    const keel::Error err = stem::stats::cvpartition_assign(
-        groupIds.as_ref(), nGroups, kind, param, rngBridge.streams(),
-        foldIds.as_mut_ref(), numTestSets, trainSizes, testSizes, sa);
-    if (err.is_err()) {
-        throw Error("cvpartition: invalid partition parameters",
-                    0, 0, "cvpartition", "", "numkit:cvpartition:badType");
-    }
-
-    return buildCvPartitionStruct(typeLower.as_ref(), nObs, numTestSets,
-                                  foldIds.as_ref(), trainSizes.as_ref(),
-                                  testSizes.as_ref(), stratified, mr);
-}
-
-Value training(const Value &c, const Value &k, keel::Allocator *mr)
-{
-    return cvPartitionMaskImpl(c, false, k, "training", mr);
-}
-
-Value test(const Value &c, const Value &k, keel::Allocator *mr)
-{
-    return cvPartitionMaskImpl(c, true, k, "test", mr);
-}
-
-Value repartition(const Value &c, sys::RngContext *rng, keel::Allocator *mr)
-{
-    if (!c.isStruct() || !c.hasField("ImplFoldId_") || !c.hasField("Type")) {
-        throw Error("repartition: argument must be a cvpartition object",
-                    0, 0, "repartition", "", "numkit:repartition:invalidPartition");
-    }
-    const keel::String type = c.field("Type").toString();
-    const stem::stats::CvPartitionKind kind = parseCvKind(
-        type.as_ref(), "repartition", "numkit:repartition:invalidPartition");
-    const Value &oldFold = c.field("ImplFoldId_");
-    const keel::usize nObs = oldFold.numel();
-    const keel::usize numTestSets = keel::as<keel::usize>(c.field("NumTestSets").toScalar());
-    const bool stratified = c.hasField("IsStratified_") && c.field("IsStratified_").toBool();
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Allocator *sa = scratch.allocator();
-
-    keel::Array<keel::i32> oldIds(nObs, 0, sa);
-    stem::stats::doubles_to_i32s(oldFold.viewDouble(scratch), oldIds.as_mut_ref());
-
-    detail::LocalRngBridge rngBridge(rng);
-    keel::Array<keel::i32> newIds(nObs, 0, sa);
-    keel::discard(stem::stats::cvpartition_repartition(
-        oldIds.as_ref(), kind, numTestSets, rngBridge.streams(), newIds.as_mut_ref(), sa));
-
-    Value out = c;
-    keel::Array<keel::f64> foldDbl(nObs, 0.0, sa);
-    keel::transform(newIds.as_ref(), [](keel::i32 id) {
-        return keel::as<keel::f64>(id);
-    }, foldDbl);
-    out.field("ImplFoldId_") = numkit::fromBufferDouble(Dims(nObs, 1u), foldDbl.as_ref(), mr);
-    out.field("IsStratified_") = Value::logicalScalar(stratified, mr);
-    return out;
 }
 
 } // namespace numkit::stats

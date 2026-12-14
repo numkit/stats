@@ -151,6 +151,7 @@ set(STATS_SOURCES
     src/cleaning_outliers.cpp
     src/cluster_dist_part.cpp
     src/cluster_hier_search.cpp
+    src/cluster_part.cpp
     src/descriptive_core.cpp
     src/descriptive_cov.cpp
     src/descriptive_corr_norm.cpp
@@ -178,6 +179,7 @@ set(STATS_SOURCES
     src/regress_glm_lasso.cpp
     src/regress_nl_lm.cpp
     src/resample.cpp
+    src/resample_cv.cpp
     src/splines.cpp
 )
 

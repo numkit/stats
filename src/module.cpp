@@ -276,7 +276,7 @@ constexpr BuiltinEntry kStatsEntries[] = {
     entryMultiOpts<"dbscan", 3u, 3u, 2u, &dbscan>(),
     entry<"linkage", &linkage, 1u>(),
     entry<"cluster", &cluster, 1u>(),
-    entry<"clusterdata", &clusterdata, 1u>(),
+    entry<"clusterdata", &clusterdata, 2u>(),
     entryMulti<"cophenet", 2u, 2u, 2u, &cophenet>(),
     entry<"inconsistent", &inconsistent, 1u>(),
     entry<"silhouette", &silhouette, 2u>(),
@@ -329,7 +329,7 @@ constexpr BuiltinEntry kStatsEntries[] = {
     entry<"fitlm", &fitlm, 1u>(),
     entry<"predict", &predict, 2u>(),
     entry<"randsample", &randsample, 2u>(),
-    entry<"datasample", &datasample, 2u>(),
+    entryMultiOptsRng<"datasample", 2u, 2u, 2u, &datasample>(),
     entryMultiOptsCtx<"bootstrp", 3u, 3u, 2u, &bootstrp>(),
     entry<"bootci", &bootci, 2u>(),
     entry<"crossval", &crossval, 2u>(),
@@ -362,6 +362,7 @@ constexpr BuiltinEntry kStatsEntries[] = {
 void install(PluginContext &ctx)
 {
     detail::registerProbDistClasses(ctx);
+    detail::registerHaltonsetClass(ctx);
     ctx.registerFunctions("stats", keel::ArrayRef<BuiltinEntry>(kStatsEntries));
 }
 

@@ -336,7 +336,7 @@ TEST_F(StatsKnownBug, ZeroArgForms)
     EXPECT_DOUBLE_EQ(evalScalar("iscell(c)"), 1.0);
     EXPECT_DOUBLE_EQ(evalScalar("numel(c) > 5"), 1.0);
     eval("h = haltonset();");
-    EXPECT_DOUBLE_EQ(evalScalar("isstruct(h) + h.dim"), 2.0);
+    EXPECT_DOUBLE_EQ(evalScalar("isa(h, 'haltonset') + h.Dimensions"), 2.0);
     eval("g = randg();");
     EXPECT_DOUBLE_EQ(evalScalar("isscalar(g)"), 1.0);
 }

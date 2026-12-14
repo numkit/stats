@@ -4993,14 +4993,33 @@ template <keel::usize N> requires (N >= 1u && N <= 4u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value randsample(const Value &n, const Value &k, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
-/// @brief Randomly sample observations (`y = datasample(data, k, ...)`).
+/// @brief Randomly sample observations (`[y, idx] = datasample(data, k, ...)`).
+/// @param data       Data array.
+/// @param k          Number of samples.
+/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
+/// @param outs       Output array slice determining the number of computed outputs.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void datasample(const Value &data, const Value &k, keel::ArrayRef<Value> opts, sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
 /// @param data       Data array.
 /// @param k          Number of samples.
 /// @param opts       Optional positional tail parameters and Name-Value options.
 /// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value datasample(const Value &data, const Value &k, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..2`).
+/// @param data       Data array.
+/// @param k          Number of samples.
+/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @param rng        Random stream context (`nullptr` to use an ephemeral stream).
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> datasample(const Value &data, const Value &k, keel::ArrayRef<Value> opts = {}, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; datasample(data, k, opts, rng, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Bootstrap statistics (`[bootstat, bootsam] = bootstrp(nboot, bootfun, d1, ...)`).
 /// @param nboot      Number of bootstrap replicates.

@@ -19,6 +19,7 @@
 #include <numkit/value/arg_parser.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/object.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 
@@ -423,35 +424,49 @@ Value haltonset(const Value &dVal, keel::ArrayRef<Value> opts, keel::Allocator *
     ap.parse(argcheck::optInt(skip, "Skip", 0.0),
              argcheck::optInt(leap, "Leap", 0.0));
 
-    Value s = Value::structure(mr);
-    s.field("kind") = Value::fromString("halton", mr);
-    s.field("dim") = Value::scalar(keel::as<keel::f64>(d), mr);
-    s.field("skip") = Value::scalar(keel::as<keel::f64>(skip), mr);
-    s.field("leap") = Value::scalar(keel::as<keel::f64>(leap), mr);
-    s.field("scramble") = Value::fromString("", mr);
-    return s;
+    keel::Allocator *objAlloc = mr ? mr : keel::default_allocator();
+    auto st = keel::make_arc_in<ObjectState>(objAlloc, objAlloc);
+    st->className = keel::String("haltonset", objAlloc);
+    st->props.put(keel::String("Dimensions", objAlloc), Value::scalar(keel::as<keel::f64>(d), objAlloc));
+    st->props.put(keel::String("Skip", objAlloc), Value::scalar(keel::as<keel::f64>(skip), objAlloc));
+    st->props.put(keel::String("Leap", objAlloc), Value::scalar(keel::as<keel::f64>(leap), objAlloc));
+    st->props.put(keel::String("ScrambleMethod", objAlloc), Value::fromString("", objAlloc));
+    return Value::object("haltonset", keel::move(st), /*isHandle=*/false, objAlloc);
 }
 
 Value net(const Value &p, const Value &nVal, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     keel::unused(opts);
-    if (!p.isStruct() || !p.hasField("kind")) {
-        throw Error("net: input must be a quasi-random stream struct",
+    keel::usize d = 0u;
+    keel::i64 skip = 0;
+    keel::i64 leap = 0;
+    bool useRR2 = false;
+    if (p.isObject() && p.objectClassName() == "haltonset") {
+        const ObjectState *st = p.objectStateConst();
+        if (!st) throw Error("net: invalid haltonset object", 0, 0, "net", "", "numkit:net:struct");
+        const Value *vd = st->props.get("Dimensions");
+        const Value *vs = st->props.get("Skip");
+        const Value *vl = st->props.get("Leap");
+        const Value *vr = st->props.get("ScrambleMethod");
+        d = vd ? keel::as<keel::usize>(vd->toScalar()) : 1u;
+        skip = vs ? keel::as<keel::i64>(vs->toScalar()) : 0;
+        leap = vl ? keel::as<keel::i64>(vl->toScalar()) : 0;
+        useRR2 = vr && vr->toString().equals_ignore_ascii_case("rr2");
+    } else if (p.isStruct() && p.hasField("kind")) {
+        if (p.field("kind").toString() != "halton")
+            throw Error("net: only halton streams supported in this release", 0, 0, "net", "", "numkit:net:kind");
+        d = keel::as<keel::usize>(p.field("dim").toScalar());
+        skip = keel::as<keel::i64>(p.field("skip").toScalar());
+        leap = keel::as<keel::i64>(p.field("leap").toScalar());
+        useRR2 = p.hasField("scramble") && p.field("scramble").toString().equals_ignore_ascii_case("rr2");
+    } else {
+        throw Error("net: input must be a quasi-random point set",
                     0, 0, "net", "", "numkit:net:struct");
-    }
-    if (p.field("kind").toString() != "halton") {
-        throw Error("net: only halton streams supported in this release",
-                    0, 0, "net", "", "numkit:net:kind");
     }
     const keel::i64 n = keel::as<keel::i64>(argcheck::expectedReal(nVal, 2, "n", "net"));
     if (n < 0) {
         throw Error("net: n must be >= 0", 0, 0, "net", "", "numkit:net:n");
     }
-    const keel::usize d = keel::as<keel::usize>(p.field("dim").toScalar());
-    const keel::i64 skip = keel::as<keel::i64>(p.field("skip").toScalar());
-    const keel::i64 leap = keel::as<keel::i64>(p.field("leap").toScalar());
-    const bool useRR2 = p.hasField("scramble")
-        && p.field("scramble").toString().equals_ignore_ascii_case("rr2");
 
     const keel::usize nu = keel::as<keel::usize>(n);
     Value x = Value::matrix(nu, d, ValueType::DOUBLE, mr);
@@ -465,17 +480,86 @@ Value net(const Value &p, const Value &nVal, keel::ArrayRef<Value> opts, keel::A
 
 Value scramble(const Value &p, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
+    const keel::String type = (!opts.empty() && opts[0].isText())
+        ? opts[0].toString()
+        : keel::String::from("RR2");
+    if (p.isObject() && p.objectClassName() == "haltonset") {
+        const ObjectState *src = p.objectStateConst();
+        if (!src) throw Error("scramble: invalid haltonset object", 0, 0, "scramble", "", "numkit:scramble:struct");
+        keel::Allocator *objAlloc = mr ? mr : keel::default_allocator();
+        auto st = keel::make_arc_in<ObjectState>(objAlloc, objAlloc);
+        st->className = keel::String("haltonset", objAlloc);
+        if (const Value *vd = src->props.get("Dimensions")) st->props.put(keel::String("Dimensions", objAlloc), *vd);
+        if (const Value *vs = src->props.get("Skip")) st->props.put(keel::String("Skip", objAlloc), *vs);
+        if (const Value *vl = src->props.get("Leap")) st->props.put(keel::String("Leap", objAlloc), *vl);
+        st->props.put(keel::String("ScrambleMethod", objAlloc), Value::fromString(type, objAlloc));
+        return Value::object("haltonset", keel::move(st), /*isHandle=*/false, objAlloc);
+    }
     if (!p.isStruct() || !p.hasField("kind")) {
         throw Error("scramble: input must be a quasi-random stream struct",
                     0, 0, "scramble", "", "numkit:scramble:struct");
     }
-    const keel::String type = (!opts.empty() && opts[0].isText())
-        ? opts[0].toString()
-        : keel::String::from("RR2");
     Value out = p;
     out.field("scramble") = Value::fromString(type, mr);
     return out;
 }
+
+namespace detail {
+
+void registerHaltonsetClass(PluginContext &ctx)
+{
+    keel::Allocator *clsAlloc = ctx.allocator() ? ctx.allocator() : keel::default_allocator();
+    BuiltinClass cls;
+    cls.name = keel::String("haltonset", clsAlloc);
+    cls.propNames.push_back(keel::String("Dimensions", clsAlloc));
+    cls.propNames.push_back(keel::String("Skip", clsAlloc));
+    cls.propNames.push_back(keel::String("Leap", clsAlloc));
+    cls.propNames.push_back(keel::String("ScrambleMethod", clsAlloc));
+    cls.construct = [](keel::ArrayRef<Value> args, CallContext &c) -> Value {
+        keel::Allocator *a = c.engine ? c.engine->allocator() : keel::default_allocator();
+        const Value dVal = args.empty() ? Value() : args[0];
+        const auto opts = (args.size() > 1u) ? args.slice(1u) : keel::ArrayRef<Value>{};
+        return haltonset(dVal, opts, a);
+    };
+    cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &) -> bool {
+        const ObjectState *st = self.objectStateConst();
+        if (!st) return false;
+        if (const Value *v = st->props.get(name)) {
+            out = *v;
+            return true;
+        }
+        return false;
+    };
+    auto mSize = [](Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
+                    keel::MutArrayRef<Value> outs, CallContext &c) {
+        if (outs.empty()) return;
+        keel::Allocator *a = c.engine ? c.engine->allocator() : keel::default_allocator();
+        const ObjectState *st = self.objectStateConst();
+        const Value *vd = st ? st->props.get("Dimensions") : nullptr;
+        const keel::f64 d = vd ? vd->toScalar() : 1.0;
+        constexpr keel::f64 kVirtualRows = 9007199254740992.0; // 2^53
+        if (!args.empty()) {
+            const keel::i32 dim = argcheck::expectedPositiveInteger(
+                argcheck::expectedReal(args[0], 2, "dim", "size"), 2, "dim", "size");
+            outs[0] = Value::scalar((dim == 1) ? kVirtualRows : ((dim == 2) ? d : 1.0), a);
+            return;
+        }
+        if (nargout <= 1u) {
+            Value s = Value::matrix(1u, 2u, ValueType::DOUBLE, a);
+            s.doubleDataMut()[0] = kVirtualRows;
+            s.doubleDataMut()[1] = d;
+            outs[0] = keel::move(s);
+            return;
+        }
+        outs[0] = Value::scalar(kVirtualRows, a);
+        if (outs.size() > 1u) outs[1] = Value::scalar(d, a);
+        if (outs.size() > 2u) keel::fill_n(outs.data() + 2u, outs.size() - 2u, Value::scalar(1.0, a));
+    };
+    cls.methods.put(keel::String::from("size"), +mSize);
+    ctx.registerClass(keel::move(cls));
+}
+
+} // namespace detail
 
 // ── lhsdesign / lhsnorm ──────────────────────────────────────────────────────
 

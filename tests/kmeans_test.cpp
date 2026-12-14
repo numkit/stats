@@ -67,11 +67,13 @@ TEST_F(KmeansTest, DistanceSqeuclideanAccepted)
     EXPECT_DOUBLE_EQ(evalScalar("numel(unique(idx))"), 3.0);
 }
 
-TEST_F(KmeansTest, DistanceCityblockRejected)
+TEST_F(KmeansTest, DistanceCityblockSupportedAndBadThrows)
 {
+    eval("[idx, C] = kmeans(X, 3, 'Distance', 'cityblock');");
+    EXPECT_DOUBLE_EQ(evalScalar("numel(unique(idx))"), 3.0);
     bool threw = false;
     try {
-        eval("kmeans(X, 3, 'Distance', 'cityblock');");
+        eval("kmeans(X, 3, 'Distance', '__bad__');");
     } catch (const std::exception &) {
         threw = true;
     }

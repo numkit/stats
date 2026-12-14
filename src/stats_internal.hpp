@@ -383,6 +383,7 @@ keel::Array<keel::f64> validateSamplePts(const Value &sp, keel::usize expectedLe
                                          const char *fn, keel::Allocator *mr);
 
 void registerProbDistClasses(PluginContext &ctx);
+void registerHaltonsetClass(PluginContext &ctx);
 
 [[nodiscard]] Value makeProbDistObject(keel::StringRef className,
                                        keel::StringRef distName,
