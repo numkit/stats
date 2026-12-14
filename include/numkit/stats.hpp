@@ -545,7 +545,7 @@ template <keel::usize N> requires (N >= 1u && N <= 3u)
 [[nodiscard]] inline ValueOut<N> prepareCurveData(const Value &x, const Value &y, const Value &w = Value(), keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; prepareCurveData(x, y, w, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
-/// @brief Reshape and remove non-finite points for surface fitting (`[xOut, yOut, zOut] = prepareSurfaceData(x, y, z[, w])`).
+/// @brief Reshape and remove non-finite points for surface fitting (`[xOut, yOut, zOut, wOut] = prepareSurfaceData(x, y, z[, w])`).
 /// @param x          First predictor coordinate array.
 /// @param y          Second predictor coordinate array.
 /// @param z          Response surface array.
@@ -562,14 +562,14 @@ NUMKIT_STATS_API void prepareSurfaceData(const Value &x, const Value &y, const V
 /// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value prepareSurfaceData(const Value &x, const Value &y, const Value &z, const Value &w = Value(), keel::Allocator *mr = nullptr);
 /// @overload
-/// @tparam N Number of requested outputs (`1..3`).
+/// @tparam N Number of requested outputs (`1..4`).
 /// @param x          First predictor coordinate array.
 /// @param y          Second predictor coordinate array.
 /// @param z          Response surface array.
 /// @param w          Optional weights.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
 /// @return Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 3u)
+template <keel::usize N> requires (N >= 1u && N <= 4u)
 [[nodiscard]] inline ValueOut<N> prepareSurfaceData(const Value &x, const Value &y, const Value &z, const Value &w = Value(), keel::Allocator *mr = nullptr)
 { Value outBuf_[N]; prepareSurfaceData(x, y, z, w, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
@@ -5168,13 +5168,30 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value aveknt(const Value &knots, const Value &k, keel::Allocator *mr = nullptr);
 
-/// @brief Augment knot sequence to boundary multiplicity @p k (`aug = augknt(knots, k[, mults])`).
+/// @brief Augment knot sequence to boundary multiplicity @p k (`[aug, addl] = augknt(knots, k[, mults])`).
+/// @param knots      Basic breakpoint or knot sequence.
+/// @param k          Spline order.
+/// @param mults      Optional interior multiplicities.
+/// @param outs       Output array slice determining the number of computed outputs.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void augknt(const Value &knots, const Value &k, const Value &mults, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
 /// @param knots      Basic breakpoint or knot sequence.
 /// @param k          Spline order.
 /// @param mults      Optional interior multiplicities.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
+/// @return Primary output @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value augknt(const Value &knots, const Value &k, const Value &mults = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..2`).
+/// @param knots      Basic breakpoint or knot sequence.
+/// @param k          Spline order.
+/// @param mults      Optional interior multiplicities.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> augknt(const Value &knots, const Value &k, const Value &mults = Value(), keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; augknt(knots, k, mults, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Convert breaks and multiplicities to knot sequence (`t = brk2knt(breaks, mults)`).
 /// @param breaks     Strictly increasing break sequence.
@@ -5240,13 +5257,61 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return Result @ref Value.
 [[nodiscard]] NUMKIT_STATS_API Value csapi(const Value &x, const Value &y, const Value &xx = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Extract parts of piecewise polynomial (`out = fnbrk(f, part, ...)`).
-/// @param f          Piecewise polynomial structure.
-/// @param part       Part selector (`'breaks'`, `'coefs'`, `'pieces'`, `'order'`, `'dim'`, `'interval'`).
-/// @param opts       Optional positional tail parameters and Name-Value options.
+/// @brief Cubic smoothing spline fit or evaluation (`[out, pOut] = csaps(x, y[, p, xx, w])`).
+/// @param x          Data sites.
+/// @param y          Data values.
+/// @param p          Optional smoothing parameter in `[0, 1]` (empty for automatic selection).
+/// @param xx         Optional evaluation sites.
+/// @param w          Optional positive observation weights.
+/// @param outs       Output array slice determining the number of computed outputs.
 /// @param mr         Memory resource for output allocations (`nullptr` for process default).
-/// @return Result @ref Value.
-[[nodiscard]] NUMKIT_STATS_API Value fnbrk(const Value &f, const Value &part, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+NUMKIT_STATS_API void csaps(const Value &x, const Value &y, const Value &p, const Value &xx, const Value &w, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x          Data sites.
+/// @param y          Data values.
+/// @param p          Optional smoothing parameter in `[0, 1]` (empty for automatic selection).
+/// @param xx         Optional evaluation sites.
+/// @param w          Optional positive observation weights.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
+[[nodiscard]] NUMKIT_STATS_API Value csaps(const Value &x, const Value &y, const Value &p = Value(), const Value &xx = Value(), const Value &w = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..2`).
+/// @param x          Data sites.
+/// @param y          Data values.
+/// @param p          Optional smoothing parameter in `[0, 1]` (empty for automatic selection).
+/// @param xx         Optional evaluation sites.
+/// @param w          Optional positive observation weights.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> csaps(const Value &x, const Value &y, const Value &p = Value(), const Value &xx = Value(), const Value &w = Value(), keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; csaps(x, y, p, xx, w, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+
+/// @brief Extract parts of piecewise polynomial (`[...] = fnbrk(f[, part, ...])`).
+/// @param f          Piecewise polynomial structure.
+/// @param part       Part selector (`'breaks'`, `'coefs'`, `'pieces'`, `'order'`, `'dim'`, `'interval'`) or piece/subinterval.
+/// @param opts       Optional additional part selectors.
+/// @param outs       Output array slice determining the number of computed outputs.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+NUMKIT_STATS_API void fnbrk(const Value &f, const Value &part, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param f          Piecewise polynomial structure.
+/// @param part       Part selector (`'breaks'`, `'coefs'`, `'pieces'`, `'order'`, `'dim'`, `'interval'`) or piece/subinterval.
+/// @param opts       Optional additional part selectors.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Primary output @ref Value.
+[[nodiscard]] NUMKIT_STATS_API Value fnbrk(const Value &f, const Value &part = Value(), keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @tparam N Number of requested outputs (`1..6`).
+/// @param f          Piecewise polynomial structure.
+/// @param part       Part selector (`'breaks'`, `'coefs'`, `'pieces'`, `'order'`, `'dim'`, `'interval'`) or piece/subinterval.
+/// @param opts       Optional additional part selectors.
+/// @param mr         Memory resource for output allocations (`nullptr` for process default).
+/// @return Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 6u)
+[[nodiscard]] inline ValueOut<N> fnbrk(const Value &f, const Value &part = Value(), keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; fnbrk(f, part, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
 
 /// @brief Linear combination of piecewise polynomials (`fn = fncmb(f1, ...)`).
 /// @param f1         First piecewise polynomial.

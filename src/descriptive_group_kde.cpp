@@ -55,18 +55,30 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
     return out;
 }
 
+[[nodiscard]] Value datastatsMetricValue(keel::f64 val, bool isSingle, keel::Allocator *mr)
+{
+    if (!isSingle) return Value::scalar(val, mr);
+    Value out = Value::matrix(1u, 1u, ValueType::SINGLE, mr);
+    out.singleDataMut()[0] = keel::as<keel::f32>(val);
+    return out;
+}
+
 [[nodiscard]] Value buildDatastatsStruct(const Value &v, keel::Allocator *mr)
 {
+    if (!v.isEmpty() && !v.dims().isVector())
+        throw Error("datastats: input must be a vector",
+                    0, 0, "datastats", "", "numkit:datastats:notVector");
+    const bool isSingle = (v.type() == ValueType::SINGLE || v.type() == ValueType::COMPLEX_SINGLE);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto st = stem::stats::datastats_1d(v.viewDouble(scratch), scratch.allocator());
     Value s = Value::structure(mr);
     s.field("num") = Value::scalar(keel::as<keel::f64>(st.count), mr);
-    s.field("max") = Value::scalar(st.max_val, mr);
-    s.field("min") = Value::scalar(st.min_val, mr);
-    s.field("mean") = Value::scalar(st.mean_val, mr);
-    s.field("median") = Value::scalar(st.median_val, mr);
-    s.field("range") = Value::scalar(st.range_val, mr);
-    s.field("std") = Value::scalar(st.std_val, mr);
+    s.field("max") = datastatsMetricValue(st.max_val, isSingle, mr);
+    s.field("min") = datastatsMetricValue(st.min_val, isSingle, mr);
+    s.field("mean") = datastatsMetricValue(st.mean_val, isSingle, mr);
+    s.field("median") = datastatsMetricValue(st.median_val, isSingle, mr);
+    s.field("range") = datastatsMetricValue(st.range_val, isSingle, mr);
+    s.field("std") = datastatsMetricValue(st.std_val, isSingle, mr);
     return s;
 }
 
@@ -404,8 +416,12 @@ Value prepareCurveData(const Value &x, const Value &y, const Value &w, keel::All
 void prepareSurfaceData(const Value &x, const Value &y, const Value &z, const Value &w,
                         keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    keel::unused(w);
     const keel::usize Nz = z.numel();
+    const bool hasW = !w.isUnset() && !w.isEmpty();
+    if (hasW && w.numel() != Nz)
+        throw Error("prepareSurfaceData: x, y, z size mismatch",
+                    0, 0, "prepareSurfaceData", "", "numkit:prepSD:size");
+
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto broadcast = [&](const Value &v) -> keel::Array<keel::f64> {
         const auto vd = v.viewDouble(scratch);
@@ -433,15 +449,21 @@ void prepareSurfaceData(const Value &x, const Value &y, const Value &z, const Va
     const keel::Array<keel::f64> xv = broadcast(x);
     const keel::Array<keel::f64> yv = broadcast(y);
     const auto zv = z.viewDouble(scratch);
+    const auto wv = hasW ? w.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
     keel::Array<keel::u8> keep(Nz, keel::u8{1u}, scratch.allocator());
     eachIndex(Nz, scratch.allocator(), [&](keel::usize i) {
-        if (!keel::is_finite(xv[i]) || !keel::is_finite(yv[i]) || !keel::is_finite(zv[i]))
+        if (!keel::is_finite(xv[i]) || !keel::is_finite(yv[i]) || !keel::is_finite(zv[i]) ||
+            (hasW && !keel::is_finite(wv[i])))
             keep[i] = 0u;
     });
     const keel::usize kept = keel::as<keel::usize>(keel::count(keep.begin(), keep.end(), keel::u8{1u}));
     outs[0] = packFiniteFiltered(xv.as_ref(), keep.as_ref(), kept, mr);
     if (outs.size() > 1u) outs[1] = packFiniteFiltered(yv.as_ref(), keep.as_ref(), kept, mr);
     if (outs.size() > 2u) outs[2] = packFiniteFiltered(zv, keep.as_ref(), kept, mr);
+    if (outs.size() > 3u) {
+        outs[3] = hasW ? packFiniteFiltered(wv, keep.as_ref(), kept, mr)
+                       : Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+    }
 }
 
 Value prepareSurfaceData(const Value &x, const Value &y, const Value &z, const Value &w, keel::Allocator *mr)

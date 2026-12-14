@@ -62,7 +62,7 @@
     "regress", "nlinfit", "nlparci", "nlpredci", "robustfit", "robustcov",
     "glmfit", "glmval", "lasso", "lassoglm", "lscov", "ridge", "fitlm", "predict",
     "classify",
-    "aveknt", "augknt", "brk2knt", "knt2brk", "ppmak", "fnval", "fnder", "fnint", "csapi", "fnbrk", "fncmb",
+    "aveknt", "augknt", "brk2knt", "knt2brk", "ppmak", "fnval", "fnder", "fnint", "csapi", "csaps", "fnbrk", "fncmb",
     "haltonset", "net", "scramble",
     "lhsdesign", "lhsnorm",
     "copulapdf", "copulacdf"
@@ -124,7 +124,7 @@
     "regress", "nlinfit", "nlparci", "nlpredci", "robustfit", "robustcov",
     "glmfit", "glmval", "lasso", "lassoglm", "lscov", "ridge", "fitlm", "predict",
     "classify",
-    "aveknt", "augknt", "brk2knt", "knt2brk", "ppmak", "fnval", "fnder", "fnint", "csapi", "fnbrk", "fncmb",
+    "aveknt", "augknt", "brk2knt", "knt2brk", "ppmak", "fnval", "fnder", "fnint", "csapi", "csaps", "fnbrk", "fncmb",
     "haltonset", "net", "scramble",
     "lhsdesign", "lhsnorm",
     "copulapdf", "copulacdf"

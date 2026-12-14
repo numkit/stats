@@ -181,6 +181,7 @@ set(STATS_SOURCES
     src/resample.cpp
     src/resample_cv.cpp
     src/splines.cpp
+    src/splines_eval.cpp
 )
 
 # Shared plugin module (single target, no intermediate *_core archive)

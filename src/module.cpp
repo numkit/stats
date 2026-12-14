@@ -51,7 +51,7 @@ constexpr BuiltinEntry kStatsEntries[] = {
     entryMultiOptsCtx<"ksdensity", 1u, 1u, 3u, &ksdensity, true>(),
     entryMultiOptsCtx<"kde", 1u, 1u, 3u, &kde, true>(),
     entryMulti<"prepareCurveData", 2u, 3u, 3u, &prepareCurveData>(),
-    entryMulti<"prepareSurfaceData", 3u, 4u, 3u, &prepareSurfaceData>(),
+    entryMulti<"prepareSurfaceData", 3u, 4u, 4u, &prepareSurfaceData>(),
     entryMultiOpts<"ecdfhist", 2u, 2u, 2u, &ecdfhist>(),
     entryMultiOpts<"normalize", 1u, 1u, 3u, &normalize>(),
     entry<"rescale", &rescale, 1u>(),
@@ -345,7 +345,7 @@ constexpr BuiltinEntry kStatsEntries[] = {
     entry<"lhsdesign", &lhsdesign, 2u>(),
     entry<"lhsnorm", &lhsnorm, 3u>(),
     entry<"aveknt", &aveknt>(),
-    entry<"augknt", &augknt, 2u>(),
+    entryMulti<"augknt", 2u, 3u, 2u, &augknt>(),
     entry<"brk2knt", &brk2knt>(),
     entryMulti<"knt2brk", 1u, 1u, 2u, &knt2brk>(),
     entry<"ppmak", &ppmak, 2u>(),
@@ -353,7 +353,8 @@ constexpr BuiltinEntry kStatsEntries[] = {
     entry<"fnder", &fnder, 1u>(),
     entry<"fnint", &fnint, 1u>(),
     entry<"csapi", &csapi, 2u>(),
-    entry<"fnbrk", &fnbrk, 2u>(),
+    entryMulti<"csaps", 2u, 5u, 2u, &csaps>(),
+    entryMultiOpts<"fnbrk", 1u, 2u, 6u, &fnbrk>(),
     entry<"fncmb", &fncmb, 1u>(),
 };
 

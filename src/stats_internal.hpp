@@ -392,4 +392,15 @@ void registerHaltonsetClass(PluginContext &ctx);
                                        keel::usize nObs,
                                        keel::Allocator *mr);
 
+[[nodiscard]] Value buildPp1D(keel::ArrayRef<keel::f64> breaks,
+                              keel::ArrayRef<keel::f64> coefsCM,
+                              keel::usize L, keel::usize K, keel::usize d,
+                              keel::Allocator *mr);
+
+[[nodiscard]] Value buildPp2D(const Value &b1, const Value &b2,
+                              keel::ArrayRef<keel::f64> coefs4D,
+                              keel::usize L1, keel::usize k1,
+                              keel::usize L2, keel::usize k2,
+                              keel::Allocator *mr);
+
 } // namespace numkit::stats::detail
