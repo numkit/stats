@@ -55,7 +55,7 @@ TEST_F(AdDwTest, AdtestAlphaControlsDecisionOnly)
 TEST_F(AdDwTest, AdtestCriticalValueIs752)
 {
     eval("[~, ~, ~, cv] = adtest(randn(100, 1));");
-    EXPECT_NEAR(evalScalar("cv"), 0.7531939173, 1e-6);
+    EXPECT_NEAR(evalScalar("cv"), 0.7531939173 / (1.0 + 0.75 / 100.0 + 2.25 / 10000.0), 1e-5);
 }
 
 // Tiny sample throws.

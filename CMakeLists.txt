@@ -167,6 +167,7 @@ set(STATS_SOURCES
     src/fit_likelihood_mle.cpp
     src/fit_parametric.cpp
     src/hypothesis_nonparam.cpp
+    src/hypothesis_normality.cpp
     src/hypothesis_param.cpp
     src/module.cpp
     src/moving.cpp

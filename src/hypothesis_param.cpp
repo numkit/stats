@@ -299,41 +299,6 @@ void parseKsOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, const char *fnN
     parseKsOptsRec(opts, idx + 1u, fnName, allowCdf, st);
 }
 
-void parseLillieAdOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, const char *fnName,
-                          const char *alphaTag, keel::f64 &alpha, keel::f64 *mctol = nullptr)
-{
-    if (idx >= opts.size()) return;
-    const Value &cur = opts[idx];
-    if (cur.isText()) {
-        const keel::String low = lowerAscii(cur.toString().as_ref());
-        if (low == "norm" || low == "normal") {
-            parseLillieAdOptsRec(opts, idx + 1u, fnName, alphaTag, alpha, mctol);
-            return;
-        }
-        if (idx + 1u >= opts.size())
-            throw Error(keel::format("{}: missing option value", fnName),
-                        0, 0, fnName, "", keel::format("numkit:{}:badOption", fnName));
-        if (low == "alpha") alpha = parseAlphaScalar(opts[idx + 1u], fnName, alphaTag);
-        else if (mctol != nullptr && low == "mctol") *mctol = opts[idx + 1u].toScalar();
-        else if (low == "distribution" || low == "distr") {
-            const keel::String dv = lowerAscii(opts[idx + 1u].toString().as_ref());
-            if (dv != "norm" && dv != "normal")
-                throw Error(keel::format("{}: unsupported distribution '{}'", fnName, dv),
-                            0, 0, fnName, "", keel::format("numkit:{}:badDist", fnName));
-        } else if (low != "mctol" && low != "asymptotic") {
-            throw Error(keel::format("{}: unrecognized option '{}'", fnName, low),
-                        0, 0, fnName, "", keel::format("numkit:{}:badOption", fnName));
-        }
-        parseLillieAdOptsRec(opts, idx + 2u, fnName, alphaTag, alpha, mctol);
-        return;
-    }
-    if (!cur.isEmpty()) {
-        if (idx == 0u) alpha = parseAlphaScalar(cur, fnName, alphaTag);
-        else if (mctol != nullptr && idx == 2u) *mctol = cur.toScalar();
-    }
-    parseLillieAdOptsRec(opts, idx + 1u, fnName, alphaTag, alpha, mctol);
-}
-
 void writeQuadOuts(keel::MutArrayRef<Value> outs, keel::Allocator *mr,
                    keel::f64 v0, keel::f64 v1, keel::f64 v2, keel::f64 v3, bool logicalH = false)
 {
@@ -679,97 +644,7 @@ Value kstest2(const Value &x1, const Value &x2, keel::ArrayRef<Value> opts, keel
     return singleOutFrom2(x1, x2, kstest2, opts, mr);
 }
 
-// --- 8, 9, 10. lillietest, jbtest, adtest ---
-
-void lillietest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    argcheck::checkNargout(outs.size(), 4, "lillietest");
-    requireRealData(x, "lillietest", "x", 1);
-    keel::f64 alpha = 0.05;
-    keel::f64 mctol = keel::Limits<keel::f64>::quiet_nan();
-    parseLillieAdOptsRec(opts, 0u, "lillietest", "alpha", alpha, &mctol);
-    if (!keel::is_nan(mctol) && (!keel::is_finite(mctol) || mctol <= 0.0 || mctol >= 1.0))
-        throw Error("lillietest: MCTol must be in (0, 1)", 0, 0, "lillietest", "", "numkit:lillietest:badMCTol");
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
-    if (keel::count_if(xv.begin(), xv.end(), [](keel::f64 v) { return keel::is_finite(v); }) < 4u)
-        throw Error("lillietest: need >= 4 finite observations", 0, 0, "lillietest", "", "numkit:lillietest:nsamples");
-
-    const auto res = stem::stats::lillietest(xv, alpha, scratch.allocator());
-    if (!res) {
-        if (res.error().code == keel::ErrorCode::Singular)
-            throw Error("lillietest: sample has zero variance", 0, 0, "lillietest", "", "numkit:lillietest:zeroVar");
-        throw Error(keel::format("lillietest: {}", keel::error_message(res.error())), 0, 0, "lillietest", "", "numkit:lillietest:failed");
-    }
-    const auto &r = res.value();
-    writeQuadOuts(outs, mr, keel::as<keel::f64>(r.h), r.p, r.kstat, r.cv);
-}
-
-Value lillietest(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    return singleOutFrom(x, lillietest, opts, mr);
-}
-
-void jbtest(const Value &x, const Value &alphaVal, const Value &mctolVal,
-            keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    argcheck::checkNargout(outs.size(), 4, "jbtest");
-    requireRealData(x, "jbtest", "x", 1);
-    const keel::f64 alpha = (alphaVal.isUnset() || alphaVal.isEmpty()) ? 0.05 : parseAlphaScalar(alphaVal, "jbtest", "alpha");
-    keel::f64 mctol = keel::Limits<keel::f64>::quiet_nan();
-    if (!mctolVal.isUnset() && !mctolVal.isEmpty()) {
-        requireRealData(mctolVal, "jbtest", "mctol", 3);
-        mctol = mctolVal.toScalar();
-        if (!keel::is_nan(mctol) && (!keel::is_finite(mctol) || mctol <= 0.0 || mctol >= 1.0))
-            throw Error("jbtest: mctol must be in (0, 1)", 0, 0, "jbtest", "", "numkit:jbtest:badMCTol");
-    }
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
-    if (keel::count_if(xv.begin(), xv.end(), [](keel::f64 v) { return !keel::is_nan(v); }) < 4u)
-        throw Error("jbtest: need >= 4 non-NaN observations", 0, 0, "jbtest", "", "numkit:jbtest:nsamples");
-    const auto res = stem::stats::jbtest(xv, alpha, mctol, scratch.allocator());
-    if (!res) throw Error(keel::format("jbtest: {}", keel::error_message(res.error())), 0, 0, "jbtest", "", "numkit:jbtest:failed");
-    const auto &r = res.value();
-    writeQuadOuts(outs, mr, keel::as<keel::f64>(r.h), r.p, r.jbstat, r.cv);
-}
-
-Value jbtest(const Value &x, const Value &alpha, const Value &mctol, keel::Allocator *mr)
-{
-    Value out;
-    jbtest(x, alpha, mctol, {&out, 1u}, mr);
-    return out;
-}
-
-void adtest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    argcheck::checkNargout(outs.size(), 4, "adtest");
-    requireRealData(x, "adtest", "x", 1);
-    keel::f64 alpha = 0.05;
-    parseLillieAdOptsRec(opts, 0u, "adtest", "badAlpha", alpha);
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
-    if (keel::count_if(xv.begin(), xv.end(), [](keel::f64 v) { return !keel::is_nan(v); }) < 4u)
-        throw Error("adtest: need >= 4 non-NaN observations", 0, 0, "adtest", "", "numkit:adtest:tooFewObs");
-
-    const auto res = stem::stats::adtest(xv, alpha, scratch.allocator());
-    if (!res) {
-        if (res.error().code == keel::ErrorCode::Singular)
-            throw Error("adtest: sample has zero variance", 0, 0, "adtest", "", "numkit:adtest:zeroVar");
-        throw Error(keel::format("adtest: {}", keel::error_message(res.error())), 0, 0, "adtest", "", "numkit:adtest:failed");
-    }
-    const auto &r = res.value();
-    writeQuadOuts(outs, mr, keel::as<keel::f64>(r.h), r.p, r.adstat, r.cv, true);
-}
-
-Value adtest(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    return singleOutFrom(x, adtest, opts, mr);
-}
-
-// --- 11 & 12. adftest & dwtest ---
+// --- 8 & 9. adftest & dwtest ---
 
 void adftest(const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
