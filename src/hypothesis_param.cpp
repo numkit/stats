@@ -175,12 +175,12 @@ void writeSliceScalar(Value &dst, keel::usize outR, keel::usize outC, keel::usiz
 {
     const keel::usize r = (outC == 1u) ? idx : 0u;
     const keel::usize c = (outC == 1u) ? 0u : idx;
-    dst.doubleDataMut()[r + c * outR] = v;
+    dst.dataMut<keel::f64>()[r + c * outR] = v;
 }
 
 void writeCiPair(Value &ci, keel::usize outR, keel::usize useDim, keel::usize idx, keel::f64 lo, keel::f64 hi)
 {
-    keel::f64 *p = ci.doubleDataMut();
+    keel::f64 *p = ci.dataMut<keel::f64>();
     if (useDim == 1u) { p[0u + idx * 2u] = lo; p[1u + idx * 2u] = hi; }
     else { p[idx] = lo; p[idx + outR] = hi; }
 }
@@ -321,7 +321,7 @@ void ttest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::f64 m0 = 0.0;
     keel::usize optStart = 0u;
-    keel::MatRef<keel::f64> xm = x.viewMatDouble(scratch);
+    keel::MatRef<keel::f64> xm = coerce::viewMatDouble(x, scratch);
     keel::Array<keel::f64> diffBuf(scratch.allocator());
 
     if (!opts.empty() && !opts[0].isText()) {
@@ -331,7 +331,7 @@ void ttest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> 
                 if (opts[0].numel() != x.numel())
                     throw Error("ttest: paired x and y must have equal length",
                                 0, 0, "ttest", "", "numkit:ttest:pairedLen");
-                const auto yv = opts[0].viewDouble(scratch);
+                const auto yv = coerce::viewDouble(opts[0], scratch);
                 diffBuf.resize(x.numel());
                 runSliceLoop(x.numel(), scratch.allocator(), [&](keel::usize i) {
                     diffBuf[i] = xm.data()[i] - yv[i];
@@ -395,8 +395,8 @@ void ttest2(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     ParamTestOpts p{};
     parseParamOptsRec(opts, 0u, "ttest2", true, p);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xm = x.viewMatDouble(scratch);
-    const auto ym = y.viewMatDouble(scratch);
+    const auto xm = coerce::viewMatDouble(x, scratch);
+    const auto ym = coerce::viewMatDouble(y, scratch);
     const bool isRow = (xm.rows() == 1u && xm.cols() > 1u) && (ym.rows() == 1u && ym.cols() > 1u);
     const keel::usize uDim = (p.dim == 0u) ? (isRow ? 2u : 1u) : p.dim;
     const keel::usize nTests = (uDim == 1u) ? xm.cols() : xm.rows();
@@ -457,7 +457,7 @@ void ztest(const Value &x, const Value &m, const Value &sigma, keel::ArrayRef<Va
     ParamTestOpts p{};
     parseParamOptsRec(opts, 0u, "ztest", false, p);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xm = x.viewMatDouble(scratch);
+    const auto xm = coerce::viewMatDouble(x, scratch);
     const keel::usize uDim = (p.dim == 0u) ? ((xm.rows() == 1u && xm.cols() > 1u) ? 2u : 1u) : p.dim;
     const keel::usize nTests = (uDim == 1u) ? xm.cols() : xm.rows();
 
@@ -502,7 +502,7 @@ void vartest(const Value &x, const Value &v, keel::ArrayRef<Value> opts,
     ParamTestOpts p{};
     parseParamOptsRec(opts, 0u, "vartest", false, p);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xm = x.viewMatDouble(scratch);
+    const auto xm = coerce::viewMatDouble(x, scratch);
     const keel::usize uDim = (p.dim == 0u) ? ((xm.rows() == 1u && xm.cols() > 1u) ? 2u : 1u) : p.dim;
     const keel::usize nTests = (uDim == 1u) ? xm.cols() : xm.rows();
 
@@ -549,8 +549,8 @@ void vartest2(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     ParamTestOpts p{};
     parseParamOptsRec(opts, 0u, "vartest2", false, p);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xm = x.viewMatDouble(scratch);
-    const auto ym = y.viewMatDouble(scratch);
+    const auto xm = coerce::viewMatDouble(x, scratch);
+    const auto ym = coerce::viewMatDouble(y, scratch);
     const bool isRow = (xm.rows() == 1u && xm.cols() > 1u) && (ym.rows() == 1u && ym.cols() > 1u);
     const keel::usize uDim = (p.dim == 0u) ? (isRow ? 2u : 1u) : p.dim;
     const keel::usize nTests = (uDim == 1u) ? xm.cols() : xm.rows();
@@ -604,13 +604,13 @@ void kstest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
     keel::ArrayRef<keel::f64> cdfX, cdfF;
     if (p.cdfVal != nullptr && !p.cdfVal->isEmpty()) {
         requireRealData(*p.cdfVal, "kstest", "CDF", 2);
-        const auto cm = p.cdfVal->viewMatDouble(scratch);
+        const auto cm = coerce::viewMatDouble(*p.cdfVal, scratch);
         if (cm.cols() != 2u || cm.rows() < 2u)
             throw Error("kstest: CDF must be M-by-2 with M >= 2", 0, 0, "kstest", "", "numkit:kstest:badCDF");
         cdfX = keel::ArrayRef<keel::f64>(cm.data(), cm.rows());
         cdfF = keel::ArrayRef<keel::f64>(cm.data() + cm.rows(), cm.rows());
     }
-    const auto res = stem::stats::kstest_1sample(x.viewDouble(scratch), cdfX, cdfF, p.alpha, p.tail, scratch.allocator());
+    const auto res = stem::stats::kstest_1sample(coerce::viewDouble(x, scratch), cdfX, cdfF, p.alpha, p.tail, scratch.allocator());
     if (!res) throw Error(keel::format("kstest: {}", keel::error_message(res.error())), 0, 0, "kstest", "", "numkit:kstest:failed");
     const auto &r = res.value();
     writeQuadOuts(outs, mr, keel::as<keel::f64>(r.h), r.p, r.ksstat, r.cv, true);
@@ -633,7 +633,7 @@ void kstest2(const Value &x1, const Value &x2, keel::ArrayRef<Value> opts,
     KsOpts p{};
     parseKsOptsRec(opts, 0u, "kstest2", false, p);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto res = stem::stats::kstest_2sample(x1.viewDouble(scratch), x2.viewDouble(scratch),
+    const auto res = stem::stats::kstest_2sample(coerce::viewDouble(x1, scratch), coerce::viewDouble(x2, scratch),
                                                  p.alpha, p.tail, scratch.allocator());
     if (!res) throw Error(keel::format("kstest2: {}", keel::error_message(res.error())), 0, 0, "kstest2", "", "numkit:kstest2:failed");
     const auto &r = res.value();
@@ -678,7 +678,7 @@ void adftest(const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value
     });
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto res = stem::stats::adftest_1d(y.viewDouble(scratch), model, lags, alpha, scratch.allocator());
+    const auto res = stem::stats::adftest_1d(coerce::viewDouble(y, scratch), model, lags, alpha, scratch.allocator());
     if (!res) {
         const char *tag = (res.error().code == keel::ErrorCode::InvalidArgument) ? "numkit:adftest:smallSample" : "numkit:adftest:singular";
         throw Error(keel::format("adftest: {}", keel::error_message(res.error())), 0, 0, "adftest", "", tag);
@@ -731,10 +731,10 @@ void dwtest(const Value &r, const Value &x, keel::ArrayRef<Value> opts,
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto rv = r.viewDouble(scratch);
+    const auto rv = coerce::viewDouble(r, scratch);
     if (!(keel::accumulate(rv.begin(), rv.end(), 0.0, [](keel::f64 a, keel::f64 v) { return a + v * v; }) > 0.0))
         throw Error("dwtest: residuals are all zero", 0, 0, "dwtest", "", "numkit:dwtest:zeroResid");
-    const auto res = stem::stats::dwtest(x.viewMatDouble(scratch), rv, exact, scratch.allocator());
+    const auto res = stem::stats::dwtest(coerce::viewMatDouble(x, scratch), rv, exact, scratch.allocator());
     if (!res) {
         const char *tag = (res.error().code == keel::ErrorCode::Singular) ? "numkit:dwtest:singular" : "numkit:dwtest:failed";
         throw Error(keel::format("dwtest: {}", keel::error_message(res.error())), 0, 0, "dwtest", "", tag);

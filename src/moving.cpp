@@ -128,7 +128,7 @@ MovPlan parseMovExtras(keel::ArrayRef<Value> opts, keel::usize start, const char
                                 0, 0, fn, "", keel::format("numkit:{}:samplePts", fn));
                 }
                 keel::ArenaTemp scratch = keel::get_scratch(alloc);
-                const keel::ArrayRef<keel::f64> spv = val.viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> spv = coerce::viewDouble(val, scratch);
                 const bool allFinite = keel::all_of(spv, [](keel::f64 v) { return keel::is_finite(v); });
                 if (!allFinite || !stem::stats::is_strictly_increasing(spv)) {
                     throw Error(keel::format("{}: 'SamplePoints' must be strictly increasing and finite", fn),
@@ -153,7 +153,7 @@ void decodeMovingWindow(const Value &k, const char *fn, MovPlan &plan,
 {
     if (k.isEmpty() || !k.isNumeric() || k.isComplex()) throwBadMovingWindow(fn);
     keel::ArenaTemp scratch = keel::get_scratch();
-    const keel::ArrayRef<keel::f64> kv = k.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> kv = coerce::viewDouble(k, scratch);
     if (plan.has_sample_points) {
         if (kv.size() == 1u) {
             const keel::f64 v = kv[0];
@@ -225,12 +225,12 @@ Value movingRunDouble(const Value &xd, stem::stats::MovingOp op, keel::i64 kb, k
                 : plan.ep;
         keel::discard(stem::stats::moving_1d(
             keel::ArrayRef<keel::f64>(&v, 1u), op, kb, kf, epEff, plan.ep_fill,
-            plan.omit_nan, normFlag, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), 1u),
+            plan.omit_nan, normFlag, keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), 1u),
             spRef, plan.sp_kb, plan.sp_kf, scratch.allocator()));
         return out;
     }
 
-    const keel::ArrayRef<keel::f64> srcRef = xd.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> srcRef = coerce::viewDouble(xd, scratch);
     if (dim > xd.dims().ndim()) {
         if (plan.has_sample_points && spRef.size() != 1u) {
             throw Error(keel::format("{}: 'SamplePoints' length must match the operating dimension length",
@@ -241,7 +241,7 @@ Value movingRunDouble(const Value &xd, stem::stats::MovingOp op, keel::i64 kb, k
             1u, kb, kf, plan.ep, spRef, plan.sp_kb, plan.sp_kf);
         if (outLen == 0u) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
         Value out = Value::forDims(xd.dims(), ValueType::DOUBLE, mr);
-        keel::f64 *dst = out.doubleDataMut();
+        keel::f64 *dst = out.dataMut<keel::f64>();
         const keel::usize n = xd.numel();
         keel::Array<keel::usize> ids(n, scratch.allocator());
         keel::iota(ids.begin(), ids.end(), keel::usize{0});
@@ -268,7 +268,7 @@ Value movingRunDouble(const Value &xd, stem::stats::MovingOp op, keel::i64 kb, k
     if (outAxisLen == 0u) return out;
 
     numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-        xd.dims(), dim, outAxisLen, srcRef, out.asMutArrayRef<keel::f64>(),
+        xd.dims(), dim, outAxisLen, srcRef, out.spanMut<keel::f64>(),
         [&](keel::usize, keel::ArrayRef<keel::f64> inSlice, keel::MutArrayRef<keel::f64> outSlice) {
             keel::discard(stem::stats::moving_1d(
                 inSlice, op, kb, kf, plan.ep, plan.ep_fill, plan.omit_nan, normFlag,
@@ -284,18 +284,18 @@ Value finalizeMovingType(const Value &outDouble, ValueType origType, bool preser
     if (preserveInt && isIntegerType(origType)) {
         if (roundInts) {
             Value rounded = Value::forDims(outDouble.dims(), ValueType::DOUBLE, mr);
-            keel::mem_copy(rounded.doubleDataMut(), outDouble.doubleData(),
+            keel::mem_copy(rounded.dataMut<keel::f64>(), outDouble.data<keel::f64>(),
                            outDouble.numel() * sizeof(keel::f64));
-            stem::stats::round_f64_inplace(rounded.asMutArrayRef<keel::f64>());
-            return fromBuffer(rounded.dims(), rounded.asArrayRef<keel::f64>(), origType, mr);
+            stem::stats::round_f64_inplace(rounded.spanMut<keel::f64>());
+            return fromBuffer(rounded.dims(), rounded.span<keel::f64>(), origType, mr);
         }
-        return fromBuffer(outDouble.dims(), outDouble.asArrayRef<keel::f64>(), origType, mr);
+        return fromBuffer(outDouble.dims(), outDouble.span<keel::f64>(), origType, mr);
     }
     if (preserveLogical && origType == ValueType::LOGICAL) {
         Value lout = Value::forDims(outDouble.dims(), ValueType::LOGICAL, mr);
-        keel::transform(outDouble.asArrayRef<keel::f64>(),
+        keel::transform(outDouble.span<keel::f64>(),
                         [](keel::f64 v) -> keel::u8 { return (v != 0.0) ? keel::u8{1} : keel::u8{0}; },
-                        keel::MutArrayRef<keel::u8>(lout.logicalDataMut(), lout.numel()));
+                        keel::MutArrayRef<keel::u8>(lout.logicalSpanMut().data(), lout.numel()));
         return lout;
     }
     return outDouble;
@@ -363,14 +363,14 @@ Value smoothGaussianRun(const Value &x, keel::i64 kb, keel::i64 kf, keel::f64 si
     const keel::i32 nd = x.dims().ndim();
     Value out = Value::forDims(x.dims(), ValueType::DOUBLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> srcRef = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> srcRef = coerce::viewDouble(x, scratch);
     if (dim > nd) {
-        keel::mem_copy(out.doubleDataMut(), srcRef.data(), x.numel() * sizeof(keel::f64));
+        keel::mem_copy(out.dataMut<keel::f64>(), srcRef.data(), x.numel() * sizeof(keel::f64));
         return out;
     }
     const keel::usize axisLen = x.dims().dim(dim - 1);
     numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-        x.dims(), dim, axisLen, srcRef, out.asMutArrayRef<keel::f64>(),
+        x.dims(), dim, axisLen, srcRef, out.spanMut<keel::f64>(),
         [&](keel::usize, keel::ArrayRef<keel::f64> s, keel::MutArrayRef<keel::f64> o) {
             keel::discard(stem::stats::smooth_gaussian(s, kb, kf, sigma, omitNan, o));
         });
@@ -386,9 +386,9 @@ Value smoothSgolayRun(const Value &x, keel::i32 frameLen, keel::i32 deg,
     const keel::i32 nd = x.dims().ndim();
     Value out = Value::forDims(x.dims(), ValueType::DOUBLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> srcRef = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> srcRef = coerce::viewDouble(x, scratch);
     if (dim > nd) {
-        keel::mem_copy(out.doubleDataMut(), srcRef.data(), x.numel() * sizeof(keel::f64));
+        keel::mem_copy(out.dataMut<keel::f64>(), srcRef.data(), x.numel() * sizeof(keel::f64));
         return out;
     }
 
@@ -405,7 +405,7 @@ Value smoothSgolayRun(const Value &x, keel::i32 frameLen, keel::i32 deg,
     }
     const keel::usize fu = keel::as<keel::usize>(fe);
     numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-        x.dims(), dim, axisLen, srcRef, out.asMutArrayRef<keel::f64>(),
+        x.dims(), dim, axisLen, srcRef, out.spanMut<keel::f64>(),
         [&](keel::usize, keel::ArrayRef<keel::f64> s, keel::MutArrayRef<keel::f64> o) {
             if (fe < deg + 1 || s.size() < fu || bMat.empty()) {
                 keel::mem_copy(o.data(), s.data(), s.size() * sizeof(keel::f64));
@@ -425,16 +425,16 @@ Value smoothLocalRegRun(const Value &x, keel::i32 frameLen, keel::i32 deg,
     const keel::i32 nd = x.dims().ndim();
     Value out = Value::forDims(x.dims(), ValueType::DOUBLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> srcRef = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> srcRef = coerce::viewDouble(x, scratch);
     if (dim > nd) {
-        keel::mem_copy(out.doubleDataMut(), srcRef.data(), x.numel() * sizeof(keel::f64));
+        keel::mem_copy(out.dataMut<keel::f64>(), srcRef.data(), x.numel() * sizeof(keel::f64));
         return out;
     }
 
     const keel::usize axisLen = x.dims().dim(dim - 1);
     const keel::i32 fe = keel::clamp<keel::i32>(frameLen, 1, keel::as<keel::i32>(axisLen));
     numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-        x.dims(), dim, axisLen, srcRef, out.asMutArrayRef<keel::f64>(),
+        x.dims(), dim, axisLen, srcRef, out.spanMut<keel::f64>(),
         [&](keel::usize, keel::ArrayRef<keel::f64> s, keel::MutArrayRef<keel::f64> o) {
             if (s.size() < keel::as<keel::usize>(fe) || fe < 2) {
                 keel::mem_copy(o.data(), s.data(), s.size() * sizeof(keel::f64));
@@ -460,14 +460,14 @@ Value movmean(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::
         Value re = Value::forDims(a.dims(), ValueType::DOUBLE, mr);
         Value im = Value::forDims(a.dims(), ValueType::DOUBLE, mr);
         if (n > 0u) {
-            keel::vmath::unpack_complex(a.viewComplex(scratch).data(), re.doubleDataMut(), im.doubleDataMut(), n);
+            keel::vmath::unpack_complex(coerce::viewComplex(a, scratch).data(), re.dataMut<keel::f64>(), im.dataMut<keel::f64>(), n);
         }
         Value outRe = movmeanReal(re, k, plan, kb, kf, mr);
         Value outIm = movmeanReal(im, k, plan, kb, kf, mr);
         Value out = Value::forDims(outRe.dims(), ValueType::COMPLEX, mr);
         if (out.numel() > 0u) {
-            keel::vmath::pack_complex(outRe.doubleData(), outIm.doubleData(),
-                                      out.complexDataMut(), out.numel());
+            keel::vmath::pack_complex(outRe.data<keel::f64>(), outIm.data<keel::f64>(),
+                                      out.dataMut<keel::c64>(), out.numel());
         }
         return numkit::narrowDoubleToSingleIf(keel::move(out), a.type() == ValueType::COMPLEX_SINGLE, mr);
     }
@@ -543,7 +543,7 @@ Value movstd(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::A
     const Value xd = realViewDouble(a, "movstd", mr);
     Value out = movingRunDouble(xd, stem::stats::MovingOp::Var, kb, kf, normFlag, plan, mr);
     if (out.numel() > 0u) {
-        keel::vmath::sqrt(out.doubleData(), out.doubleDataMut(), out.numel());
+        keel::vmath::sqrt(out.data<keel::f64>(), out.dataMut<keel::f64>(), out.numel());
     }
     return (ot == ValueType::SINGLE) ? numkit::narrowDoubleToSingle(out, mr) : out;
 }
@@ -561,7 +561,7 @@ keel::i32 autoSmoothWindow(const Value &xd, keel::i32 dim, keel::f64 sf, keel::A
     if (n <= 1u || sf == 0.0) return 1;
 
     keel::ArenaTemp scratch = keel::get_scratch(alloc);
-    const keel::ArrayRef<keel::f64> src = xd.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> src = coerce::viewDouble(xd, scratch);
     keel::usize turnTotal = 0u;
     keel::usize validSlices = 0u;
     keel::Array<keel::usize> ids(n, scratch.allocator());
@@ -689,8 +689,8 @@ void smoothdata(const Value &a, keel::ArrayRef<Value> opts,
             Value re = Value::forDims(a.dims(), ValueType::DOUBLE, scratch.allocator());
             Value im = Value::forDims(a.dims(), ValueType::DOUBLE, scratch.allocator());
             if (n > 0u) {
-                keel::vmath::unpack_complex(a.viewComplex(scratch).data(),
-                                            re.doubleDataMut(), im.doubleDataMut(), n);
+                keel::vmath::unpack_complex(coerce::viewComplex(a, scratch).data(),
+                                            re.dataMut<keel::f64>(), im.dataMut<keel::f64>(), n);
             }
             keel::discard(im);
             k = autoSmoothWindow(re, d, sf, scratch.allocator());
@@ -771,14 +771,14 @@ void hampel(const Value &x, const Value &k, const Value &nsigma,
 
     if (n > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> srcRef = xd.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> srcRef = coerce::viewDouble(xd, scratch);
         auto runSlice = [&](keel::usize offset, keel::usize len) {
             keel::discard(stem::stats::hampel_1d(
                 keel::ArrayRef<keel::f64>(srcRef.data() + offset, len), ki, nsigmas,
-                keel::MutArrayRef<keel::f64>(y.doubleDataMut() + offset, len),
-                (outs.size() >= 2u) ? keel::MutArrayRef<keel::u8>(imask.logicalDataMut() + offset, len) : keel::MutArrayRef<keel::u8>{},
-                (outs.size() >= 3u) ? keel::MutArrayRef<keel::f64>(xmed.doubleDataMut() + offset, len) : keel::MutArrayRef<keel::f64>{},
-                (outs.size() >= 4u) ? keel::MutArrayRef<keel::f64>(xsig.doubleDataMut() + offset, len) : keel::MutArrayRef<keel::f64>{},
+                keel::MutArrayRef<keel::f64>(y.dataMut<keel::f64>() + offset, len),
+                (outs.size() >= 2u) ? keel::MutArrayRef<keel::u8>(imask.logicalSpanMut().data() + offset, len) : keel::MutArrayRef<keel::u8>{},
+                (outs.size() >= 3u) ? keel::MutArrayRef<keel::f64>(xmed.dataMut<keel::f64>() + offset, len) : keel::MutArrayRef<keel::f64>{},
+                (outs.size() >= 4u) ? keel::MutArrayRef<keel::f64>(xsig.dataMut<keel::f64>() + offset, len) : keel::MutArrayRef<keel::f64>{},
                 scratch.allocator()));
         };
         if (xd.dims().isVector() || xd.isScalar()) {

@@ -178,7 +178,7 @@ void extractGroupIndex(const Value &s,
                     if (st.size() > maxLen) maxLen = st.size();
                 });
                 Value cm = Value::matrix(names.size(), maxLen, ValueType::CHAR, mr);
-                char *dst = cm.charDataMut();
+                char *dst = cm.dataMut<char>();
                 const keel::usize K = names.size();
                 keel::fill_n(dst, K * maxLen, ' ');
                 eachIndex(K, scratchAlloc, [&](keel::usize r) {
@@ -195,7 +195,7 @@ void extractGroupIndex(const Value &s,
 
     const ValueType ot = s.type();
     keel::ArenaTemp innerScratch = keel::get_scratch(scratchAlloc);
-    const auto sv = s.viewDouble(innerScratch);
+    const auto sv = coerce::viewDouble(s, innerScratch);
     keel::Array<keel::f64> uniq(scratchAlloc);
     keel::discard(stem::stats::sorted_unique_finite(sv, uniq, scratchAlloc));
     names.reserve(uniq.size());
@@ -209,10 +209,10 @@ void extractGroupIndex(const Value &s,
                     g.as_mut_ref());
     if (glOut) {
         Value col = Value::matrix(uniq.size(), 1u, ValueType::DOUBLE, mr);
-        if (!uniq.empty()) keel::copy_n(uniq.data(), uniq.size(), col.doubleDataMut());
+        if (!uniq.empty()) keel::copy_n(uniq.data(), uniq.size(), col.dataMut<keel::f64>());
         if (ot == ValueType::LOGICAL) {
             Value lv = Value::matrix(uniq.size(), 1u, ValueType::LOGICAL, mr);
-            keel::u8 *ld = lv.logicalDataMut();
+            keel::u8 *ld = lv.logicalSpanMut().data();
             eachIndex(uniq.size(), scratchAlloc, [&](keel::usize i) {
                 ld[i] = (uniq[i] != 0.0) ? keel::u8{1} : keel::u8{0};
             });
@@ -330,7 +330,7 @@ Value tabulate(const Value &x, keel::Allocator *mr)
     }
 
     if (x.numel() == 0u) return Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
-    const auto xv = x.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
     keel::Array<keel::f64> v(scratch.allocator());
     v.reserve(xv.size());
     bool allPosInt = true;
@@ -349,7 +349,7 @@ Value tabulate(const Value &x, keel::Allocator *mr)
         keel::Array<keel::usize> count(K, keel::usize{0u}, scratch.allocator());
         keel::for_each(v, [&](keel::f64 xi) { ++count[keel::as<keel::usize>(xi) - 1u]; });
         Value T = Value::matrix(K, 3u, ValueType::DOUBLE, mr);
-        keel::f64 *o = T.doubleDataMut();
+        keel::f64 *o = T.dataMut<keel::f64>();
         eachIndex(K, scratch.allocator(), [&](keel::usize k) {
             o[k] = keel::as<keel::f64>(k + 1u);
             o[k + K] = keel::as<keel::f64>(count[k]);
@@ -367,7 +367,7 @@ Value tabulate(const Value &x, keel::Allocator *mr)
     });
     const keel::usize K = uniq.size();
     Value T = Value::matrix(K, 3u, ValueType::DOUBLE, mr);
-    keel::f64 *o = T.doubleDataMut();
+    keel::f64 *o = T.dataMut<keel::f64>();
     eachIndex(K, scratch.allocator(), [&](keel::usize k) {
         o[k] = uniq[k];
         o[k + K] = keel::as<keel::f64>(cnt[k]);
@@ -386,7 +386,7 @@ void grp2idx(const Value &s, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
     extractGroupIndex(s, g, names, (outs.size() > 2u) ? &glVal : nullptr, "grp2idx", scratch.allocator(), mr);
 
     Value G = Value::matrix(g.size(), 1u, ValueType::DOUBLE, mr);
-    if (!g.empty()) keel::copy_n(g.data(), g.size(), G.doubleDataMut());
+    if (!g.empty()) keel::copy_n(g.data(), g.size(), G.dataMut<keel::f64>());
     outs[0] = keel::move(G);
     if (outs.size() > 1u) {
         outs[1] = names.empty() ? cells::create(0u, 1u, mr)
@@ -466,7 +466,7 @@ void crosstab(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         strides[m + 1u] = strides[m] * shape[m];
     });
 
-    keel::f64 *td = T.doubleDataMut();
+    keel::f64 *td = T.dataMut<keel::f64>();
     keel::usize nTot = 0u;
     if (totalCells > 0u) {
         eachIndex(N, scratch.allocator(), [&](keel::usize k) {
@@ -693,7 +693,7 @@ void grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts,
         if (specs[i].code >= 0) builtinCodes.push_back(specs[i].code);
     });
 
-    const auto xv = x.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
     keel::Array<keel::Array<keel::f64>> mats(scratch.allocator());
     if (!builtinCodes.empty() && Ng > 0u) {
         keel::discard(stem::stats::grpstats_matrix(
@@ -711,7 +711,7 @@ void grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts,
                 const auto &arr = mats[bIdx];
                 const keel::usize matNg = arr.size() / keel::max<keel::usize>(C, 1u);
                 Value m = Value::matrix(matNg, C, ValueType::DOUBLE, mr);
-                if (!arr.empty()) keel::copy_n(arr.data(), arr.size(), m.doubleDataMut());
+                if (!arr.empty()) keel::copy_n(arr.data(), arr.size(), m.dataMut<keel::f64>());
                 outs[f] = keel::move(m);
             }
             ++bIdx;
@@ -737,7 +737,7 @@ void grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts,
                 if (gJoint[r] == gCode) rowsInGrp.push_back(r);
             });
             Value subX = Value::matrix(rowsInGrp.size(), C, ValueType::DOUBLE, scratch.allocator());
-            keel::f64 *sd = subX.doubleDataMut();
+            keel::f64 *sd = subX.dataMut<keel::f64>();
             const keel::usize nG = rowsInGrp.size();
             eachIndex(C, scratch.allocator(), [&](keel::usize col) {
                 eachIndex(nG, scratch.allocator(), [&](keel::usize rIdx) {
@@ -747,7 +747,7 @@ void grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts,
             const Value argArr[1] = {keel::move(subX)};
             const Value res = detail::invokeCallbackScalar(
                 ctx, *sp.fh, keel::ArrayRef<Value>(argArr, 1u), "grpstats", scratch.allocator());
-            const auto rv = res.viewDouble(scratch);
+            const auto rv = coerce::viewDouble(res, scratch);
             if (gi == 0u) {
                 outC = rv.size();
                 outMat = Value::matrix(Ng, outC, ValueType::DOUBLE, mr);
@@ -755,7 +755,7 @@ void grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts,
                 throw Error("grpstats: custom function outputs must have consistent width across groups",
                             0, 0, "grpstats", "", "numkit:grpstats:CustomWidth");
             }
-            keel::f64 *om = outMat.doubleDataMut();
+            keel::f64 *om = outMat.dataMut<keel::f64>();
             eachIndex(outC, scratch.allocator(), [&](keel::usize col) {
                 om[gi + col * Ng] = rv[col];
             });

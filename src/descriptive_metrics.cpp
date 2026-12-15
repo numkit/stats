@@ -130,15 +130,15 @@ void boundsOne(const Value &x, keel::i32 dim, bool omitNan, keel::MutArrayRef<Va
     if (outs.size() > 1u) outs[1] = numkit::createForDimsUninit(outDims, outVt, mr);
 
     if (outVt == ValueType::COMPLEX_SINGLE) {
-        const auto xv = x.viewComplexSingle(scratch);
-        keel::vmath::reduce_minmax_complex_bno(xv.data(), bno.B, bno.N, bno.O, false, omitNan, outs[0].complexSingleDataMut(), nullptr, mode);
+        const auto xv = coerce::viewComplexSingle(x, scratch);
+        keel::vmath::reduce_minmax_complex_bno(xv.data(), bno.B, bno.N, bno.O, false, omitNan, outs[0].dataMut<keel::c32>(), nullptr, mode);
         if (outs.size() > 1u)
-            keel::vmath::reduce_minmax_complex_bno(xv.data(), bno.B, bno.N, bno.O, true, omitNan, outs[1].complexSingleDataMut(), nullptr, mode);
+            keel::vmath::reduce_minmax_complex_bno(xv.data(), bno.B, bno.N, bno.O, true, omitNan, outs[1].dataMut<keel::c32>(), nullptr, mode);
     } else if (outVt == ValueType::COMPLEX) {
-        const auto xv = x.viewComplex(scratch);
-        keel::vmath::reduce_minmax_complex_bno(xv.data(), bno.B, bno.N, bno.O, false, omitNan, outs[0].complexDataMut(), nullptr, mode);
+        const auto xv = coerce::viewComplex(x, scratch);
+        keel::vmath::reduce_minmax_complex_bno(xv.data(), bno.B, bno.N, bno.O, false, omitNan, outs[0].dataMut<keel::c64>(), nullptr, mode);
         if (outs.size() > 1u)
-            keel::vmath::reduce_minmax_complex_bno(xv.data(), bno.B, bno.N, bno.O, true, omitNan, outs[1].complexDataMut(), nullptr, mode);
+            keel::vmath::reduce_minmax_complex_bno(xv.data(), bno.B, bno.N, bno.O, true, omitNan, outs[1].dataMut<keel::c64>(), nullptr, mode);
     } else if (x.isNumeric() && !x.isComplex()) {
         numkit::dispatchRealNumericType(outVt, [&](auto tag) {
             using T = decltype(tag);
@@ -148,10 +148,10 @@ void boundsOne(const Value &x, keel::i32 dim, bool omitNan, keel::MutArrayRef<Va
                 keel::vmath::reduce_minmax_bno<T>(src, bno.B, bno.N, bno.O, true, omitNan, outs[1].dataMut<T>(), nullptr, 6u, mode);
         });
     } else {
-        const auto xv = x.viewDouble(scratch);
-        keel::vmath::reduce_minmax_bno<keel::f64>(xv.data(), bno.B, bno.N, bno.O, false, omitNan, outs[0].doubleDataMut(), nullptr, 6u, mode);
+        const auto xv = coerce::viewDouble(x, scratch);
+        keel::vmath::reduce_minmax_bno<keel::f64>(xv.data(), bno.B, bno.N, bno.O, false, omitNan, outs[0].dataMut<keel::f64>(), nullptr, 6u, mode);
         if (outs.size() > 1u)
-            keel::vmath::reduce_minmax_bno<keel::f64>(xv.data(), bno.B, bno.N, bno.O, true, omitNan, outs[1].doubleDataMut(), nullptr, 6u, mode);
+            keel::vmath::reduce_minmax_bno<keel::f64>(xv.data(), bno.B, bno.N, bno.O, true, omitNan, outs[1].dataMut<keel::f64>(), nullptr, 6u, mode);
     }
 }
 
@@ -272,20 +272,20 @@ void topKImpl(const Value &x, const Value &kArg, keel::ArrayRef<Value> opts,
     const Dims outD(outShape.data(), keel::as<keel::i32>(outShape.size()));
     const bool wantIdx = outs.size() >= 2u;
     Value idxOut = wantIdx ? Value::forDims(outD, ValueType::DOUBLE, mr) : Value();
-    keel::f64 *idst = wantIdx ? idxOut.doubleDataMut() : nullptr;
+    keel::f64 *idst = wantIdx ? idxOut.dataMut<keel::f64>() : nullptr;
 
     if (x.isComplex()) {
         Value out = Value::forDims(outD, ValueType::COMPLEX, mr);
         if (k > 0u && out.numel() > 0u) {
-            runTopKSlices<keel::c64>(dd, d, k, x.viewComplex(scratch), ascending, byAbs,
-                                     keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel()),
+            runTopKSlices<keel::c64>(dd, d, k, coerce::viewComplex(x, scratch), ascending, byAbs,
+                                     keel::MutArrayRef<keel::c64>(out.dataMut<keel::c64>(), out.numel()),
                                      idst, idxOut.numel(), scratch.allocator());
         }
         if (x.type() == ValueType::COMPLEX_SINGLE) {
             Value sOut = Value::forDims(outD, ValueType::COMPLEX_SINGLE, mr);
-            keel::transform(keel::ArrayRef<keel::c64>(out.complexData(), out.numel()),
+            keel::transform(keel::ArrayRef<keel::c64>(out.data<keel::c64>(), out.numel()),
                             [](keel::c64 z) noexcept { return keel::c32(keel::as<keel::f32>(z.real()), keel::as<keel::f32>(z.imag())); },
-                            keel::MutArrayRef<keel::c32>(sOut.complexSingleDataMut(), sOut.numel()));
+                            keel::MutArrayRef<keel::c32>(sOut.dataMut<keel::c32>(), sOut.numel()));
             outs[0] = keel::move(sOut);
         } else {
             outs[0] = keel::move(out);
@@ -293,8 +293,8 @@ void topKImpl(const Value &x, const Value &kArg, keel::ArrayRef<Value> opts,
     } else {
         Value out = Value::forDims(outD, ValueType::DOUBLE, mr);
         if (k > 0u && out.numel() > 0u) {
-            runTopKSlices<keel::f64>(dd, d, k, x.viewDouble(scratch), ascending, byAbs,
-                                     keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel()),
+            runTopKSlices<keel::f64>(dd, d, k, coerce::viewDouble(x, scratch), ascending, byAbs,
+                                     keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), out.numel()),
                                      idst, idxOut.numel(), scratch.allocator());
         }
         if (x.type() == ValueType::SINGLE) outs[0] = numkit::narrowDoubleToSingle(out, mr);
@@ -374,7 +374,7 @@ ErrorMetricOpts parseErrorMetricTail(keel::ArrayRef<Value> opts, keel::usize sta
                                      fn, keel::StringRef(mtypeName(w.type()))),
                         0, 0, fn, "", keel::format("numkit:{}:invalidWeight", fn));
         keel::ArenaTemp sc = keel::get_scratch();
-        const auto wv = w.viewDouble(sc);
+        const auto wv = coerce::viewDouble(w, sc);
         keel::for_each(wv, [&](keel::f64 val) {
             if (o.omitnan ? (val < 0.0) : !(val >= 0.0))
                 throw Error(keel::format("{}: Weights must be nonnegative (got {})", fn, val),
@@ -397,10 +397,10 @@ Value buildErrorTermArray(const Value &f, const Value &a, bool isMape, bool omit
 {
     const keel::usize n = targetDims.numel();
     Value term = Value::forDims(targetDims, ValueType::DOUBLE, mr);
-    keel::f64 *dst = term.doubleDataMut();
+    keel::f64 *dst = term.dataMut<keel::f64>();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (!isMape && (f.isComplex() || a.isComplex())) {
-        const auto fc = f.viewComplex(scratch), ac = a.viewComplex(scratch);
+        const auto fc = coerce::viewComplex(f, scratch), ac = coerce::viewComplex(a, scratch);
         eachIndex(n, scratch.allocator(), [&](keel::usize i) {
             const keel::c64 fz = fc[fc.size() == 1u ? 0u : i];
             const keel::c64 az = ac[ac.size() == 1u ? 0u : i];
@@ -409,7 +409,7 @@ Value buildErrorTermArray(const Value &f, const Value &a, bool isMape, bool omit
         });
         return term;
     }
-    const auto fv = f.viewDouble(scratch), av = a.viewDouble(scratch);
+    const auto fv = coerce::viewDouble(f, scratch), av = coerce::viewDouble(a, scratch);
     eachIndex(n, scratch.allocator(), [&](keel::usize i) {
         const keel::f64 fi = fv[fv.size() == 1u ? 0u : i];
         const keel::f64 ai = av[av.size() == 1u ? 0u : i];
@@ -470,15 +470,15 @@ Value errorMetricCore(const Value &f, const Value &a, keel::i32 dim, const Error
     const keel::i32 d = numkit::resolveDim(terms, dim, fn);
     const bool omit = o.omitnan || (isMape && o.omitzero);
 
-    const auto wv = o.weights ? o.weights->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto wv = o.weights ? coerce::viewDouble(*o.weights, scratch) : keel::ArrayRef<keel::f64>{};
     const bool fullWeights = o.weights && (o.weights->numel() == targetDims.numel());
     const bool vecWeights = o.weights && !fullWeights;
 
     const auto outShape = numkit::outShapeForDimND(terms, d, scratch.allocator());
     const Dims outD(outShape.data(), keel::as<keel::i32>(outShape.size()));
     Value out = numkit::createForDims(outD, ValueType::DOUBLE, mr);
-    keel::f64 *dst = out.doubleDataMut();
-    const keel::ArrayRef<keel::f64> tv = terms.viewDouble(scratch);
+    keel::f64 *dst = out.dataMut<keel::f64>();
+    const keel::ArrayRef<keel::f64> tv = coerce::viewDouble(terms, scratch);
 
     if (fullWeights) {
         keel::Array<keel::f64> wSliceBuf(scratch.allocator());
@@ -742,7 +742,7 @@ Value geomean(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        if (keel::any_of(x.viewDouble(scratch), [](keel::f64 v) noexcept { return v < 0.0; }))
+        if (keel::any_of(coerce::viewDouble(x, scratch), [](keel::f64 v) noexcept { return v < 0.0; }))
             throw Error("geomean: input values must be non-negative.", 0, 0, "geomean", "", "numkit:geomean:badData");
     }
     const Value *dimPtr = nullptr;

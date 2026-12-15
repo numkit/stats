@@ -77,7 +77,7 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
 [[nodiscard]] Value arrayToRow(keel::ArrayRef<keel::f64> src, keel::Allocator *mr)
 {
     Value out = Value::matrix(1u, src.size(), ValueType::DOUBLE, mr);
-    if (!src.empty()) keel::copy_n(src.data(), src.size(), out.doubleDataMut());
+    if (!src.empty()) keel::copy_n(src.data(), src.size(), out.dataMut<keel::f64>());
     return out;
 }
 
@@ -159,7 +159,7 @@ void resolveGroupedOrMatrix(const Value &y, const Value &group, const char *fnNa
     if (isMat && hasTextGrp) {
         extractTextLabels(group, fnName, scratch.allocator(), groupLabels);
         if (groupLabels.size() == y.dims().cols()) {
-            const auto xm = y.viewMatDouble(scratch);
+            const auto xm = coerce::viewMatDouble(y, scratch);
             yFlat.resize(xm.rows() * xm.cols());
             gFlat.resize(xm.rows() * xm.cols());
             stem::stats::stack_cols_with_group(xm, yFlat.as_mut_ref(), gFlat.as_mut_ref());
@@ -194,7 +194,7 @@ void resolveGroupedOrMatrix(const Value &y, const Value &group, const char *fnNa
             }
             gFlat.push_back(keel::as<keel::f64>(idx + 1u));
         });
-        yRef = y.viewDouble(scratch);
+        yRef = coerce::viewDouble(y, scratch);
         gRef = gFlat.as_ref();
         return;
     }
@@ -204,13 +204,13 @@ void resolveGroupedOrMatrix(const Value &y, const Value &group, const char *fnNa
         if (group.numel() != y.numel())
             throw Error(keel::format("{}: y and group must have equal length", fnName),
                         0, 0, fnName, "", keel::format("numkit:{}:len", fnName));
-        yRef = y.viewDouble(scratch);
-        gRef = group.viewDouble(scratch);
+        yRef = coerce::viewDouble(y, scratch);
+        gRef = coerce::viewDouble(group, scratch);
         return;
     }
 
     if (isMat) {
-        const auto xm = y.viewMatDouble(scratch);
+        const auto xm = coerce::viewMatDouble(y, scratch);
         yFlat.resize(xm.rows() * xm.cols());
         gFlat.resize(xm.rows() * xm.cols());
         stem::stats::stack_cols_with_group(xm, yFlat.as_mut_ref(), gFlat.as_mut_ref());
@@ -359,8 +359,8 @@ void multcompare(const Value &stats, keel::ArrayRef<Value> opts, keel::MutArrayR
     parseMultcompareOptsRec(opts, 0u, alpha, ctype);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto means = structs::field(stats, "means").viewDouble(scratch);
-    const auto counts = structs::field(stats, "n").viewDouble(scratch);
+    const auto means = coerce::viewDouble(structs::field(stats, "means"), scratch);
+    const auto counts = coerce::viewDouble(structs::field(stats, "n"), scratch);
     const keel::f64 s = structs::field(stats, "s").toScalar();
     const keel::f64 df = structs::field(stats, "df").toScalar();
     const keel::usize k = means.size();
@@ -372,19 +372,19 @@ void multcompare(const Value &stats, keel::ArrayRef<Value> opts, keel::MutArrayR
         Value out = Value::matrix(npairs, 6u, ValueType::DOUBLE, mr);
         const keel::Error err = stem::stats::multcompare(
             means, counts, s, df, alpha, ctype,
-            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), npairs * 6u), npairs, 6u));
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), npairs * 6u), npairs, 6u));
         if (!err.is_ok()) throw Error(keel::format("multcompare: {}", keel::error_message(err)), 0, 0, "multcompare", "", "numkit:multcompare:failed");
 
         eachIndex(npairs, scratch.allocator(), [&](keel::usize r) {
-            out.doubleDataMut()[r] += 1.0;
-            out.doubleDataMut()[r + npairs] += 1.0;
+            out.dataMut<keel::f64>()[r] += 1.0;
+            out.dataMut<keel::f64>()[r + npairs] += 1.0;
         });
         outs[0] = keel::move(out);
     }
 
     if (outs.size() > 1u) {
         Value m = Value::matrix(k, 2u, ValueType::DOUBLE, mr);
-        keel::f64 *md = m.doubleDataMut();
+        keel::f64 *md = m.dataMut<keel::f64>();
         eachIndex(k, scratch.allocator(), [&](keel::usize g) {
             md[g] = means[g];
             md[g + k] = (counts[g] > 0.0) ? (s / keel::sqrt(counts[g])) : keel::Limits<keel::f64>::quiet_nan();
@@ -436,13 +436,13 @@ void anova2(const Value &y, const Value &repsVal, const Value & /*displayopt*/,
     stem::stats::Anova2RepResult res{};
     keel::Array<keel::f64> rowMeans(scratch.allocator()), colMeans(scratch.allocator());
     const keel::Error err = stem::stats::anova2_replicated_compute(
-        y.viewMatDouble(scratch), R, res, &rowMeans, &colMeans, scratch.allocator());
+        coerce::viewMatDouble(y, scratch), R, res, &rowMeans, &colMeans, scratch.allocator());
     if (!err.is_ok()) throw Error(keel::format("anova2: {}", keel::error_message(err)), 0, 0, "anova2", "", "numkit:anova2:failed");
 
     Value pV = Value::matrix(1u, (R > 1u) ? 3u : 2u, ValueType::DOUBLE, mr);
-    pV.doubleDataMut()[0] = res.p_cols;
-    pV.doubleDataMut()[1] = res.p_rows;
-    if (R > 1u) pV.doubleDataMut()[2] = res.p_inter;
+    pV.dataMut<keel::f64>()[0] = res.p_cols;
+    pV.dataMut<keel::f64>()[1] = res.p_rows;
+    if (R > 1u) pV.dataMut<keel::f64>()[2] = res.p_inter;
     outs[0] = keel::move(pV);
 
     const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
@@ -565,8 +565,8 @@ void kruskalwallis(const Value &y, const Value &group, const Value & /*displayop
         Value nVec = Value::matrix(1u, K, ValueType::DOUBLE, mr);
         Value mrVec = Value::matrix(1u, K, ValueType::DOUBLE, mr);
         keel::for_each(kIdx.as_ref(), [&](keel::usize i) {
-            nVec.doubleDataMut()[i] = keel::as<keel::f64>(counts[i]);
-            mrVec.doubleDataMut()[i] = meanRanks[i];
+            nVec.dataMut<keel::f64>()[i] = keel::as<keel::f64>(counts[i]);
+            mrVec.dataMut<keel::f64>()[i] = meanRanks[i];
         });
         Value st = structs::create(mr);
         structs::fieldMut(st, "gnames") = buildGnamesCell(keel::ArrayRef<keel::f64>(gnames.data(), K), groupLabels, mr);
@@ -598,7 +598,7 @@ void friedman(const Value &x, const Value &repsVal, const Value & /*displayopt*/
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> meanRanks(scratch.allocator());
-    const auto res = stem::stats::friedman(x.viewMatDouble(scratch), reps, scratch.allocator(), &meanRanks);
+    const auto res = stem::stats::friedman(coerce::viewMatDouble(x, scratch), reps, scratch.allocator(), &meanRanks);
     if (!res) throw Error(keel::format("friedman: {}", keel::error_message(res.error())), 0, 0, "friedman", "", "numkit:friedman:failed");
 
     const auto &r = res.value();
@@ -651,7 +651,7 @@ Value dummyvar(const Value &group, keel::Allocator *mr)
     const keel::usize G = isVec ? 1u : group.dims().cols();
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto gv = group.viewDouble(scratch);
+    const auto gv = coerce::viewDouble(group, scratch);
     keel::Array<keel::usize> kCols(G, keel::usize{0u}, scratch.allocator());
     keel::Array<keel::usize> rowIdx(N, scratch.allocator());
     keel::iota(rowIdx.as_mut_ref(), keel::usize{0});
@@ -692,7 +692,7 @@ Value dummyvar(const Value &group, keel::Allocator *mr)
         stem::stats::dummyvar_from_indices(
             grp1.as_ref(), K,
             keel::MutMatRef<keel::f64>(
-                keel::MutArrayRef<keel::f64>(out.doubleDataMut() + colOff * N, N * K), N, K));
+                keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>() + colOff * N, N * K), N, K));
         colOff += K;
     });
     return out;

@@ -23,6 +23,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -51,7 +52,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
     Value out = Value::matrix(keptCount, 1u, ValueType::DOUBLE, mr);
     if (keptCount > 0u) {
         keel::discard(keel::vmath::compact_mask(src, keep,
-                                        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), keptCount)));
+                                        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), keptCount)));
     }
     return out;
 }
@@ -60,7 +61,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
 {
     if (!isSingle) return Value::scalar(val, mr);
     Value out = Value::matrix(1u, 1u, ValueType::SINGLE, mr);
-    out.singleDataMut()[0] = keel::as<keel::f32>(val);
+    out.dataMut<keel::f32>()[0] = keel::as<keel::f32>(val);
     return out;
 }
 
@@ -71,7 +72,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
                     0, 0, "datastats", "", "numkit:datastats:notVector");
     const bool isSingle = (v.type() == ValueType::SINGLE || v.type() == ValueType::COMPLEX_SINGLE);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto st = stem::stats::datastats_1d(v.viewDouble(scratch), scratch.allocator());
+    const auto st = stem::stats::datastats_1d(coerce::viewDouble(v, scratch), scratch.allocator());
     Value s = structs::create(mr);
     structs::fieldMut(s, "num") = Value::scalar(keel::as<keel::f64>(st.count), mr);
     structs::fieldMut(s, "max") = datastatsMetricValue(st.max_val, isSingle, mr);
@@ -187,7 +188,7 @@ void ksDensityCore(const Value &x, keel::ArrayRef<Value> opts, PluginContext *ct
                                 0, 0, "ksdensity", "", "numkit:ksdensity:support");
                 }
             } else if (v.isNumeric() && v.numel() == 2u) {
-                const auto sv = v.viewDouble(scratch);
+                const auto sv = coerce::viewDouble(v, scratch);
                 supportLo = sv[0];
                 supportHi = sv[1];
                 if (!(supportLo < supportHi))
@@ -222,7 +223,7 @@ void ksDensityCore(const Value &x, keel::ArrayRef<Value> opts, PluginContext *ct
         const bool hasLo = keel::is_finite(supportLo);
         const bool hasHi = keel::is_finite(supportHi);
         const bool useRefl = (hasLo || hasHi) && boundaryCorr.as_ref().equals_ignore_ascii_case("reflection");
-        const auto xv = x.viewDouble(scratch);
+        const auto xv = coerce::viewDouble(x, scratch);
         keel::for_each(xv, [&](keel::f64 v) {
             if (hasLo && !(v > supportLo))
                 throw Error("ksdensity: data values must be strictly greater than lower Support bound",
@@ -231,8 +232,8 @@ void ksDensityCore(const Value &x, keel::ArrayRef<Value> opts, PluginContext *ct
                 throw Error("ksdensity: data values must be strictly less than upper Support bound",
                             0, 0, "ksdensity", "", "numkit:ksdensity:support");
         });
-        const auto wv = (weights && weights->numel() == N) ? weights->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-        const auto qpts = !pts.isEmpty() ? pts.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+        const auto wv = (weights && weights->numel() == N) ? coerce::viewDouble(*weights, scratch) : keel::ArrayRef<keel::f64>{};
+        const auto qpts = !pts.isEmpty() ? coerce::viewDouble(pts, scratch) : keel::ArrayRef<keel::f64>{};
         const auto res = stem::stats::ksdensity_1d(
             xv, wv, qpts, numpoints, bwUser, kernel, mode, supportLo, supportHi, useRefl, scratch.allocator());
         if (res.is_err())
@@ -242,8 +243,8 @@ void ksDensityCore(const Value &x, keel::ArrayRef<Value> opts, PluginContext *ct
         const keel::usize outC = pts.isEmpty() ? M : pts.dims().cols();
         fv = Value::matrix(outR, outC, ValueType::DOUBLE, mr);
         xiV = Value::matrix(outR, outC, ValueType::DOUBLE, mr);
-        keel::copy_n(res->f.data(), M, fv.doubleDataMut());
-        keel::copy_n(res->xi.data(), M, xiV.doubleDataMut());
+        keel::copy_n(res->f.data(), M, fv.dataMut<keel::f64>());
+        keel::copy_n(res->xi.data(), M, xiV.dataMut<keel::f64>());
         bwOut = res->bandwidth;
     }
 
@@ -304,9 +305,9 @@ void ecdf(const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> o
     const stem::stats::EcdfMode mode = parseEcdfMode(funcMode.as_ref());
     const bool wantBounds = outs.size() > 2u;
 
-    const auto yv = y.viewDouble(scratch);
-    const auto fv = (freq && freq->numel() == n) ? freq->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    const auto cv = (cens && cens->numel() == n) ? cens->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto yv = coerce::viewDouble(y, scratch);
+    const auto fv = (freq && freq->numel() == n) ? coerce::viewDouble(*freq, scratch) : keel::ArrayRef<keel::f64>{};
+    const auto cv = (cens && cens->numel() == n) ? coerce::viewDouble(*cens, scratch) : keel::ArrayRef<keel::f64>{};
     const auto res = stem::stats::ecdf_1d(yv, fv, mode, alpha, wantBounds, scratch.allocator(), cv);
 
     if (res.is_err() || res->f.empty()) {
@@ -320,15 +321,15 @@ void ecdf(const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> o
     const keel::usize L = res->f.size();
     Value fOut = Value::matrix(L, 1u, ValueType::DOUBLE, mr);
     Value xOut = Value::matrix(L, 1u, ValueType::DOUBLE, mr);
-    keel::copy_n(res->f.data(), L, fOut.doubleDataMut());
-    keel::copy_n(res->x.data(), L, xOut.doubleDataMut());
+    keel::copy_n(res->f.data(), L, fOut.dataMut<keel::f64>());
+    keel::copy_n(res->x.data(), L, xOut.dataMut<keel::f64>());
     outs[0] = keel::move(fOut);
     if (outs.size() > 1u) outs[1] = keel::move(xOut);
     if (wantBounds) {
         Value flo = Value::matrix(L, 1u, ValueType::DOUBLE, mr);
         Value fup = Value::matrix(L, 1u, ValueType::DOUBLE, mr);
-        keel::copy_n(res->flo.data(), L, flo.doubleDataMut());
-        keel::copy_n(res->fup.data(), L, fup.doubleDataMut());
+        keel::copy_n(res->flo.data(), L, flo.dataMut<keel::f64>());
+        keel::copy_n(res->fup.data(), L, fup.dataMut<keel::f64>());
         outs[2] = keel::move(flo);
         if (outs.size() > 3u) outs[3] = keel::move(fup);
     }
@@ -391,8 +392,8 @@ void prepareCurveData(const Value &x, const Value &y, const Value &w,
                     0, 0, "prepareCurveData", "", "numkit:prepCD:size");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch), yv = y.viewDouble(scratch);
-    const auto wv = hasW ? w.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto xv = coerce::viewDouble(x, scratch), yv = coerce::viewDouble(y, scratch);
+    const auto wv = hasW ? coerce::viewDouble(w, scratch) : keel::ArrayRef<keel::f64>{};
     keel::Array<keel::u8> keep(Nx, keel::u8{1u}, scratch.allocator());
     eachIndex(Nx, scratch.allocator(), [&](keel::usize i) {
         if (!keel::is_finite(xv[i]) || !keel::is_finite(yv[i]) || (hasW && !keel::is_finite(wv[i])))
@@ -425,7 +426,7 @@ void prepareSurfaceData(const Value &x, const Value &y, const Value &z, const Va
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto broadcast = [&](const Value &v) -> keel::Array<keel::f64> {
-        const auto vd = v.viewDouble(scratch);
+        const auto vd = coerce::viewDouble(v, scratch);
         keel::Array<keel::f64> out(Nz, 0.0, scratch.allocator());
         if (vd.size() == Nz) {
             keel::copy_n(vd.data(), Nz, out.data());
@@ -449,8 +450,8 @@ void prepareSurfaceData(const Value &x, const Value &y, const Value &z, const Va
 
     const keel::Array<keel::f64> xv = broadcast(x);
     const keel::Array<keel::f64> yv = broadcast(y);
-    const auto zv = z.viewDouble(scratch);
-    const auto wv = hasW ? w.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto zv = coerce::viewDouble(z, scratch);
+    const auto wv = hasW ? coerce::viewDouble(w, scratch) : keel::ArrayRef<keel::f64>{};
     keel::Array<keel::u8> keep(Nz, keel::u8{1u}, scratch.allocator());
     eachIndex(Nz, scratch.allocator(), [&](keel::usize i) {
         if (!keel::is_finite(xv[i]) || !keel::is_finite(yv[i]) || !keel::is_finite(zv[i]) ||
@@ -487,9 +488,9 @@ void ecdfhist(const Value &f, const Value &x, keel::ArrayRef<Value> opts,
         Value cOut = Value::matrix(1u, nb, ValueType::DOUBLE, mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::Error err = stem::stats::ecdfhist_centers_1d(
-            f.viewDouble(scratch), x.viewDouble(scratch), opts[0].viewDouble(scratch),
-            keel::MutArrayRef<keel::f64>(nOut.doubleDataMut(), nb),
-            keel::MutArrayRef<keel::f64>(cOut.doubleDataMut(), nb));
+            coerce::viewDouble(f, scratch), coerce::viewDouble(x, scratch), coerce::viewDouble(opts[0], scratch),
+            keel::MutArrayRef<keel::f64>(nOut.dataMut<keel::f64>(), nb),
+            keel::MutArrayRef<keel::f64>(cOut.dataMut<keel::f64>(), nb));
         if (!err.is_ok())
             throw Error("ecdfhist: invalid bin centers", 0, 0, "ecdfhist", "", "numkit:ecdfhist:centers");
         outs[0] = keel::move(nOut);
@@ -507,9 +508,9 @@ void ecdfhist(const Value &f, const Value &x, keel::ArrayRef<Value> opts,
     Value cOut = Value::matrix(1u, nb, ValueType::DOUBLE, mr);
     if (Lf >= 2u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        keel::discard(stem::stats::ecdfhist_1d(f.viewDouble(scratch), x.viewDouble(scratch), nb,
-                                       keel::MutArrayRef<keel::f64>(nOut.doubleDataMut(), nb),
-                                       keel::MutArrayRef<keel::f64>(cOut.doubleDataMut(), nb)));
+        keel::discard(stem::stats::ecdfhist_1d(coerce::viewDouble(f, scratch), coerce::viewDouble(x, scratch), nb,
+                                       keel::MutArrayRef<keel::f64>(nOut.dataMut<keel::f64>(), nb),
+                                       keel::MutArrayRef<keel::f64>(cOut.dataMut<keel::f64>(), nb)));
     }
     outs[0] = keel::move(nOut);
     if (outs.size() > 1u) outs[1] = keel::move(cOut);

@@ -97,9 +97,9 @@ Value pairwiseCovOrCorrMat(keel::MatRef<keel::f64> mat, keel::i32 normFlag, bool
 {
     const keel::usize n = mat.rows(), p = mat.cols();
     Value out = Value::matrix(p, p, ValueType::DOUBLE, mr);
-    keel::f64 *o = out.doubleDataMut();
+    keel::f64 *o = out.dataMut<keel::f64>();
     keel::f64 *mc = nullptr;
-    if (MCounts) { *MCounts = Value::matrix(p, p, ValueType::DOUBLE, mr); mc = MCounts->doubleDataMut(); }
+    if (MCounts) { *MCounts = Value::matrix(p, p, ValueType::DOUBLE, mr); mc = MCounts->dataMut<keel::f64>(); }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     eachIndex(p * p, scratch.allocator(), [&](keel::usize idx) {
         const keel::usize i = idx % p, j = idx / p;
@@ -143,10 +143,10 @@ Value covMatrixDispatch(const Value &matSrc, bool isVec, keel::i32 normFlag, Cov
     if (n == 0u) {
         if (p == 1u || (p == 0u && matSrc.dims().ndim() == 2u && matSrc.dims().rows() == 0u && matSrc.dims().cols() == 0u)) {
             Value s = Value::matrix(1u, 1u, vt, mr);
-            if (vt == ValueType::COMPLEX_SINGLE) s.complexSingleDataMut()[0] = keel::c32(keel::Limits<keel::f32>::quiet_nan(), 0.0f);
-            else if (vt == ValueType::COMPLEX) s.complexDataMut()[0] = keel::c64(keel::kNaN, 0.0);
-            else if (vt == ValueType::SINGLE) s.singleDataMut()[0] = keel::Limits<keel::f32>::quiet_nan();
-            else s.doubleDataMut()[0] = keel::kNaN;
+            if (vt == ValueType::COMPLEX_SINGLE) s.dataMut<keel::c32>()[0] = keel::c32(keel::Limits<keel::f32>::quiet_nan(), 0.0f);
+            else if (vt == ValueType::COMPLEX) s.dataMut<keel::c64>()[0] = keel::c64(keel::kNaN, 0.0);
+            else if (vt == ValueType::SINGLE) s.dataMut<keel::f32>()[0] = keel::Limits<keel::f32>::quiet_nan();
+            else s.dataMut<keel::f64>()[0] = keel::kNaN;
             return s;
         }
         return Value::matrix(p, p, vt, mr);
@@ -156,35 +156,35 @@ Value covMatrixDispatch(const Value &matSrc, bool isVec, keel::i32 normFlag, Cov
     const bool omitRows = (mode == CovNan::Omitrows);
     if (mode == CovNan::Partialrows) {
         if (vt == ValueType::COMPLEX_SINGLE) {
-            Value m = pairwiseComplexCovMat<keel::c32, keel::f32>({matSrc.viewComplexSingle(scratch), n, p}, normFlag, vt, mr);
-            return (p == 1u) ? Value::complexSingleScalar(m.complexSingleData()[0], mr) : m;
+            Value m = pairwiseComplexCovMat<keel::c32, keel::f32>({coerce::viewComplexSingle(matSrc, scratch), n, p}, normFlag, vt, mr);
+            return (p == 1u) ? Value::complexSingleScalar(m.data<keel::c32>()[0], mr) : m;
         }
         if (vt == ValueType::COMPLEX) {
-            Value m = pairwiseComplexCovMat<keel::c64, keel::f64>({matSrc.viewComplex(scratch), n, p}, normFlag, vt, mr);
-            return (p == 1u) ? Value::complexScalar(m.complexData()[0], mr) : m;
+            Value m = pairwiseComplexCovMat<keel::c64, keel::f64>({coerce::viewComplex(matSrc, scratch), n, p}, normFlag, vt, mr);
+            return (p == 1u) ? Value::complexScalar(m.data<keel::c64>()[0], mr) : m;
         }
-        Value m = pairwiseCovOrCorrMat({matSrc.viewDouble(scratch), n, p}, normFlag, false, nullptr, mr);
-        if (p == 1u) return numkit::narrowDoubleToSingleIf(Value::scalar(m.doubleData()[0], mr), vt == ValueType::SINGLE, mr);
+        Value m = pairwiseCovOrCorrMat({coerce::viewDouble(matSrc, scratch), n, p}, normFlag, false, nullptr, mr);
+        if (p == 1u) return numkit::narrowDoubleToSingleIf(Value::scalar(m.data<keel::f64>()[0], mr), vt == ValueType::SINGLE, mr);
         return numkit::narrowDoubleToSingleIf(keel::move(m), vt == ValueType::SINGLE, mr);
     }
 
     Value out = (p == 1u) ? Value::matrix(1u, 1u, vt, mr) : Value::matrix(p, p, vt, mr);
     if (vt == ValueType::COMPLEX_SINGLE) {
         keel::discard(stem::stats::complex_cov_matrix_c32(
-            {matSrc.viewComplexSingle(scratch), n, p}, normFlag, omitRows,
-            keel::MutMatRef<keel::c32>({out.complexSingleDataMut(), p * p}, p, p), scratch.allocator()));
+            {coerce::viewComplexSingle(matSrc, scratch), n, p}, normFlag, omitRows,
+            keel::MutMatRef<keel::c32>({out.dataMut<keel::c32>(), p * p}, p, p), scratch.allocator()));
     } else if (vt == ValueType::COMPLEX) {
         keel::discard(stem::stats::complex_cov_matrix_c64(
-            {matSrc.viewComplex(scratch), n, p}, normFlag, omitRows,
-            keel::MutMatRef<keel::c64>({out.complexDataMut(), p * p}, p, p), scratch.allocator()));
+            {coerce::viewComplex(matSrc, scratch), n, p}, normFlag, omitRows,
+            keel::MutMatRef<keel::c64>({out.dataMut<keel::c64>(), p * p}, p, p), scratch.allocator()));
     } else if (vt == ValueType::SINGLE) {
         keel::discard(stem::stats::cov_matrix_f32(
-            {matSrc.viewSingle(scratch), n, p}, normFlag, omitRows,
-            keel::MutMatRef<keel::f32>({out.singleDataMut(), p * p}, p, p), scratch.allocator()));
+            {coerce::viewSingle(matSrc, scratch), n, p}, normFlag, omitRows,
+            keel::MutMatRef<keel::f32>({out.dataMut<keel::f32>(), p * p}, p, p), scratch.allocator()));
     } else {
         keel::discard(stem::stats::cov_matrix_f64(
-            {matSrc.viewDouble(scratch), n, p}, normFlag, omitRows,
-            keel::MutMatRef<keel::f64>({out.doubleDataMut(), p * p}, p, p), scratch.allocator()));
+            {coerce::viewDouble(matSrc, scratch), n, p}, normFlag, omitRows,
+            keel::MutMatRef<keel::f64>({out.dataMut<keel::f64>(), p * p}, p, p), scratch.allocator()));
     }
     return out;
 }
@@ -202,24 +202,24 @@ Value assembleXYMat(const Value &x, const Value &y, const char *fn, keel::Alloca
     if (x.isComplex() || y.isComplex()) {
         if (anySingle) {
             Value out = Value::matrix(n, 2u, ValueType::COMPLEX_SINGLE, mr);
-            keel::copy_n(x.viewComplexSingle(scratch).data(), n, out.complexSingleDataMut());
-            keel::copy_n(y.viewComplexSingle(scratch).data(), n, out.complexSingleDataMut() + n);
+            keel::copy_n(coerce::viewComplexSingle(x, scratch).data(), n, out.dataMut<keel::c32>());
+            keel::copy_n(coerce::viewComplexSingle(y, scratch).data(), n, out.dataMut<keel::c32>() + n);
             return out;
         }
         Value out = createComplexMatrix(n, 2u, mr);
-        keel::copy_n(x.viewComplex(scratch).data(), n, out.complexDataMut());
-        keel::copy_n(y.viewComplex(scratch).data(), n, out.complexDataMut() + n);
+        keel::copy_n(coerce::viewComplex(x, scratch).data(), n, out.dataMut<keel::c64>());
+        keel::copy_n(coerce::viewComplex(y, scratch).data(), n, out.dataMut<keel::c64>() + n);
         return out;
     }
     if (anySingle) {
         Value out = Value::matrix(n, 2u, ValueType::SINGLE, mr);
-        keel::copy_n(x.viewSingle(scratch).data(), n, out.singleDataMut());
-        keel::copy_n(y.viewSingle(scratch).data(), n, out.singleDataMut() + n);
+        keel::copy_n(coerce::viewSingle(x, scratch).data(), n, out.dataMut<keel::f32>());
+        keel::copy_n(coerce::viewSingle(y, scratch).data(), n, out.dataMut<keel::f32>() + n);
         return out;
     }
     Value out = Value::matrix(n, 2u, ValueType::DOUBLE, mr);
-    keel::copy_n(x.viewDouble(scratch).data(), n, out.doubleDataMut());
-    keel::copy_n(y.viewDouble(scratch).data(), n, out.doubleDataMut() + n);
+    keel::copy_n(coerce::viewDouble(x, scratch).data(), n, out.dataMut<keel::f64>());
+    keel::copy_n(coerce::viewDouble(y, scratch).data(), n, out.dataMut<keel::f64>() + n);
     return out;
 }
 
@@ -268,8 +268,8 @@ Value corrcoefComplexDispatch(const Value &X, CorrcoefRows rows, keel::Allocator
     if (p == 0u) return Value::matrix(0u, 0u, cVt, mr);
     if (n <= 1u) {
         Value R = Value::matrix(p, p, rVt, mr);
-        if (isCS) keel::fill_n(R.singleDataMut(), p * p, keel::Limits<keel::f32>::quiet_nan());
-        else keel::fill_n(R.doubleDataMut(), p * p, keel::kNaN);
+        if (isCS) keel::fill_n(R.dataMut<keel::f32>(), p * p, keel::Limits<keel::f32>::quiet_nan());
+        else keel::fill_n(R.dataMut<keel::f64>(), p * p, keel::kNaN);
         return R;
     }
     const CovNan covMode = (rows == CorrcoefRows::Complete) ? CovNan::Omitrows
@@ -284,22 +284,22 @@ void computeCorrConfAndP(const Value &R, const Value *MCounts, keel::f64 nConst,
 {
     if (outs.size() < 2u) return;
     const keel::usize p = R.dims().rows();
-    const keel::MatRef<keel::f64> rMat(keel::ArrayRef<keel::f64>(R.doubleData(), p * p), p, p);
+    const keel::MatRef<keel::f64> rMat(keel::ArrayRef<keel::f64>(R.data<keel::f64>(), p * p), p, p);
     const keel::MatRef<keel::f64> mcMat = MCounts
-        ? keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(MCounts->doubleData(), p * p), p, p)
+        ? keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(MCounts->data<keel::f64>(), p * p), p, p)
         : keel::MatRef<keel::f64>{};
     const keel::usize nObs = MCounts ? 0u : keel::as<keel::usize>(keel::max(0.0, nConst));
 
     outs[1] = Value::matrix(p, p, ValueType::DOUBLE, mr);
-    const keel::MutMatRef<keel::f64> pMat(keel::MutArrayRef<keel::f64>(outs[1].doubleDataMut(), p * p), p, p);
+    const keel::MutMatRef<keel::f64> pMat(keel::MutArrayRef<keel::f64>(outs[1].dataMut<keel::f64>(), p * p), p, p);
     keel::MutMatRef<keel::f64> rlMat, ruMat;
     if (outs.size() >= 3u) {
         outs[2] = Value::matrix(p, p, ValueType::DOUBLE, mr);
-        rlMat = keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(outs[2].doubleDataMut(), p * p), p, p);
+        rlMat = keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(outs[2].dataMut<keel::f64>(), p * p), p, p);
     }
     if (outs.size() >= 4u) {
         outs[3] = Value::matrix(p, p, ValueType::DOUBLE, mr);
-        ruMat = keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(outs[3].doubleDataMut(), p * p), p, p);
+        ruMat = keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(outs[3].dataMut<keel::f64>(), p * p), p, p);
     }
     keel::discard(stem::stats::corr_pearson_stats_matrix(
         rMat, mcMat, nObs, alpha, stem::stats::CorrTail::Both, true, pMat, rlMat, ruMat));
@@ -390,33 +390,33 @@ void corrcoef(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         keel::f64 nObs = 0.0;
         if (isVec) {
             nObs = keel::as<keel::f64>(n);
-            const auto xv = M.viewDouble(scratch);
+            const auto xv = coerce::viewDouble(M, scratch);
             R64 = Value::matrix(1u, 1u, ValueType::DOUBLE, mr);
-            R64.doubleDataMut()[0] = (n == 0u || keel::any_of(xv, [](keel::f64 v) noexcept { return keel::is_nan(v); })) ? keel::kNaN : 1.0;
+            R64.dataMut<keel::f64>()[0] = (n == 0u || keel::any_of(xv, [](keel::f64 v) noexcept { return keel::is_nan(v); })) ? keel::kNaN : 1.0;
         } else if (wantSingle && outs.size() < 2u) {
             Value Rs = Value::matrix(p, p, ValueType::SINGLE, mr);
             keel::discard(stem::stats::corrcoef_matrix_f32(
-                {M.viewSingle(scratch), n, p}, false,
-                keel::MutMatRef<keel::f32>({Rs.singleDataMut(), p * p}, p, p), scratch.allocator()));
+                {coerce::viewSingle(M, scratch), n, p}, false,
+                keel::MutMatRef<keel::f32>({Rs.dataMut<keel::f32>(), p * p}, p, p), scratch.allocator()));
             outs[0] = keel::move(Rs);
             return;
         } else {
             R64 = Value::matrix(p, p, ValueType::DOUBLE, mr);
             nObs = keel::as<keel::f64>(n);
             keel::discard(stem::stats::corrcoef_matrix_f64(
-                {M.viewDouble(scratch), n, p}, false,
-                keel::MutMatRef<keel::f64>({R64.doubleDataMut(), p * p}, p, p), scratch.allocator()));
+                {coerce::viewDouble(M, scratch), n, p}, false,
+                keel::MutMatRef<keel::f64>({R64.dataMut<keel::f64>(), p * p}, p, p), scratch.allocator()));
         }
         computeCorrConfAndP(R64, nullptr, nObs, alpha, outs, mr);
         outs[0] = numkit::narrowDoubleToSingleIf(keel::move(R64), wantSingle, mr);
         return;
     }
 
-    const keel::MatRef<keel::f64> mat(M.viewDouble(scratch), n, p);
+    const keel::MatRef<keel::f64> mat(coerce::viewDouble(M, scratch), n, p);
     if (isVec) {
         const keel::usize nValid = countCompleteRowsMat(mat, scratch.allocator());
         Value R64 = Value::matrix(1u, 1u, ValueType::DOUBLE, mr);
-        R64.doubleDataMut()[0] = (nValid <= 1u) ? keel::kNaN : 1.0;
+        R64.dataMut<keel::f64>()[0] = (nValid <= 1u) ? keel::kNaN : 1.0;
         computeCorrConfAndP(R64, nullptr, keel::as<keel::f64>(nValid), alpha, outs, mr);
         outs[0] = numkit::narrowDoubleToSingleIf(keel::move(R64), wantSingle, mr);
         return;
@@ -427,15 +427,15 @@ void corrcoef(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         if (wantSingle && outs.size() < 2u) {
             Value Rs = Value::matrix(p, p, ValueType::SINGLE, mr);
             keel::discard(stem::stats::corrcoef_matrix_f32(
-                {M.viewSingle(scratch), n, p}, true,
-                keel::MutMatRef<keel::f32>({Rs.singleDataMut(), p * p}, p, p), scratch.allocator()));
+                {coerce::viewSingle(M, scratch), n, p}, true,
+                keel::MutMatRef<keel::f32>({Rs.dataMut<keel::f32>(), p * p}, p, p), scratch.allocator()));
             outs[0] = keel::move(Rs);
             return;
         }
         R64 = Value::matrix(p, p, ValueType::DOUBLE, mr);
         keel::discard(stem::stats::corrcoef_matrix_f64(
             mat, true,
-            keel::MutMatRef<keel::f64>({R64.doubleDataMut(), p * p}, p, p), scratch.allocator()));
+            keel::MutMatRef<keel::f64>({R64.dataMut<keel::f64>(), p * p}, p, p), scratch.allocator()));
     } else {
         R64 = pairwiseCovOrCorrMat(mat, 0, true, outs.size() >= 2u ? &MCounts : nullptr, mr);
     }

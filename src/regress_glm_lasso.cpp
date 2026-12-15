@@ -58,14 +58,14 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
 [[nodiscard]] Value bufToCol(keel::ArrayRef<keel::f64> src, keel::Allocator *mr)
 {
     Value v = Value::matrix(src.size(), 1u, ValueType::DOUBLE, mr);
-    if (!src.empty()) keel::copy_n(src.data(), src.size(), v.doubleDataMut());
+    if (!src.empty()) keel::copy_n(src.data(), src.size(), v.dataMut<keel::f64>());
     return v;
 }
 
 [[nodiscard]] Value bufToMat(keel::ArrayRef<keel::f64> src, keel::usize r, keel::usize c, keel::Allocator *mr)
 {
     Value v = Value::matrix(r, c, ValueType::DOUBLE, mr);
-    if (!src.empty()) keel::copy_n(src.data(), src.size(), v.doubleDataMut());
+    if (!src.empty()) keel::copy_n(src.data(), src.size(), v.dataMut<keel::f64>());
     return v;
 }
 
@@ -218,15 +218,15 @@ void runLassoCommon(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
                     0, 0, fnName, "", keel::format("numkit:{}:badRelTol", fnName));
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xm = x.viewMatDouble(scratch);
-    const auto yv = y.viewDouble(scratch);
+    const auto xm = coerce::viewMatDouble(x, scratch);
+    const auto yv = coerce::viewDouble(y, scratch);
     keel::Array<keel::f64> wBuf(scratch.allocator());
     if (!weightsVal.isUnset() && !weightsVal.isEmpty()) {
         requireRealData(weightsVal, fnName, "Weights", firstOptPos);
         if (weightsVal.numel() != n)
             throw Error(keel::format("{}: Weights length must match rows(X)", fnName),
                         0, 0, fnName, "", keel::format("numkit:{}:badWeights", fnName));
-        wBuf.assign(weightsVal.viewDouble(scratch));
+        wBuf.assign(coerce::viewDouble(weightsVal, scratch));
     }
 
     keel::Array<keel::f64> lamGrid(scratch.allocator());
@@ -236,7 +236,7 @@ void runLassoCommon(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
             throw Error(keel::format("{}: Lambda cannot be empty", fnName),
                         0, 0, fnName, "", keel::format("numkit:{}:emptyLambda", fnName));
         requireRealData(lambdaVal, fnName, "Lambda", firstOptPos);
-        lv = lambdaVal.viewDouble(scratch);
+        lv = coerce::viewDouble(lambdaVal, scratch);
     } else {
         lamGrid = buildDefaultLambdas(xm, yv, alpha, numLambda, lambdaRatio, scratch.allocator());
         lv = lamGrid.as_ref();
@@ -256,7 +256,7 @@ void runLassoCommon(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
 
     const keel::Error err = solve(
         xm, yv, lv, lOpts,
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bOut.doubleDataMut(), p * L), p, L),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bOut.dataMut<keel::f64>(), p * L), p, L),
         intercBuf.as_mut_ref(), lossBuf.as_mut_ref(), dfBuf.as_mut_ref(), scratch.allocator());
     if (!err.is_ok())
         throw Error(keel::format("{}: {}", fnName, keel::error_message(err)),
@@ -266,7 +266,7 @@ void runLassoCommon(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     if (outs.size() > 1u) {
         Value dfVal = Value::matrix(1u, L, ValueType::DOUBLE, mr);
         keel::transform(dfBuf.as_ref(), [](keel::usize d) { return keel::as<keel::f64>(d); },
-                        keel::MutArrayRef<keel::f64>(dfVal.doubleDataMut(), L));
+                        keel::MutArrayRef<keel::f64>(dfVal.dataMut<keel::f64>(), L));
         Value info = structs::create(mr);
         structs::fieldMut(info, "Intercept") = bufToMat(intercBuf.as_ref(), 1u, L, mr);
         structs::fieldMut(info, "Lambda") = bufToMat(lv, 1u, L, mr);
@@ -331,7 +331,7 @@ void glmfit(const Value &x, const Value &y, const Value &distr, keel::ArrayRef<V
     keel::Array<keel::f64> yBuf(n, 0.0, scratch.allocator());
     keel::Array<keel::f64> nBuf(scratch.allocator());
     if (binomTwoCol) {
-        const auto ym = y.viewMatDouble(scratch);
+        const auto ym = coerce::viewMatDouble(y, scratch);
         nBuf.resize(n);
         keel::Array<keel::usize> rIdx(n, scratch.allocator());
         keel::iota(rIdx.as_mut_ref(), keel::usize{0});
@@ -340,20 +340,20 @@ void glmfit(const Value &x, const Value &y, const Value &distr, keel::ArrayRef<V
             nBuf[i] = ym(i, 1u);
         });
     } else {
-        keel::copy_n(y.viewDouble(scratch).data(), n, yBuf.data());
+        keel::copy_n(coerce::viewDouble(y, scratch).data(), n, yBuf.data());
     }
 
     keel::Array<keel::f64> pwBuf(scratch.allocator());
     if (!wtsVal.isUnset() && !wtsVal.isEmpty()) {
         requireRealData(wtsVal, "glmfit", "Weights", 4);
         if (wtsVal.numel() != n) throw Error("glmfit: Weights length mismatch", 0, 0, "glmfit", "", "numkit:glmfit:shapeMismatch");
-        pwBuf.assign(wtsVal.viewDouble(scratch));
+        pwBuf.assign(coerce::viewDouble(wtsVal, scratch));
     }
     keel::Array<keel::f64> offBuf(scratch.allocator());
     if (!offVal.isUnset() && !offVal.isEmpty()) {
         requireRealData(offVal, "glmfit", "Offset", 4);
         if (offVal.numel() != n) throw Error("glmfit: Offset length mismatch", 0, 0, "glmfit", "", "numkit:glmfit:shapeMismatch");
-        offBuf.assign(offVal.viewDouble(scratch));
+        offBuf.assign(coerce::viewDouble(offVal, scratch));
     }
 
     stem::stats::GlmFitOptions gOpts;
@@ -364,7 +364,7 @@ void glmfit(const Value &x, const Value &y, const Value &distr, keel::ArrayRef<V
     gOpts.weights = pwBuf.as_ref();
     gOpts.offset = offBuf.as_ref();
 
-    auto fitRes = stem::stats::glmfit_ex(x.viewMatDouble(scratch), yBuf.as_ref(), d, lk, gOpts, scratch.allocator());
+    auto fitRes = stem::stats::glmfit_ex(coerce::viewMatDouble(x, scratch), yBuf.as_ref(), d, lk, gOpts, scratch.allocator());
     if (fitRes.is_err() && fitRes.error().code == keel::ErrorCode::InvalidArgument)
         throw Error("glmfit: invalid binomial counts/trials or weights", 0, 0, "glmfit", "", "numkit:glmfit:invalidData");
     stem::stats::GlmFitOut fit = fitRes.is_ok() ? keel::move(*fitRes) : stem::stats::GlmFitOut(scratch.allocator());
@@ -449,7 +449,7 @@ void glmval(const Value &b, const Value &x, const Value &link, keel::ArrayRef<Va
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     Value xWork = x;
     if (x.dims().rows() == 1u && x.dims().cols() > 1u && ((b.numel() == 2u && isconst) || (b.numel() == 1u && !isconst)))
-        xWork = bufToCol(x.viewDouble(scratch), mr);
+        xWork = bufToCol(coerce::viewDouble(x, scratch), mr);
     const keel::usize rows = xWork.dims().rows(), cols = xWork.dims().cols();
     if (!nv.isScalar() && (nv.dims().cols() != 1u || nv.numel() != rows))
         throw Error("glmval: bad BinomialSize", 0, 0, "glmval", "", "numkit:glmval:wrongArgSizeBinomialSize");
@@ -461,8 +461,8 @@ void glmval(const Value &b, const Value &x, const Value &link, keel::ArrayRef<Va
     if (!scalarBeta && b.numel() != wantCoef)
         throw Error("glmval: length(beta) mismatch", 0, 0, "glmval", "", "numkit:glmval:shapeMismatch");
 
-    const auto bv = b.viewDouble(scratch), nvv = nv.viewDouble(scratch), offv = offset.viewDouble(scratch);
-    const auto xm = xWork.viewMatDouble(scratch);
+    const auto bv = coerce::viewDouble(b, scratch), nvv = coerce::viewDouble(nv, scratch), offv = coerce::viewDouble(offset, scratch);
+    const auto xm = coerce::viewMatDouble(xWork, scratch);
     stem::stats::GlmValOptions gOpts;
     gOpts.has_constant = isconst;
     gOpts.simultaneous = simultaneous;
@@ -475,12 +475,12 @@ void glmval(const Value &b, const Value &x, const Value &link, keel::ArrayRef<Va
     if (wantBounds) {
         covBuf.resize(wantCoef * wantCoef, 0.0);
         if (structs::hasField(statsVal, "covb") && structs::field(statsVal, "covb").numel() == wantCoef * wantCoef) {
-            keel::copy_n(structs::field(statsVal, "covb").viewDouble(scratch).data(), wantCoef * wantCoef, covBuf.data());
+            keel::copy_n(coerce::viewDouble(structs::field(statsVal, "covb"), scratch).data(), wantCoef * wantCoef, covBuf.data());
         } else if (structs::hasField(statsVal, "se") && structs::field(statsVal, "se").numel() == wantCoef) {
-            const auto se = structs::field(statsVal, "se").viewDouble(scratch);
+            const auto se = coerce::viewDouble(structs::field(statsVal, "se"), scratch);
             const bool hasCorr = structs::hasField(statsVal, "coeffcorr") && structs::field(statsVal, "coeffcorr").numel() == wantCoef * wantCoef;
             const keel::MatRef<keel::f64> corrMat = hasCorr
-                ? keel::MatRef<keel::f64>(structs::field(statsVal, "coeffcorr").viewDouble(scratch), wantCoef, wantCoef)
+                ? keel::MatRef<keel::f64>(coerce::viewDouble(structs::field(statsVal, "coeffcorr"), scratch), wantCoef, wantCoef)
                 : keel::MatRef<keel::f64>{};
             keel::MutMatRef<keel::f64> covMut(covBuf.as_mut_ref(), wantCoef, wantCoef);
             if (!stem::stats::glm_covb_from_se(se, corrMat, covMut).is_ok())
@@ -495,11 +495,11 @@ void glmval(const Value &b, const Value &x, const Value &link, keel::ArrayRef<Va
     Value yhat = Value::matrix(rows, yCols, ValueType::DOUBLE, mr);
     Value dylo = (outs.size() > 1u) ? Value::matrix(rows, 1u, ValueType::DOUBLE, mr) : Value();
     Value dyhi = (outs.size() > 2u) ? Value::matrix(rows, 1u, ValueType::DOUBLE, mr) : Value();
-    keel::MutArrayRef<keel::f64> yRef(yhat.doubleDataMut(), rows * yCols);
+    keel::MutArrayRef<keel::f64> yRef(yhat.dataMut<keel::f64>(), rows * yCols);
     keel::MutArrayRef<keel::f64> dloRef = (outs.size() > 1u)
-        ? keel::MutArrayRef<keel::f64>(dylo.doubleDataMut(), rows) : keel::MutArrayRef<keel::f64>{};
+        ? keel::MutArrayRef<keel::f64>(dylo.dataMut<keel::f64>(), rows) : keel::MutArrayRef<keel::f64>{};
     keel::MutArrayRef<keel::f64> dhiRef = (outs.size() > 2u)
-        ? keel::MutArrayRef<keel::f64>(dyhi.doubleDataMut(), rows) : keel::MutArrayRef<keel::f64>{};
+        ? keel::MutArrayRef<keel::f64>(dyhi.dataMut<keel::f64>(), rows) : keel::MutArrayRef<keel::f64>{};
 
     keel::Error err = keel::Error::ok();
     if (useCustom) {

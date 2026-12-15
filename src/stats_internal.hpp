@@ -86,8 +86,8 @@ template <keel::usize K, typename Fn, keel::usize... Is>
 {
     Value outM = Value::forDimsUninit(refDims, ValueType::DOUBLE, mr);
     Value outV = Value::forDimsUninit(refDims, ValueType::DOUBLE, mr);
-    keel::f64 *pm = outM.doubleDataMut();
-    keel::f64 *pv = outV.doubleDataMut();
+    keel::f64 *pm = outM.dataMut<keel::f64>();
+    keel::f64 *pv = outV.dataMut<keel::f64>();
     for (keel::usize i = 0u; i < nMax; ++i) {
         auto [m, v] = fn(ptrs[Is][numels[Is] == 1u ? 0u : i]...);
         pm[i] = m;
@@ -128,7 +128,7 @@ template <typename Fn, typename... Args>
         }
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::f64 *ptrs[sizeof...(Args)] = {args.viewDouble(scratch).data()...};
+    const keel::f64 *ptrs[sizeof...(Args)] = {numkit::coerce::viewDouble(args, scratch).data()...};
     return detail_stat_tuple::evalStatSameNumelTuple<sizeof...(Args)>(
         ptrs, numels, nMax, ref->dims(), fn, mr, detail_stat_tuple::MakeIdxSeq<sizeof...(Args)>{});
 }
@@ -137,10 +137,10 @@ template <typename Fn, typename... Args>
 inline void applyUpperComplementInPlace(Value &y) noexcept
 {
     if (y.type() == ValueType::DOUBLE) {
-        keel::f64 *d = y.doubleDataMut();
+        keel::f64 *d = y.dataMut<keel::f64>();
         keel::vmath::scalar_sub<keel::f64>(1.0, d, d, y.numel());
     } else if (y.type() == ValueType::SINGLE) {
-        keel::f32 *d = y.singleDataMut();
+        keel::f32 *d = y.dataMut<keel::f32>();
         keel::vmath::scalar_sub<keel::f32>(1.0f, d, d, y.numel());
     }
 }
@@ -190,7 +190,7 @@ inline void parsePcov2x2(const Value &pcov, keel::StringRef fn,
         throw Error(keel::format("{}: PCOV must be a real 2x2 matrix", fn),
                     0, 0, fn, "", keel::format("numkit:{}:pcov", fn));
     keel::ArenaTemp scratch = keel::get_scratch(nullptr);
-    const auto pv = pcov.viewDouble(scratch);
+    const auto pv = numkit::coerce::viewDouble(pcov, scratch);
     v11 = pv[0];
     v12 = pv[1];
     v22 = pv[3];
@@ -252,15 +252,15 @@ inline void emitDistCi2Param(Fn fnKernel, const Value &x, const Value &p1, const
                     0, 0, fnName, "", keel::format("numkit:{}:size", fnName));
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
-    const auto v1 = p1.viewDouble(scratch);
-    const auto v2 = p2.viewDouble(scratch);
+    const auto xv = numkit::coerce::viewDouble(x, scratch);
+    const auto v1 = numkit::coerce::viewDouble(p1, scratch);
+    const auto v2 = numkit::coerce::viewDouble(p2, scratch);
     Value o0 = Value::forDimsUninit(ref->dims(), ValueType::DOUBLE, mr);
     Value o1 = Value::forDimsUninit(ref->dims(), ValueType::DOUBLE, mr);
     Value o2 = Value::forDimsUninit(ref->dims(), ValueType::DOUBLE, mr);
-    keel::f64 *d0 = o0.doubleDataMut();
-    keel::f64 *d1 = o1.doubleDataMut();
-    keel::f64 *d2 = o2.doubleDataMut();
+    keel::f64 *d0 = o0.dataMut<keel::f64>();
+    keel::f64 *d1 = o1.dataMut<keel::f64>();
+    keel::f64 *d2 = o2.dataMut<keel::f64>();
     keel::Array<keel::usize> idx(nMax, scratch.allocator());
     keel::iota(idx.as_mut_ref(), keel::usize{0u});
     keel::for_each(idx.as_ref(), [&](keel::usize i) noexcept {
@@ -304,14 +304,14 @@ inline void emitDistCi1Param(Fn fnKernel, const Value &x, const Value &p1,
                     0, 0, fnName, "", keel::format("numkit:{}:size", fnName));
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
-    const auto v1 = p1.viewDouble(scratch);
+    const auto xv = numkit::coerce::viewDouble(x, scratch);
+    const auto v1 = numkit::coerce::viewDouble(p1, scratch);
     Value o0 = Value::forDimsUninit(ref->dims(), ValueType::DOUBLE, mr);
     Value o1 = Value::forDimsUninit(ref->dims(), ValueType::DOUBLE, mr);
     Value o2 = Value::forDimsUninit(ref->dims(), ValueType::DOUBLE, mr);
-    keel::f64 *d0 = o0.doubleDataMut();
-    keel::f64 *d1 = o1.doubleDataMut();
-    keel::f64 *d2 = o2.doubleDataMut();
+    keel::f64 *d0 = o0.dataMut<keel::f64>();
+    keel::f64 *d1 = o1.dataMut<keel::f64>();
+    keel::f64 *d2 = o2.dataMut<keel::f64>();
     keel::Array<keel::usize> idx(nMax, scratch.allocator());
     keel::iota(idx.as_mut_ref(), keel::usize{0u});
     keel::for_each(idx.as_ref(), [&](keel::usize i) noexcept {

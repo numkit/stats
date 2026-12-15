@@ -87,10 +87,10 @@ Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
             keel::iota(allIdx.begin(), allIdx.end(), keel::usize{0});
             bpLogIdx.resize(b.numel());
             const keel::usize nBp = keel::vmath::compact_mask(
-                allIdx.as_ref(), keel::ArrayRef<keel::u8>(b.logicalData(), b.numel()), bpLogIdx.as_mut_ref());
+                allIdx.as_ref(), keel::ArrayRef<keel::u8>(b.logicalSpan().data(), b.numel()), bpLogIdx.as_mut_ref());
             bpLogIdx.resize(nBp);
         } else if (b.isNumeric() && !b.isComplex()) {
-            bp = b.toDoubleArray(scratch.allocator());
+            bp = coerce::toDoubleArray(b, scratch.allocator());
         } else {
             throw Error("detrend: breakpoints must be a real numeric or logical vector of sample positions",
                         0, 0, "detrend", "", "numkit:detrend:breakpointsInvalid");
@@ -176,18 +176,18 @@ Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         const keel::usize total = a.numel();
         keel::Array<keel::f64> inRe(total, scratch.allocator()), inIm(total, scratch.allocator());
         keel::Array<keel::f64> outRe(total, scratch.allocator()), outIm(total, scratch.allocator());
-        keel::vmath::unpack_complex(a.viewComplex(scratch).data(), inRe.data(), inIm.data(), total);
+        keel::vmath::unpack_complex(coerce::viewComplex(a, scratch).data(), inRe.data(), inIm.data(), total);
         runDetrend(inRe.as_ref(), outRe.as_mut_ref());
         runDetrend(inIm.as_ref(), outIm.as_mut_ref());
-        keel::vmath::pack_complex(outRe.data(), outIm.data(), out.complexDataMut(), total);
+        keel::vmath::pack_complex(outRe.data(), outIm.data(), out.dataMut<keel::c64>(), total);
         return numkit::narrowDoubleToSingleIf(keel::move(out), single, mr);
     } else if (single) {
         const keel::usize total = a.numel();
         keel::Array<keel::f64> outRe(total, scratch.allocator());
-        runDetrend(a.viewDouble(scratch), outRe.as_mut_ref());
-        keel::vmath::convert<keel::f64, keel::f32>(outRe.data(), out.singleDataMut(), total);
+        runDetrend(coerce::viewDouble(a, scratch), outRe.as_mut_ref());
+        keel::vmath::convert<keel::f64, keel::f32>(outRe.data(), out.dataMut<keel::f32>(), total);
     } else {
-        runDetrend(a.viewDouble(scratch), out.asMutArrayRef<keel::f64>());
+        runDetrend(coerce::viewDouble(a, scratch), out.spanMut<keel::f64>());
     }
     return out;
 }

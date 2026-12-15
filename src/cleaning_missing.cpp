@@ -50,7 +50,7 @@ void parseWinHalfSpans(const Value &wl, const char *fn, keel::i64 &hb, keel::i64
     if (!((wl.isNumeric() && !wl.isComplex()) || wl.isLogical())) bad();
 
     keel::ArenaTemp scratch = keel::get_scratch();
-    const keel::ArrayRef<keel::f64> wv = wl.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> wv = coerce::viewDouble(wl, scratch);
     if (wv.size() == 1u) {
         const keel::f64 k = wv[0];
         if (!(k > 0.0) || !keel::is_finite(k)) bad();
@@ -99,12 +99,12 @@ void parseConstants(const Value &c, keel::usize nVects, const char *fn,
     }
     if (cplx) {
         keel::ArenaTemp scratch = keel::get_scratch(alloc);
-        const auto cv = c.viewComplex(scratch);
+        const auto cv = coerce::viewComplex(c, scratch);
         outRe.resize(cv.size());
         outIm->resize(cv.size());
         keel::vmath::unpack_complex(cv.data(), outRe.data(), outIm->data(), cv.size());
     } else {
-        outRe = c.toDoubleArray(alloc);
+        outRe = coerce::toDoubleArray(c, alloc);
         if (outIm) outIm->assign(outRe.size(), 0.0);
     }
 }
@@ -114,7 +114,7 @@ void extractMissingMask(const Value &a, const Value *missingLocs,
 {
     const keel::usize n = a.numel();
     if (missingLocs) {
-        keel::mem_copy(mask.data(), missingLocs->logicalData(), n);
+        keel::mem_copy(mask.data(), missingLocs->logicalSpan().data(), n);
     } else if (a.type() == ValueType::STRING) {
         keel::ArenaTemp sc = keel::get_scratch();
         keel::Array<keel::usize> ids(n, sc.allocator());
@@ -123,13 +123,13 @@ void extractMissingMask(const Value &a, const Value *missingLocs,
             mask[k] = strings::isMissing(a, k) ? keel::u8{1} : keel::u8{0};
         });
     } else if (a.type() == ValueType::COMPLEX) {
-        keel::vmath::is_nan_mask(a.complexData(), mask.data(), n);
+        keel::vmath::is_nan_mask(a.data<keel::c64>(), mask.data(), n);
     } else if (a.type() == ValueType::COMPLEX_SINGLE) {
-        keel::vmath::is_nan_mask<keel::c32>(a.complexSingleData(), mask.data(), n);
+        keel::vmath::is_nan_mask<keel::c32>(a.data<keel::c32>(), mask.data(), n);
     } else if (a.type() == ValueType::SINGLE) {
-        keel::vmath::is_nan_mask(a.singleData(), mask.data(), n);
+        keel::vmath::is_nan_mask(a.data<keel::f32>(), mask.data(), n);
     } else {
-        keel::vmath::is_nan_mask(a.doubleData(), mask.data(), n);
+        keel::vmath::is_nan_mask(a.data<keel::f64>(), mask.data(), n);
     }
 }
 
@@ -213,7 +213,7 @@ void fillmissingString(const Value &a, keel::i32 methodCode, const Value *constR
         outs[0] = a;
         if (wantFilled) {
             Value f = Value::matrix(r, c, ValueType::LOGICAL, mr);
-            keel::fill_n(f.logicalDataMut(), f.numel(), keel::u8{0});
+            keel::fill_n(f.logicalSpanMut().data(), f.numel(), keel::u8{0});
             outs[1] = keel::move(f);
         }
         return;
@@ -228,7 +228,7 @@ void fillmissingString(const Value &a, keel::i32 methodCode, const Value *constR
     keel::for_each(linIds.as_ref(), [&](keel::usize idx) { strings::copySlot(B, idx, a, idx); });
 
     Value filledMap = wantFilled ? Value::matrix(r, c, ValueType::LOGICAL, mr) : Value();
-    keel::u8 *filledPtr = wantFilled ? filledMap.logicalDataMut() : nullptr;
+    keel::u8 *filledPtr = wantFilled ? filledMap.logicalSpanMut().data() : nullptr;
     if (filledPtr) keel::fill_n(filledPtr, nA, keel::u8{0});
 
     keel::Array<keel::i64> srcLin(nA, keel::i64{-1}, scratch.allocator());
@@ -299,7 +299,7 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
         bool okVal = wl.isNumeric() && !wl.isComplex() && (wl.numel() == 1u || wl.numel() == 2u);
         if (okVal) {
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const auto wv = wl.viewDouble(scratch);
+            const auto wv = coerce::viewDouble(wl, scratch);
             fhTwoElem = (wv.size() == 2u);
             fhA = wv[0];
             fhB = fhTwoElem ? wv[1] : wv[0];
@@ -520,7 +520,7 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
         outs[0] = a;
         if (wantFilled) {
             Value f = Value::matrix(r, c, ValueType::LOGICAL, mr);
-            keel::fill_n(f.logicalDataMut(), f.numel(), keel::u8{0});
+            keel::fill_n(f.logicalSpanMut().data(), f.numel(), keel::u8{0});
             outs[1] = keel::move(f);
         }
         return;
@@ -533,16 +533,16 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
     keel::Array<keel::f64> inRe(nA, scratch.allocator());
     keel::Array<keel::f64> inIm(outComplex ? nA : keel::usize{0}, 0.0, scratch.allocator());
     if (isComplex) {
-        keel::vmath::unpack_complex(a.viewComplex(scratch).data(), inRe.data(), inIm.data(), nA);
+        keel::vmath::unpack_complex(coerce::viewComplex(a, scratch).data(), inRe.data(), inIm.data(), nA);
     } else {
-        inRe = a.toDoubleArray(scratch.allocator());
+        inRe = coerce::toDoubleArray(a, scratch.allocator());
     }
 
     keel::Array<keel::f64> outRe(nA, scratch.allocator());
     keel::Array<keel::f64> outIm(outComplex ? nA : keel::usize{0}, 0.0, scratch.allocator());
     Value filledMap = wantFilled ? Value::matrix(r, c, ValueType::LOGICAL, mr) : Value();
     keel::MutArrayRef<keel::u8> filledRef =
-        wantFilled ? keel::MutArrayRef<keel::u8>(filledMap.logicalDataMut(), filledMap.numel()) : keel::MutArrayRef<keel::u8>{};
+        wantFilled ? keel::MutArrayRef<keel::u8>(filledMap.logicalSpanMut().data(), filledMap.numel()) : keel::MutArrayRef<keel::u8>{};
 
     if (m.as_ref() == "knn") {
         if (dim > 2) {
@@ -558,15 +558,15 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
                                       : Value::matrixUninit(2u, featN, ValueType::DOUBLE, mr);
                 if (outComplex) {
                     if (isComplex) {
-                        keel::vmath::pack_complex(pairRe.data(), pairIm.data(), x2.complexDataMut(), 2u * featN);
+                        keel::vmath::pack_complex(pairRe.data(), pairIm.data(), x2.dataMut<keel::c64>(), 2u * featN);
                     } else {
-                        keel::vmath::pack_complex_real(pairRe.data(), x2.complexDataMut(), 2u * featN);
+                        keel::vmath::pack_complex_real(pairRe.data(), x2.dataMut<keel::c64>(), 2u * featN);
                     }
                 } else {
-                    keel::mem_copy(x2.doubleDataMut(), pairRe.data(), 2u * featN * sizeof(keel::f64));
+                    keel::mem_copy(x2.dataMut<keel::f64>(), pairRe.data(), 2u * featN * sizeof(keel::f64));
                 }
                 Value m2 = Value::matrixUninit(2u, featN, ValueType::LOGICAL, mr);
-                keel::mem_copy(m2.logicalDataMut(), pairMiss.data(), 2u * featN);
+                keel::mem_copy(m2.logicalSpanMut().data(), pairMiss.data(), 2u * featN);
                 Value fargs[2] = {keel::move(x2), keel::move(m2)};
                 Value dv = detail::invokeCallbackScalar(
                     ctx, *distFnVal, keel::ArrayRef<Value>(fargs, 2u), fn, mr);
@@ -592,8 +592,8 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
             Value xsV = outComplex ? createComplexMatrixUninit(xsRe.size(), 1u, mr)
                                    : fromCol<keel::f64>(xsRe, mr);
             if (outComplex && !xsRe.empty()) {
-                if (isComplex) keel::vmath::pack_complex(xsRe.data(), xsIm.data(), xsV.complexDataMut(), xsRe.size());
-                else keel::vmath::pack_complex_real(xsRe.data(), xsV.complexDataMut(), xsRe.size());
+                if (isComplex) keel::vmath::pack_complex(xsRe.data(), xsIm.data(), xsV.dataMut<keel::c64>(), xsRe.size());
+                else keel::vmath::pack_complex_real(xsRe.data(), xsV.dataMut<keel::c64>(), xsRe.size());
             }
             Value fargs[3] = {keel::move(xsV), fromCol<keel::f64>(ts, mr), fromCol<keel::f64>(tq, mr)};
             Value ytmp = detail::invokeCallbackScalar(
@@ -604,12 +604,12 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
             }
             if (ytmp.isComplex()) {
                 keel::ArenaTemp cbScratch = keel::get_scratch(mr);
-                const auto cv = ytmp.viewComplex(cbScratch);
+                const auto cv = coerce::viewComplex(ytmp, cbScratch);
                 yRe.resize(cv.size());
                 yIm.resize(cv.size());
                 keel::vmath::unpack_complex(cv.data(), yRe.data(), yIm.data(), cv.size());
             } else {
-                yRe = ytmp.toDoubleArray(scratch.allocator());
+                yRe = coerce::toDoubleArray(ytmp, scratch.allocator());
                 yIm.clear();
             }
             return true;
@@ -639,12 +639,12 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
             : single     ? Value::matrixUninit(r, c, ValueType::SINGLE, mr)
                          : Value::matrixUninit(r, c, ValueType::DOUBLE, mr);
     if (outComplex) {
-        keel::vmath::pack_complex(outRe.data(), outIm.data(), B.complexDataMut(), nA);
+        keel::vmath::pack_complex(outRe.data(), outIm.data(), B.dataMut<keel::c64>(), nA);
         B = numkit::narrowDoubleToSingleIf(keel::move(B), wantSingleOut, mr);
     } else if (single) {
-        keel::vmath::convert<keel::f64, keel::f32>(outRe.data(), B.singleDataMut(), nA);
+        keel::vmath::convert<keel::f64, keel::f32>(outRe.data(), B.dataMut<keel::f32>(), nA);
     } else {
-        keel::mem_copy(B.doubleDataMut(), outRe.data(), nA * sizeof(keel::f64));
+        keel::mem_copy(B.dataMut<keel::f64>(), outRe.data(), nA * sizeof(keel::f64));
     }
 
     outs[0] = keel::move(B);
@@ -725,7 +725,7 @@ void rmmissing(const Value &a, keel::ArrayRef<Value> opts,
                        : Value::matrix(a.numel(), 1u, ValueType::LOGICAL, mr))
                 : ((dim == 2) ? Value::matrix(1u, c, ValueType::LOGICAL, mr)
                               : Value::matrix(r, 1u, ValueType::LOGICAL, mr));
-            keel::fill_n(ind.logicalDataMut(), ind.numel(), keel::u8{0});
+            keel::fill_n(ind.logicalSpanMut().data(), ind.numel(), keel::u8{0});
             outs[1] = keel::move(ind);
         }
         return;
@@ -750,7 +750,7 @@ void rmmissing(const Value &a, keel::ArrayRef<Value> opts,
         const bool colOrient = (r != 1u);
         ind = colOrient ? Value::matrix(n, 1u, ValueType::LOGICAL, mr)
                         : Value::matrix(1u, n, ValueType::LOGICAL, mr);
-        if (n > 0u) keel::mem_copy(ind.logicalDataMut(), miss.data(), n);
+        if (n > 0u) keel::mem_copy(ind.logicalSpanMut().data(), miss.data(), n);
     } else {
         const bool byRow = (dim != 2);
         const keel::usize nOut = byRow ? r : c;
@@ -766,7 +766,7 @@ void rmmissing(const Value &a, keel::ArrayRef<Value> opts,
         buildKeptIndices(cnt.as_ref(), thresh, rm, keepIds, kept, scratch.allocator());
         B = byRow ? indexRows(a, keepIds.data(), kept, mr) : indexCols(a, keepIds.data(), kept, mr);
         ind = Value::matrix(byRow ? r : 1u, byRow ? 1u : c, ValueType::LOGICAL, mr);
-        if (nOut > 0u) keel::mem_copy(ind.logicalDataMut(), rm.data(), nOut);
+        if (nOut > 0u) keel::mem_copy(ind.logicalSpanMut().data(), rm.data(), nOut);
     }
 
     outs[0] = keel::move(B);
@@ -827,7 +827,7 @@ keel::Array<keel::f64> validateSamplePts(const Value &sp, keel::usize expectedLe
         throw Error(keel::format("{}: 'SamplePoints' must be real", fn),
                     0, 0, fn, "", keel::format("numkit:{}:samplePointsComplex", fn));
     }
-    keel::Array<keel::f64> out = sp.toDoubleArray(mr);
+    keel::Array<keel::f64> out = coerce::toDoubleArray(sp, mr);
     if (!keel::vmath::all_finite(out.data(), out.size())) {
         throw Error(keel::format("{}: 'SamplePoints' must contain finite values", fn),
                     0, 0, fn, "", keel::format("numkit:{}:samplePointsNonFinite", fn));

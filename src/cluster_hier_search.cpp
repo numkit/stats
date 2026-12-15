@@ -23,6 +23,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 #include "stats_internal.hpp"
 
@@ -81,7 +82,7 @@ keel::usize solveNFromCondensed(keel::usize nPairs) noexcept
 
 keel::Array<keel::f64> readLinkageZeroBased(const Value &z, keel::usize rows, keel::Allocator *alloc)
 {
-    keel::Array<keel::f64> out = z.toDoubleArray(alloc);
+    keel::Array<keel::f64> out = coerce::toDoubleArray(z, alloc);
     keel::transform(keel::ArrayRef<keel::f64>(out.data(), rows * 2u),
                     [](keel::f64 v) { return v - 1.0; },
                     keel::MutArrayRef<keel::f64>(out.data(), rows * 2u));
@@ -181,7 +182,7 @@ Value linkage(const Value &y, keel::ArrayRef<Value> opts, keel::Allocator *mr)
             throw Error("linkage: pdist input has invalid length",
                         0, 0, "linkage", "", "numkit:linkage:size");
         }
-        dArr = y.toDoubleArray(sa);
+        dArr = coerce::toDoubleArray(y, sa);
     } else {
         Value pOpts[2] = { metricVal, Value::scalar(pVal, mr) };
         Value yp = pdist(y, keel::ArrayRef<Value>(pOpts, 2u), mr);
@@ -189,13 +190,13 @@ Value linkage(const Value &y, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         if (n * (n - 1u) / 2u != yp.numel()) {
             throw Error("linkage: bad pdist intermediate", 0, 0, "linkage", "", "numkit:linkage:internal");
         }
-        dArr = yp.toDoubleArray(sa);
+        dArr = coerce::toDoubleArray(yp, sa);
     }
 
     if (n < 2u) return Value::matrix(0u, 3u, ValueType::DOUBLE, mr);
     const keel::usize rows = n - 1u;
     Value z = Value::matrix(rows, 3u, ValueType::DOUBLE, mr);
-    keel::f64 *zd = z.doubleDataMut();
+    keel::f64 *zd = z.dataMut<keel::f64>();
     keel::discard(stem::stats::linkage(
         dArr.as_ref(), n, linkMethod,
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(zd, rows * 3u), rows, 3u),
@@ -247,7 +248,7 @@ Value cluster(const Value &z, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 
     if (hasMaxClust && maxClustVal.numel() > 1u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const auto mcv = maxClustVal.viewDouble(scratch);
+        const auto mcv = coerce::viewDouble(maxClustVal, scratch);
         const keel::usize n = z.dims().rows() + 1u;
         const keel::usize cols = mcv.size();
         Value out = Value::matrix(n, cols, ValueType::DOUBLE, mr);
@@ -256,13 +257,13 @@ Value cluster(const Value &z, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         keel::for_each(cIdx.as_ref(), [&](keel::usize j) {
             const keel::i32 mc = argcheck::expectedInteger(mcv[j], 3, "MaxClust", "cluster");
             Value col = clusterFromLinkage(z, mc, -1.0, byDistance, depth, mr);
-            keel::copy_n(col.doubleData(), n, out.doubleDataMut() + j * n);
+            keel::copy_n(col.data<keel::f64>(), n, out.dataMut<keel::f64>() + j * n);
         });
         return out;
     }
     if (!hasMaxClust && hasCutoff && cutoffVal.numel() > 1u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const auto cv = cutoffVal.viewDouble(scratch);
+        const auto cv = coerce::viewDouble(cutoffVal, scratch);
         const keel::usize n = z.dims().rows() + 1u;
         const keel::usize cols = cv.size();
         Value out = Value::matrix(n, cols, ValueType::DOUBLE, mr);
@@ -270,7 +271,7 @@ Value cluster(const Value &z, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         keel::iota(cIdx.as_mut_ref(), keel::usize{0});
         keel::for_each(cIdx.as_ref(), [&](keel::usize j) {
             Value col = clusterFromLinkage(z, -1, cv[j], byDistance, depth, mr);
-            keel::copy_n(col.doubleData(), n, out.doubleDataMut() + j * n);
+            keel::copy_n(col.data<keel::f64>(), n, out.dataMut<keel::f64>() + j * n);
         });
         return out;
     }
@@ -352,8 +353,8 @@ void cophenet(const Value &z, const Value &y,
     const keel::Array<keel::f64> zv = readLinkageZeroBased(z, m, sa);
     const auto corrRes = stem::stats::cophenet(
         keel::MatRef<keel::f64>(zv.as_ref(), m, 3u),
-        y.viewDouble(scratch),
-        keel::MutArrayRef<keel::f64>(dv.doubleDataMut(), yn),
+        coerce::viewDouble(y, scratch),
+        keel::MutArrayRef<keel::f64>(dv.dataMut<keel::f64>(), yn),
         sa);
     const keel::f64 corr = corrRes.value_or(keel::Limits<keel::f64>::quiet_nan());
 
@@ -394,7 +395,7 @@ Value inconsistent(const Value &z, const Value &dVal, keel::Allocator *mr)
     const keel::Array<keel::f64> zv = readLinkageZeroBased(z, m, sa);
     keel::discard(stem::stats::inconsistent(
         keel::MatRef<keel::f64>(zv.as_ref(), m, 3u), depth,
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m * 4u), m, 4u),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), m * 4u), m, 4u),
         sa));
     return out;
 }
@@ -440,13 +441,13 @@ Value silhouette(const Value &x, const Value &clust,
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Allocator *sa = scratch.allocator();
     keel::Array<keel::i32> lbl(n, 0, sa);
-    keel::transform(clust.viewDouble(scratch), [](keel::f64 v) {
+    keel::transform(coerce::viewDouble(clust, scratch), [](keel::f64 v) {
         return keel::as<keel::i32>(keel::round_i64(v));
     }, lbl);
 
     keel::discard(stem::stats::silhouette(
-        x.viewMatDouble(scratch), lbl.as_ref(), metric, p,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n), sa));
+        coerce::viewMatDouble(x, scratch), lbl.as_ref(), metric, p,
+        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), n), sa));
     return out;
 }
 
@@ -497,7 +498,7 @@ void knnsearch(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
             Value full = pdist2(x, y, keel::ArrayRef<Value>(dOpts, 2u), mr);
             keel::ArenaTemp scratch = keel::get_scratch(mr);
             keel::Allocator *sa = scratch.allocator();
-            const keel::ArrayRef<keel::f64> fullView = full.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> fullView = coerce::viewDouble(full, scratch);
             keel::Array<keel::usize> order(nx, 0u, sa);
             numkit::forEachSliceAlongDim<keel::f64>(
                 full.dims(), 1, fullView,
@@ -516,7 +517,7 @@ void knnsearch(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
                     Value dRow = Value::matrix(1u, m, ValueType::DOUBLE, mr);
                     keel::transform(keel::ArrayRef<keel::usize>(order.data(), m),
                                     [&](keel::usize ix) { return colD[ix]; },
-                                    keel::MutArrayRef<keel::f64>(dRow.doubleDataMut(), m));
+                                    keel::MutArrayRef<keel::f64>(dRow.dataMut<keel::f64>(), m));
                     cells::atMut(dCells, q) = keel::move(dRow);
                 });
         }
@@ -527,8 +528,8 @@ void knnsearch(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
 
     Value idxOut = Value::matrix(ny, ku, ValueType::DOUBLE, mr);
     Value dOut = Value::matrix(ny, ku, ValueType::DOUBLE, mr);
-    keel::f64 *id = idxOut.doubleDataMut();
-    keel::f64 *ddOut = dOut.doubleDataMut();
+    keel::f64 *id = idxOut.dataMut<keel::f64>();
+    keel::f64 *ddOut = dOut.dataMut<keel::f64>();
     keel::fill_n(id, ny * ku, keel::Limits<keel::f64>::quiet_nan());
     keel::fill_n(ddOut, ny * ku, keel::Limits<keel::f64>::quiet_nan());
 
@@ -537,7 +538,7 @@ void knnsearch(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
         Value full = pdist2(x, y, keel::ArrayRef<Value>(dOpts, 2u), mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::Allocator *sa = scratch.allocator();
-        const keel::ArrayRef<keel::f64> fullView = full.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> fullView = coerce::viewDouble(full, scratch);
         keel::Array<keel::usize> order(nx, 0u, sa);
         keel::Array<keel::usize> kPos(kEff, 0u, sa);
         keel::iota(kPos, keel::usize{0});
@@ -608,7 +609,7 @@ void rangesearch(const Value &x, const Value &y, const Value &rVal,
         Value full = pdist2(x, y, keel::ArrayRef<Value>(dOpts, 2u), mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::Allocator *sa = scratch.allocator();
-        const keel::ArrayRef<keel::f64> fullView = full.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> fullView = coerce::viewDouble(full, scratch);
         keel::Array<keel::usize> allIdx(nx, 0u, sa);
         keel::iota(allIdx, keel::usize{0});
         keel::Array<keel::usize> hits(sa);
@@ -633,7 +634,7 @@ void rangesearch(const Value &x, const Value &y, const Value &rVal,
                 if (m > 0u) {
                     keel::transform(hits.as_ref(),
                                     [&](keel::usize i) { return colD[i]; },
-                                    keel::MutArrayRef<keel::f64>(rowD.doubleDataMut(), m));
+                                    keel::MutArrayRef<keel::f64>(rowD.dataMut<keel::f64>(), m));
                 }
                 cells::atMut(dCells, q) = keel::move(rowD);
             });

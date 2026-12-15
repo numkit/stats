@@ -71,7 +71,7 @@ void parseWindowHalfSpans(const Value &wl, const char *fn, keel::i64 &hb, keel::
     if (!(numeric || wl.isLogical())) bad();
 
     keel::ArenaTemp scratch = keel::get_scratch();
-    const keel::ArrayRef<keel::f64> wv = wl.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> wv = coerce::viewDouble(wl, scratch);
     if (wv.size() == 1u) {
         const keel::f64 k = wv[0];
         if (!(k > 0.0) || !keel::is_finite(k)) bad();
@@ -123,7 +123,7 @@ keel::Array<keel::f64> validateSamplePoints(const Value &sp, keel::usize expecte
         throw Error(keel::format("{}: 'SamplePoints' must be real", fn),
                     0, 0, fn, "", keel::format("numkit:{}:samplePointsComplex", fn));
     }
-    keel::Array<keel::f64> out = sp.toDoubleArray(mr);
+    keel::Array<keel::f64> out = coerce::toDoubleArray(sp, mr);
     if (!keel::vmath::all_finite(out.data(), out.size())) {
         throw Error(keel::format("{}: 'SamplePoints' must contain finite values", fn),
                     0, 0, fn, "", keel::format("numkit:{}:samplePointsNonFinite", fn));
@@ -210,7 +210,7 @@ OutlierPlan parseOutlierPlan(const Value &a, keel::ArrayRef<Value> opts, bool fo
             keel::f64 lo = 0.0;
             keel::f64 hi = 0.0;
             if (row2) {
-                const auto luv = lu.viewDouble(scratch);
+                const auto luv = coerce::viewDouble(lu, scratch);
                 lo = luv[0];
                 hi = luv[1];
             }
@@ -444,20 +444,20 @@ OutlierResult executeIsOutlier(const Value &a, OutlierPlan &p, bool wantThreshol
             hiM = Value::matrix(1u, tq, ValueType::DOUBLE, mr);
             ceM = Value::matrix(1u, tq, ValueType::DOUBLE, mr);
         }
-        lod = loM.doubleDataMut();
-        hid = hiM.doubleDataMut();
-        ced = ceM.doubleDataMut();
+        lod = loM.dataMut<keel::f64>();
+        hid = hiM.dataMut<keel::f64>();
+        ced = ceM.dataMut<keel::f64>();
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> aView = a.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> aView = coerce::viewDouble(a, scratch);
     const keel::ArrayRef<keel::f64> spRef = p.samplePoints.as_ref();
     keel::Array<keel::f64> movC(scratch.allocator()), movL(scratch.allocator()), movH(scratch.allocator());
     keel::Array<keel::usize> colSeq(runLen, scratch.allocator());
     keel::iota(colSeq.begin(), colSeq.end(), keel::usize{0});
 
     numkit::transformSlicesAlongDim<keel::f64, keel::u8>(
-        Dims(r, cols), along2 ? 2 : 1, runLen, aView, keel::MutArrayRef<keel::u8>(mask.logicalDataMut(), mask.numel()),
+        Dims(r, cols), along2 ? 2 : 1, runLen, aView, keel::MutArrayRef<keel::u8>(mask.logicalSpanMut().data(), mask.numel()),
         [&](keel::usize k, keel::ArrayRef<keel::f64> run, keel::MutArrayRef<keel::u8> outMask) {
             SliceStats st = detectSlice(
                 run, p.method.as_ref(), p.tf, p.hb, p.hf, p.loP, p.hiP, p.maxOut,
@@ -575,7 +575,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
                                        ? a.numel() / keel::max<keel::usize>(r, 1u)
                                        : 1u;
             Value nanRow = Value::matrix(1u, tq, ValueType::DOUBLE, mr);
-            keel::fill_n(nanRow.doubleDataMut(), nanRow.numel(),
+            keel::fill_n(nanRow.dataMut<keel::f64>(), nanRow.numel(),
                          keel::Limits<keel::f64>::quiet_nan());
             iso.lo = iso.hi = iso.center = nanRow;
         }
@@ -596,7 +596,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
         return;
     }
 
-    const keel::ArrayRef<keel::u8> m(map.logicalData(), map.numel());
+    const keel::ArrayRef<keel::u8> m(map.logicalSpan().data(), map.numel());
     const bool isVec = (a.dims().isVector() || a.isScalar());
     const keel::usize minNum = keel::as<keel::usize>(keel::max<keel::i64>(p.minNum, 1));
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -614,7 +614,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
         const bool colOrient = (r != 1u);
         ind = colOrient ? Value::matrix(n, 1u, ValueType::LOGICAL, mr)
                         : Value::matrix(1u, n, ValueType::LOGICAL, mr);
-        keel::mem_copy(ind.logicalDataMut(), m.data(), n);
+        keel::mem_copy(ind.logicalSpanMut().data(), m.data(), n);
     } else if (dim == 1) {
         keel::Array<keel::usize> cnt(r, 0u, scratch.allocator());
         numkit::forEachSliceAlongDim<keel::u8>(
@@ -627,7 +627,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
         keel::discard(buildKeptMask(cnt.as_ref(), minNum, rm, keepIds, kept, scratch.allocator()));
         B = indexRows(a, keepIds.data(), kept, mr);
         ind = Value::matrix(r, 1u, ValueType::LOGICAL, mr);
-        keel::mem_copy(ind.logicalDataMut(), rm.data(), r);
+        keel::mem_copy(ind.logicalSpanMut().data(), rm.data(), r);
     } else {
         keel::Array<keel::usize> cnt(c, 0u, scratch.allocator());
         numkit::forEachSliceAlongDim<keel::u8>(
@@ -640,7 +640,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
         keel::discard(buildKeptMask(cnt.as_ref(), minNum, rm, keepIds, kept, scratch.allocator()));
         B = indexCols(a, keepIds.data(), kept, mr);
         ind = Value::matrix(1u, c, ValueType::LOGICAL, mr);
-        keel::mem_copy(ind.logicalDataMut(), rm.data(), c);
+        keel::mem_copy(ind.logicalSpanMut().data(), rm.data(), c);
     }
 
     outs[0] = keel::move(B);
@@ -708,11 +708,11 @@ void filloutliers(const Value &a, const Value &fillmethod, keel::ArrayRef<Value>
 
     Value out = Value::matrixUninit(r, cols, ValueType::DOUBLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> srcView = a.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> loView = iso.lo.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> hiView = iso.hi.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> ceView = iso.center.viewDouble(scratch);
-    const keel::u8 *maskPtr = iso.tf.logicalData();
+    const keel::ArrayRef<keel::f64> srcView = coerce::viewDouble(a, scratch);
+    const keel::ArrayRef<keel::f64> loView = coerce::viewDouble(iso.lo, scratch);
+    const keel::ArrayRef<keel::f64> hiView = coerce::viewDouble(iso.hi, scratch);
+    const keel::ArrayRef<keel::f64> ceView = coerce::viewDouble(iso.center, scratch);
+    const keel::u8 *maskPtr = iso.tf.logicalSpan().data();
     const keel::ArrayRef<keel::f64> spRef = p.samplePoints.as_ref();
 
     stem::stats::FillMissingMethod fm = stem::stats::FillMissingMethod::Linear;
@@ -726,7 +726,7 @@ void filloutliers(const Value &a, const Value &fillmethod, keel::ArrayRef<Value>
     keel::iota(idxSeq.begin(), idxSeq.end(), keel::usize{0});
 
     numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-        Dims(r, cols), along2 ? 2 : 1, sliceLen, srcView, out.asMutArrayRef<keel::f64>(),
+        Dims(r, cols), along2 ? 2 : 1, sliceLen, srcView, out.spanMut<keel::f64>(),
         [&](keel::usize k, keel::ArrayRef<keel::f64> inSlice, keel::MutArrayRef<keel::f64> outSlice) {
             auto linOf = [&](keel::usize j) -> keel::usize {
                 return along2 ? (k + j * r) : (k * r + j);

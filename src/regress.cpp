@@ -57,14 +57,14 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
 [[nodiscard]] Value bufToCol(keel::ArrayRef<keel::f64> src, keel::Allocator *mr)
 {
     Value v = Value::matrix(src.size(), 1u, ValueType::DOUBLE, mr);
-    if (!src.empty()) keel::copy_n(src.data(), src.size(), v.doubleDataMut());
+    if (!src.empty()) keel::copy_n(src.data(), src.size(), v.dataMut<keel::f64>());
     return v;
 }
 
 [[nodiscard]] Value bufToMat(keel::ArrayRef<keel::f64> src, keel::usize r, keel::usize c, keel::Allocator *mr)
 {
     Value v = Value::matrix(r, c, ValueType::DOUBLE, mr);
-    if (!src.empty()) keel::copy_n(src.data(), src.size(), v.doubleDataMut());
+    if (!src.empty()) keel::copy_n(src.data(), src.size(), v.dataMut<keel::f64>());
     return v;
 }
 
@@ -109,16 +109,16 @@ void regress(const Value &y, const Value &x, const Value &alphaVal,
     if (n > 0u && p > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const auto res = stem::stats::regress(
-            x.viewMatDouble(scratch), y.viewDouble(scratch), alpha,
-            keel::MutArrayRef<keel::f64>(bOut.doubleDataMut(), p),
-            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bintOut.doubleDataMut(), p * 2u), p, 2u),
-            keel::MutArrayRef<keel::f64>(rOut.doubleDataMut(), n),
-            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(rintOut.doubleDataMut(), n * 2u), n, 2u),
+            coerce::viewMatDouble(x, scratch), coerce::viewDouble(y, scratch), alpha,
+            keel::MutArrayRef<keel::f64>(bOut.dataMut<keel::f64>(), p),
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bintOut.dataMut<keel::f64>(), p * 2u), p, 2u),
+            keel::MutArrayRef<keel::f64>(rOut.dataMut<keel::f64>(), n),
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(rintOut.dataMut<keel::f64>(), n * 2u), n, 2u),
             scratch.allocator());
         if (!res) throw Error(keel::format("regress: {}", keel::error_message(res.error())), 0, 0, "regress", "", "numkit:regress:failed");
         const auto &rs = res.value();
-        stOut.doubleDataMut()[0] = rs.r2; stOut.doubleDataMut()[1] = rs.f;
-        stOut.doubleDataMut()[2] = rs.p_f; stOut.doubleDataMut()[3] = rs.sigma2;
+        stOut.dataMut<keel::f64>()[0] = rs.r2; stOut.dataMut<keel::f64>()[1] = rs.f;
+        stOut.dataMut<keel::f64>()[2] = rs.p_f; stOut.dataMut<keel::f64>()[3] = rs.sigma2;
     }
     outs[0] = keel::move(bOut);
     if (outs.size() > 1u) outs[1] = keel::move(bintOut);
@@ -170,8 +170,8 @@ void robustfit(const Value &x, const Value &y, const Value &wfunVal, const Value
     if (p == 0u || n <= p) throw Error("robustfit: need rows(X) > cols(X)", 0, 0, "robustfit", "", "numkit:robustfit:noDOF");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xm = x.viewMatDouble(scratch);
-    const auto yv = y.viewDouble(scratch);
+    const auto xm = coerce::viewMatDouble(x, scratch);
+    const auto yv = coerce::viewDouble(y, scratch);
     keel::Array<keel::f64> xAugBuf(scratch.allocator());
     keel::MatRef<keel::f64> xMat = xm;
     if (addConst) {
@@ -255,13 +255,13 @@ void robustcov(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Val
     if (d > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::MutArrayRef<keel::f64> mahRef = (outs.size() > 2u)
-            ? keel::MutArrayRef<keel::f64>(mahV.doubleDataMut(), n) : keel::MutArrayRef<keel::f64>{};
+            ? keel::MutArrayRef<keel::f64>(mahV.dataMut<keel::f64>(), n) : keel::MutArrayRef<keel::f64>{};
         keel::MutArrayRef<keel::u8> outRef = (outs.size() > 3u)
-            ? keel::MutArrayRef<keel::u8>(outV.logicalDataMut(), n) : keel::MutArrayRef<keel::u8>{};
+            ? keel::MutArrayRef<keel::u8>(outV.logicalSpanMut().data(), n) : keel::MutArrayRef<keel::u8>{};
         const keel::Error err = stem::stats::robustcov_ex(
-            x.viewMatDouble(scratch), rOpts,
-            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(sigma.doubleDataMut(), d * d), d, d),
-            keel::MutArrayRef<keel::f64>(muV.doubleDataMut(), d), mahRef, outRef, scratch.allocator());
+            coerce::viewMatDouble(x, scratch), rOpts,
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(sigma.dataMut<keel::f64>(), d * d), d, d),
+            keel::MutArrayRef<keel::f64>(muV.dataMut<keel::f64>(), d), mahRef, outRef, scratch.allocator());
         if (!err.is_ok())
             throw Error(keel::format("robustcov: {}", keel::error_message(err)),
                         0, 0, "robustcov", "", "numkit:robustcov:failed");
@@ -289,19 +289,19 @@ void lscov(const Value &a, const Value &b, const Value &v, const Value & /*alg*/
     if (b.numel() != n) throw Error("lscov: length(b) mismatch", 0, 0, "lscov", "", "numkit:lscov:shapeMismatch");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto am = a.viewMatDouble(scratch);
-    const auto bv = b.viewDouble(scratch);
+    const auto am = coerce::viewMatDouble(a, scratch);
+    const auto bv = coerce::viewDouble(b, scratch);
     Value xOut = Value::matrix(p, 1u, ValueType::DOUBLE, mr), stdxOut = Value::matrix(p, 1u, ValueType::DOUBLE, mr);
     Value sOut = Value::matrix(p, p, ValueType::DOUBLE, mr);
-    keel::MutArrayRef<keel::f64> xr(xOut.doubleDataMut(), p), sr(stdxOut.doubleDataMut(), p);
-    keel::MutMatRef<keel::f64> sMat(keel::MutArrayRef<keel::f64>(sOut.doubleDataMut(), p * p), p, p);
+    keel::MutArrayRef<keel::f64> xr(xOut.dataMut<keel::f64>(), p), sr(stdxOut.dataMut<keel::f64>(), p);
+    keel::MutMatRef<keel::f64> sMat(keel::MutArrayRef<keel::f64>(sOut.dataMut<keel::f64>(), p * p), p, p);
 
     keel::Result<keel::f64> res(0.0);
     if (v.isUnset() || v.isEmpty()) res = stem::stats::lscov(am, bv, xr, sr, sMat, scratch.allocator());
     else {
         requireRealData(v, "lscov", "V", 3);
-        if (v.dims().rows() == n && v.dims().cols() == n) res = stem::stats::lscov(am, bv, v.viewMatDouble(scratch), xr, sr, sMat, scratch.allocator());
-        else if (v.numel() == n) res = stem::stats::lscov(am, bv, v.viewDouble(scratch), xr, sr, sMat, scratch.allocator());
+        if (v.dims().rows() == n && v.dims().cols() == n) res = stem::stats::lscov(am, bv, coerce::viewMatDouble(v, scratch), xr, sr, sMat, scratch.allocator());
+        else if (v.numel() == n) res = stem::stats::lscov(am, bv, coerce::viewDouble(v, scratch), xr, sr, sMat, scratch.allocator());
         else throw Error("lscov: V shape mismatch", 0, 0, "lscov", "", "numkit:lscov:shapeMismatch");
     }
     if (!res) throw Error(keel::format("lscov: {}", keel::error_message(res.error())), 0, 0, "lscov", "", "numkit:lscov:failed");
@@ -333,14 +333,14 @@ Value ridge(const Value &y, const Value &x, const Value &kVec, const Value &scal
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> yClean(scratch.allocator()), xClean(scratch.allocator());
-    const keel::Error fErr = stem::stats::filter_nan_rows(y.viewDouble(scratch), x.viewMatDouble(scratch), yClean, xClean, scratch.allocator());
+    const keel::Error fErr = stem::stats::filter_nan_rows(coerce::viewDouble(y, scratch), coerce::viewMatDouble(x, scratch), yClean, xClean, scratch.allocator());
     if (!fErr.is_ok() || yClean.empty()) throw Error("ridge: no valid observations", 0, 0, "ridge", "", "numkit:ridge:notEnoughObs");
 
     const keel::usize m = yClean.size(), kLen = kVec.numel(), outRows = scaled ? p : (p + 1u);
     Value bOut = Value::matrix(outRows, kLen, ValueType::DOUBLE, mr);
     const keel::Error rErr = stem::stats::ridge(
-        keel::MatRef<keel::f64>(xClean.as_ref(), m, p), yClean.as_ref(), kVec.viewDouble(scratch), scaled,
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bOut.doubleDataMut(), outRows * kLen), outRows, kLen),
+        keel::MatRef<keel::f64>(xClean.as_ref(), m, p), yClean.as_ref(), coerce::viewDouble(kVec, scratch), scaled,
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bOut.dataMut<keel::f64>(), outRows * kLen), outRows, kLen),
         scratch.allocator());
     if (!rErr.is_ok()) throw Error(keel::format("ridge: {}", keel::error_message(rErr)), 0, 0, "ridge", "", "numkit:ridge:failed");
     return bOut;
@@ -378,7 +378,7 @@ Value fitlm(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         }
         yVec.assign(n, 0.0);
         if (respIdx >= 0 && keel::as<keel::usize>(respIdx) < tp->width()) {
-            const auto yCol = tp->cols[keel::as<keel::usize>(respIdx)].viewDouble(scratch);
+            const auto yCol = coerce::viewDouble(tp->cols[keel::as<keel::usize>(respIdx)], scratch);
             keel::copy_n(yCol.data(), keel::min(n, yCol.size()), yVec.data());
         }
         p = pIdx.size();
@@ -388,7 +388,7 @@ Value fitlm(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         keel::for_each(pjIdx.as_ref(), [&](keel::usize j) {
             const keel::usize ci = keel::as<keel::usize>(pIdx[j]);
             predNames.push_back(tp->varNames[ci].clone(alloc));
-            const auto xc = tp->cols[ci].viewDouble(scratch);
+            const auto xc = coerce::viewDouble(tp->cols[ci], scratch);
             keel::copy_n(xc.data(), keel::min(n, xc.size()), xBuf.data() + j * n);
         });
     } else {
@@ -396,8 +396,8 @@ Value fitlm(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         requireRealData(x, "fitlm", "X", 1); requireRealData(opts[0], "fitlm", "y", 2);
         n = x.dims().rows(); p = x.dims().cols();
         if (opts[0].numel() != n) throw Error("fitlm: rows(X) must match length(y)", 0, 0, "fitlm", "", "numkit:fitlm:sizeMismatch");
-        yVec.assign(opts[0].viewDouble(scratch));
-        const auto xm = x.viewMatDouble(scratch);
+        yVec.assign(coerce::viewDouble(opts[0], scratch));
+        const auto xm = coerce::viewMatDouble(x, scratch);
         xBuf.assign(keel::ArrayRef<keel::f64>(xm.data(), xm.size()));
         keel::Array<keel::usize> pjIdx(p, scratch.allocator());
         keel::iota(pjIdx.as_mut_ref(), keel::usize{0});
@@ -447,14 +447,14 @@ Value predict(const Value &mdl, const Value &xnew, const Value & /*opt3*/, const
         throw Error("predict: invalid model Coefficients", 0, 0, "predict", "", "numkit:predict:invalidModel");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto bv = structs::field(coefs, "Estimate").viewDouble(scratch);
+    const auto bv = coerce::viewDouble(structs::field(coefs, "Estimate"), scratch);
     const keel::usize k = bv.size(), p = (k > 0u) ? (k - 1u) : 0u;
     const keel::f64 b0 = (k > 0u) ? bv[0] : 0.0;
 
     if (const TablePayload *tp = tablePayloadConst(xnew)) {
         const keel::usize m = tp->nrows;
         Value ypred = Value::matrix(m, 1u, ValueType::DOUBLE, mr);
-        keel::fill_n(ypred.doubleDataMut(), m, b0);
+        keel::fill_n(ypred.dataMut<keel::f64>(), m, b0);
         const Value *pNames = structs::hasField(mdl, "PredictorNames") ? &structs::field(mdl, "PredictorNames") : nullptr;
         keel::Array<keel::usize> jIdx(p, scratch.allocator()), rIdx(m, scratch.allocator());
         keel::iota(jIdx.as_mut_ref(), keel::usize{0});
@@ -464,10 +464,10 @@ Value predict(const Value &mdl, const Value &xnew, const Value & /*opt3*/, const
             if (pNames != nullptr && pNames->isCell() && j < pNames->numel()) colIdx = tp->findVar(cells::at(*pNames, j).toString());
             if (colIdx < 0 && j < tp->width()) colIdx = keel::as<keel::i32>(j);
             if (colIdx >= 0 && keel::as<keel::usize>(colIdx) < tp->width()) {
-                const auto col = tp->cols[keel::as<keel::usize>(colIdx)].viewDouble(scratch);
+                const auto col = coerce::viewDouble(tp->cols[keel::as<keel::usize>(colIdx)], scratch);
                 const keel::f64 bj = bv[j + 1u];
                 keel::for_each(rIdx.as_ref(), [&](keel::usize i) {
-                    if (i < col.size()) ypred.doubleDataMut()[i] += bj * col[i];
+                    if (i < col.size()) ypred.dataMut<keel::f64>()[i] += bj * col[i];
                 });
             }
         });
@@ -476,17 +476,17 @@ Value predict(const Value &mdl, const Value &xnew, const Value & /*opt3*/, const
 
     if (!xnew.isNumeric()) throw Error("predict: Xnew must be numeric or table", 0, 0, "predict", "", "numkit:predict:invalidX");
     if (p <= 1u && (xnew.dims().rows() == 1u || xnew.dims().cols() == 1u)) {
-        const auto xv = xnew.viewDouble(scratch);
+        const auto xv = coerce::viewDouble(xnew, scratch);
         Value ypred = Value::matrix(xnew.dims().rows(), xnew.dims().cols(), ValueType::DOUBLE, mr);
         const keel::f64 b1 = (p == 1u) ? bv[1] : 0.0;
         keel::transform(xv, [&](keel::f64 v) { return b0 + b1 * v; },
-                        keel::MutArrayRef<keel::f64>(ypred.doubleDataMut(), xv.size()));
+                        keel::MutArrayRef<keel::f64>(ypred.dataMut<keel::f64>(), xv.size()));
         return ypred;
     }
     const keel::usize m = xnew.dims().rows();
     if (xnew.dims().cols() != p) throw Error("predict: column count mismatch", 0, 0, "predict", "", "numkit:predict:sizeMismatch");
     Value ypred = Value::matrix(m, 1u, ValueType::DOUBLE, mr);
-    stem::stats::predict_linear_batch(xnew.viewMatDouble(scratch), bv, keel::MutArrayRef<keel::f64>(ypred.doubleDataMut(), m));
+    stem::stats::predict_linear_batch(coerce::viewMatDouble(xnew, scratch), bv, keel::MutArrayRef<keel::f64>(ypred.dataMut<keel::f64>(), m));
     return ypred;
 }
 

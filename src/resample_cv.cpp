@@ -92,12 +92,12 @@ Value cvPartitionMaskImpl(const Value &c, bool isTest, const Value &kVal,
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::i32> foldIds(nObs, 0, scratch.allocator());
-    stem::stats::doubles_to_i32s(foldVal.viewDouble(scratch), foldIds.as_mut_ref());
+    stem::stats::doubles_to_i32s(coerce::viewDouble(foldVal, scratch), foldIds.as_mut_ref());
 
     Value out = Value::matrix(nObs, 1u, ValueType::LOGICAL, mr);
     stem::stats::cvpartition_mask_1based(
         foldIds.as_ref(), kind, isTest, foldIdx,
-        keel::MutArrayRef<keel::u8>(out.logicalDataMut(), nObs));
+        keel::MutArrayRef<keel::u8>(out.logicalSpanMut().data(), nObs));
     return out;
 }
 
@@ -150,8 +150,8 @@ Value combnk(const Value &v, const Value &kVal, keel::Allocator *mr)
 
     if (v.isChar()) {
         Value out = Value::forDims(Dims(cu, ku), ValueType::CHAR, mr);
-        char *od = out.charDataMut();
-        const char *vd = v.charData();
+        char *od = out.dataMut<char>();
+        const char *vd = v.data<char>();
         keel::for_each(cIdx.as_ref(), [&](keel::usize c) {
             keel::for_each(rIdx.as_ref(), [&](keel::usize r) {
                 const keel::usize srcIdx = keel::as<keel::usize>(idxMat[r + c * cu]);
@@ -172,9 +172,9 @@ Value combnk(const Value &v, const Value &kVal, keel::Allocator *mr)
         return out;
     }
 
-    const keel::ArrayRef<keel::f64> vals = v.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> vals = coerce::viewDouble(v, scratch);
     Value out = Value::matrix(cu, ku, ValueType::DOUBLE, mr);
-    keel::f64 *od = out.doubleDataMut();
+    keel::f64 *od = out.dataMut<keel::f64>();
     keel::for_each(cIdx.as_ref(), [&](keel::usize c) {
         keel::for_each(rIdx.as_ref(), [&](keel::usize r) {
             const keel::usize srcRow = cu - 1u - r;
@@ -234,7 +234,7 @@ Value cvpartition(const Value &nOrGroup, const Value &method, const Value &kOrP,
         keel::Array<keel::usize> pos(nObs, 0u, sa);
         keel::iota(pos, keel::usize{0});
         if (nOrGroup.isNumeric() || nOrGroup.isLogical()) {
-            const keel::ArrayRef<keel::f64> vals = nOrGroup.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> vals = coerce::viewDouble(nOrGroup, scratch);
             keel::transform(vals, [](keel::f64 v) {
                 return keel::format("{:.17g}", v);
             }, keys);
@@ -334,7 +334,7 @@ Value repartition(const Value &c, sys::RngContext *rng, keel::Allocator *mr)
     keel::Allocator *sa = scratch.allocator();
 
     keel::Array<keel::i32> oldIds(nObs, 0, sa);
-    stem::stats::doubles_to_i32s(oldFold.viewDouble(scratch), oldIds.as_mut_ref());
+    stem::stats::doubles_to_i32s(coerce::viewDouble(oldFold, scratch), oldIds.as_mut_ref());
 
     detail::LocalRngBridge rngBridge(rng);
     keel::Array<keel::i32> newIds(nObs, 0, sa);

@@ -16,6 +16,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 #include <stem/stats.h>
 
 namespace numkit::stats {
@@ -33,7 +34,7 @@ constexpr keel::f64 kBigPenalty = 1e100;
 [[nodiscard]] Value makeNanSquare(keel::usize dim, keel::Allocator *mr)
 {
     Value av = Value::matrix(dim, dim, ValueType::DOUBLE, mr);
-    keel::fill_n(av.doubleDataMut(), dim * dim, keel::Limits<keel::f64>::quiet_nan());
+    keel::fill_n(av.dataMut<keel::f64>(), dim * dim, keel::Limits<keel::f64>::quiet_nan());
     return av;
 }
 
@@ -57,7 +58,7 @@ bool prepareCensFreq(const Value &censoring, const Value &freq, keel::ArenaTemp 
     const bool hasCens = !censoring.isUnset() && !censoring.isEmpty();
     const bool hasFreq = !freq.isUnset() && !freq.isEmpty();
     if (hasCens) {
-        censRaw = censoring.viewDouble(scratch);
+        censRaw = coerce::viewDouble(censoring, scratch);
         if (!keel::all_of(censRaw, [](keel::f64 v) noexcept { return keel::is_finite(v); }))
             return false;
         censU8.resize(censRaw.size());
@@ -65,7 +66,7 @@ bool prepareCensFreq(const Value &censoring, const Value &freq, keel::ArenaTemp 
                         [](keel::f64 v) noexcept -> keel::u8 { return (v != 0.0) ? 1u : 0u; },
                         censU8.as_mut_ref());
     }
-    if (hasFreq) freqRaw = freq.viewDouble(scratch);
+    if (hasFreq) freqRaw = coerce::viewDouble(freq, scratch);
     return true;
 }
 
@@ -88,7 +89,7 @@ void emitAvarSquare(keel::f64 nL, const keel::f64 *avar, bool ok, keel::usize di
             return;
         }
         Value av = Value::matrix(dim, dim, ValueType::DOUBLE, mr);
-        keel::copy_n(avar, dim * dim, av.doubleDataMut());
+        keel::copy_n(avar, dim * dim, av.dataMut<keel::f64>());
         outs[1] = keel::move(av);
     }
 }
@@ -101,7 +102,7 @@ void emitAvarSquare(keel::f64 nL, const keel::f64 *avar, bool ok, keel::usize di
 {
     const keel::usize k = theta.size();
     Value pVec = Value::matrix(1u, k, ValueType::DOUBLE, mr);
-    keel::copy_n(theta.data(), k, pVec.doubleDataMut());
+    keel::copy_n(theta.data(), k, pVec.dataMut<keel::f64>());
     if (keel::StringRef(kind) == "nloglf") {
         try {
             const Value cargs4[4] = {pVec, data, censV, freqV};
@@ -143,14 +144,14 @@ void runCustomMle(const Value &data, const Value &startVal, const Value &lowerVa
     const keel::usize k = startVal.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
 
-    const auto p0 = startVal.viewDouble(scratch);
+    const auto p0 = coerce::viewDouble(startVal, scratch);
     keel::Array<keel::f64> lb(k, -keel::Limits<keel::f64>::infinity(), scratch.allocator());
     keel::Array<keel::f64> ub(k,  keel::Limits<keel::f64>::infinity(), scratch.allocator());
     if (!lowerVal.isUnset() && !lowerVal.isEmpty()) {
         if (lowerVal.numel() == 1u) {
             keel::fill_n(lb.data(), k, lowerVal.toScalar());
         } else if (lowerVal.numel() == k) {
-            keel::copy_n(lowerVal.viewDouble(scratch).data(), k, lb.data());
+            keel::copy_n(coerce::viewDouble(lowerVal, scratch).data(), k, lb.data());
         } else {
             throw Error("mle: 'lowerbound' length must match 'start'.",
                         0, 0, "mle", "", "numkit:mle:badBounds");
@@ -160,7 +161,7 @@ void runCustomMle(const Value &data, const Value &startVal, const Value &lowerVa
         if (upperVal.numel() == 1u) {
             keel::fill_n(ub.data(), k, upperVal.toScalar());
         } else if (upperVal.numel() == k) {
-            keel::copy_n(upperVal.viewDouble(scratch).data(), k, ub.data());
+            keel::copy_n(coerce::viewDouble(upperVal, scratch).data(), k, ub.data());
         } else {
             throw Error("mle: 'upperbound' length must match 'start'.",
                         0, 0, "mle", "", "numkit:mle:badBounds");
@@ -175,7 +176,7 @@ void runCustomMle(const Value &data, const Value &startVal, const Value &lowerVa
         censV = censVal;
     } else {
         censV = Value::matrix(data.dims().rows(), data.dims().cols(), ValueType::DOUBLE, mr);
-        keel::fill_n(censV.doubleDataMut(), n, 0.0);
+        keel::fill_n(censV.dataMut<keel::f64>(), n, 0.0);
     }
 
     Value freqV;
@@ -186,9 +187,9 @@ void runCustomMle(const Value &data, const Value &startVal, const Value &lowerVa
         freqV = freqVal;
     } else {
         freqV = Value::matrix(data.dims().rows(), data.dims().cols(), ValueType::DOUBLE, mr);
-        keel::fill_n(freqV.doubleDataMut(), n, 1.0);
+        keel::fill_n(freqV.dataMut<keel::f64>(), n, 1.0);
     }
-    const auto fv = freqV.viewDouble(scratch);
+    const auto fv = coerce::viewDouble(freqV, scratch);
     if (!keel::all_of(fv, [](keel::f64 w) noexcept { return w >= 0.0; }))
         throw Error("mle: 'frequency' values must be non-negative.",
                     0, 0, "mle", "", "numkit:mle:badFreq");
@@ -213,7 +214,7 @@ void runCustomMle(const Value &data, const Value &startVal, const Value &lowerVa
                 return keel::is_finite(v) ? v : kBigPenalty;
             }
             keel::ArenaTemp iterScratch = keel::get_scratch(mr);
-            const auto vv = res.viewDouble(iterScratch);
+            const auto vv = coerce::viewDouble(res, iterScratch);
             const bool singleVal = (vv.size() == 1u);
             if (!singleVal && vv.size() != n) return kBigPenalty;
             keel::f64 nll = 0.0;
@@ -240,12 +241,12 @@ void runCustomMle(const Value &data, const Value &startVal, const Value &lowerVa
     const bool needCi = (outs.size() >= 2u);
     Value pci = needCi ? Value::matrix(2u, k, ValueType::DOUBLE, mr) : Value();
     keel::MutMatRef<keel::f64> pciRef = needCi
-        ? keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(pci.doubleDataMut(), 2u * k), 2u, k)
+        ? keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(pci.dataMut<keel::f64>(), 2u * k), 2u, k)
         : keel::MutMatRef<keel::f64>();
 
     const keel::Error err = stem::stats::mle_nelder_mead(
         p0, lb.as_ref(), ub.as_ref(), evalNll, alpha,
-        keel::MutArrayRef<keel::f64>(phat.doubleDataMut(), k), pciRef, needCi,
+        keel::MutArrayRef<keel::f64>(phat.dataMut<keel::f64>(), k), pciRef, needCi,
         scratch.allocator());
     if (!err.is_ok()) {
         throw Error("mle: custom likelihood optimization failed.",
@@ -268,10 +269,10 @@ void normlike(const Value &params, const Value &data, const Value &censoring,
                     0, 0, "normlike", "", "numkit:normlike:nargin");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto pv = params.viewDouble(scratch);
+    const auto pv = coerce::viewDouble(params, scratch);
     const keel::f64 mu = pv[0];
     const keel::f64 sigma = pv[1];
-    const auto xv = data.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(data, scratch);
     const keel::usize n = xv.size();
     if (n > 0u && sigma > 0.0) checkCensFreqLen(censoring, freq, n, "normlike");
 
@@ -291,7 +292,7 @@ void normlike(const Value &params, const Value &data, const Value &censoring,
             return;
         }
         Value av = Value::matrix(2u, 2u, ValueType::DOUBLE, mr);
-        stem::stats::normlike_fisher_avar(mu, sigma, xv, cvRaw, fv, av.doubleDataMut());
+        stem::stats::normlike_fisher_avar(mu, sigma, xv, cvRaw, fv, av.dataMut<keel::f64>());
         outs[1] = keel::move(av);
     }
 }
@@ -315,8 +316,8 @@ void explike(const Value &params, const Value &data, const Value &censoring,
                     0, 0, "explike", "", "numkit:explike:nargin");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::f64 mu = params.viewDouble(scratch)[0];
-    const auto xv = data.viewDouble(scratch);
+    const keel::f64 mu = coerce::viewDouble(params, scratch)[0];
+    const auto xv = coerce::viewDouble(data, scratch);
     const keel::usize n = xv.size();
     if (n > 0u && mu > 0.0) checkCensFreqLen(censoring, freq, n, "explike");
 
@@ -358,10 +359,10 @@ void lognlike(const Value &params, const Value &data, const Value &censoring,
                     0, 0, "lognlike", "", "numkit:lognlike:nargin");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto pv = params.viewDouble(scratch);
+    const auto pv = coerce::viewDouble(params, scratch);
     const keel::f64 mu = pv[0];
     const keel::f64 sigma = pv[1];
-    const auto xv = data.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(data, scratch);
     const keel::usize n = xv.size();
     if (n > 0u && sigma > 0.0) checkCensFreqLen(censoring, freq, n, "lognlike");
 
@@ -377,7 +378,7 @@ void lognlike(const Value &params, const Value &data, const Value &censoring,
         if (!res.is_ok()) { emitLikeNan(outs, 2u, mr); return; }
         outs[0] = Value::scalar(res->nll, mr);
         Value av = Value::matrix(2u, 2u, ValueType::DOUBLE, mr);
-        keel::copy_n(res->avar, 4u, av.doubleDataMut());
+        keel::copy_n(res->avar, 4u, av.dataMut<keel::f64>());
         outs[1] = keel::move(av);
         return;
     }
@@ -405,10 +406,10 @@ void gamlike(const Value &params, const Value &data, const Value &censoring,
                     0, 0, "gamlike", "", "numkit:gamlike:nargin");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto pv = params.viewDouble(scratch);
+    const auto pv = coerce::viewDouble(params, scratch);
     const keel::f64 a = pv[0];
     const keel::f64 b = pv[1];
-    const auto xv = data.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(data, scratch);
     const keel::usize n = xv.size();
     if (n > 0u && a > 0.0 && b > 0.0) checkCensFreqLen(censoring, freq, n, "gamlike");
 
@@ -447,10 +448,10 @@ void betalike(const Value &params, const Value &data, keel::MutArrayRef<Value> o
                     0, 0, "betalike", "", "numkit:betalike:nargin");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto pv = params.viewDouble(scratch);
+    const auto pv = coerce::viewDouble(params, scratch);
     const keel::f64 a = pv[0];
     const keel::f64 b = pv[1];
-    const auto xv = data.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(data, scratch);
 
     const keel::f64 nL = stem::stats::betalike(a, b, xv);
     if (outs.size() >= 2u) {
@@ -479,10 +480,10 @@ void wbllike(const Value &params, const Value &data, const Value &censoring,
                     0, 0, "wbllike", "", "numkit:wbllike:nargin");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto pv = params.viewDouble(scratch);
+    const auto pv = coerce::viewDouble(params, scratch);
     const keel::f64 scale = pv[0];
     const keel::f64 shape = pv[1];
-    const auto xv = data.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(data, scratch);
     const keel::usize n = xv.size();
     if (n > 0u && scale > 0.0 && shape > 0.0) checkCensFreqLen(censoring, freq, n, "wbllike");
 
@@ -521,10 +522,10 @@ void evlike(const Value &params, const Value &data, const Value &censoring,
                     0, 0, "evlike", "", "numkit:evlike:nargin");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto pv = params.viewDouble(scratch);
+    const auto pv = coerce::viewDouble(params, scratch);
     const keel::f64 mu = pv[0];
     const keel::f64 sigma = pv[1];
-    const auto xv = data.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(data, scratch);
     const keel::usize n = xv.size();
     if (n > 0u && sigma > 0.0) checkCensFreqLen(censoring, freq, n, "evlike");
 
@@ -563,11 +564,11 @@ void gevlike(const Value &params, const Value &data, keel::MutArrayRef<Value> ou
                     0, 0, "gevlike", "", "numkit:gevlike:nargin");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto pv = params.viewDouble(scratch);
+    const auto pv = coerce::viewDouble(params, scratch);
     const keel::f64 k = pv[0];
     const keel::f64 sigma = pv[1];
     const keel::f64 mu = pv[2];
-    const auto xv = data.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(data, scratch);
 
     const keel::f64 nL = stem::stats::gevlike(k, sigma, mu, xv);
     if (outs.size() >= 2u) {
@@ -596,10 +597,10 @@ void gplike(const Value &params, const Value &data, keel::MutArrayRef<Value> out
                     0, 0, "gplike", "", "numkit:gplike:nargin");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto pv = params.viewDouble(scratch);
+    const auto pv = coerce::viewDouble(params, scratch);
     const keel::f64 k = pv[0];
     const keel::f64 sigma = pv[1];
-    const auto xv = data.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(data, scratch);
 
     const keel::f64 nL = stem::stats::gplike(k, sigma, xv);
     if (outs.size() >= 2u) {
@@ -700,7 +701,7 @@ void mle(const Value &data, keel::ArrayRef<Value> opts, PluginContext *ctx,
                     0, 0, "mle", "", "numkit:mle:badFreq");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = data.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(data, scratch);
     const keel::String rawDist = (!distVal.isUnset() && !distVal.isEmpty())
         ? distVal.toString() : keel::String::from("normal");
     keel::String low = rawDist.clone();
@@ -717,10 +718,10 @@ void mle(const Value &data, keel::ArrayRef<Value> opts, PluginContext *ctx,
         if (!outs.empty()) outs[0] = makeRow2(muHat, sigmaHat, mr);
         if (outs.size() >= 2u) {
             Value pci = Value::matrix(2u, 2u, ValueType::DOUBLE, mr);
-            keel::f64 *pd = pci.doubleDataMut();
+            keel::f64 *pd = pci.dataMut<keel::f64>();
             keel::ArenaTemp ciScratch = keel::get_scratch(mr);
-            const auto muCi = normOuts[2].viewDouble(ciScratch);
-            const auto sdCi = normOuts[3].viewDouble(ciScratch);
+            const auto muCi = coerce::viewDouble(normOuts[2], ciScratch);
+            const auto sdCi = coerce::viewDouble(normOuts[3], ciScratch);
             pd[0] = muCi[0];
             pd[1] = muCi[1];
             pd[2] = sdCi[0];
@@ -739,7 +740,7 @@ void mle(const Value &data, keel::ArrayRef<Value> opts, PluginContext *ctx,
         if (!hasCens && !hasFreq) {
             keel::Array<keel::f64> lx(n, scratch.allocator());
             keel::transform(xv, [](keel::f64 v) noexcept { return keel::log(v); }, lx.as_mut_ref());
-            const auto ph = lognOuts[0].viewDouble(scratch);
+            const auto ph = coerce::viewDouble(lognOuts[0], scratch);
             if (!outs.empty()) outs[0] = makeRow2(ph[0], stem::stats::stddev(lx.as_ref(), true), mr);
         } else {
             if (!outs.empty()) outs[0] = keel::move(lognOuts[0]);
@@ -774,12 +775,12 @@ void mle(const Value &data, keel::ArrayRef<Value> opts, PluginContext *ctx,
         if (ntrialsVal.isUnset() || ntrialsVal.isEmpty())
             throw Error("mle: binomial distribution requires 'NTrials'.",
                         0, 0, "mle", "", "numkit:mle:ntrials");
-        const auto ntv = ntrialsVal.viewDouble(scratch);
+        const auto ntv = coerce::viewDouble(ntrialsVal, scratch);
         const bool scalarNt = (ntv.size() == 1u);
         if (!scalarNt && ntv.size() != n)
             throw Error("mle: 'NTrials' length must match data length.",
                         0, 0, "mle", "", "numkit:mle:ntrials");
-        const auto fv = hasFreq ? freqVal.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+        const auto fv = hasFreq ? coerce::viewDouble(freqVal, scratch) : keel::ArrayRef<keel::f64>{};
         keel::f64 sumX = 0.0, sumN = 0.0;
         bool badData = false;
         detail::eachIndex(n, scratch.allocator(), [&](keel::usize i) noexcept {
@@ -803,7 +804,7 @@ void mle(const Value &data, keel::ArrayRef<Value> opts, PluginContext *ctx,
         if (!outs.empty()) outs[0] = Value::scalar(res->p1, mr);
         if (outs.size() >= 2u) {
             Value pci = Value::matrix(2u, 1u, ValueType::DOUBLE, mr);
-            keel::f64 *pd = pci.doubleDataMut();
+            keel::f64 *pd = pci.dataMut<keel::f64>();
             pd[0] = res->ci_lo;
             pd[1] = res->ci_hi;
             outs[1] = keel::move(pci);

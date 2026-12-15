@@ -159,7 +159,7 @@ void splitPairedArg(const Value &x, keel::ArrayRef<Value> opts, const char *fnNa
                 if (opts[0].numel() != x.numel())
                     throw Error(keel::format("{}: paired inputs must have equal length", fnName),
                                 0, 0, fnName, "", keel::format("numkit:{}:pairedLen", fnName));
-                yOut = opts[0].viewDouble(scratch);
+                yOut = coerce::viewDouble(opts[0], scratch);
             } else {
                 m0Out = opts[0].toScalar();
             }
@@ -171,7 +171,7 @@ void splitPairedArg(const Value &x, keel::ArrayRef<Value> opts, const char *fnNa
 [[nodiscard]] Value arrayToRow(keel::ArrayRef<keel::f64> src, keel::Allocator *mr)
 {
     Value out = Value::matrix(1u, src.size(), ValueType::DOUBLE, mr);
-    if (!src.empty()) keel::copy_n(src.data(), src.size(), out.doubleDataMut());
+    if (!src.empty()) keel::copy_n(src.data(), src.size(), out.dataMut<keel::f64>());
     return out;
 }
 
@@ -241,7 +241,7 @@ void signtest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     NonparamOpts p{};
     parseNonparamOptsRec(opts, optStart, "signtest", true, p);
 
-    const auto res = stem::stats::signtest(x.viewDouble(scratch), yv, m0, p.alpha, p.tail, p.method);
+    const auto res = stem::stats::signtest(coerce::viewDouble(x, scratch), yv, m0, p.alpha, p.tail, p.method);
     if (!res) throw Error(keel::format("signtest: {}", keel::error_message(res.error())), 0, 0, "signtest", "", "numkit:signtest:failed");
     const auto &r = res.value();
     outs[0] = Value::scalar(r.p, mr);
@@ -275,7 +275,7 @@ void signrank(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     NonparamOpts p{};
     parseNonparamOptsRec(opts, optStart, "signrank", true, p);
 
-    const auto res = stem::stats::signrank(x.viewDouble(scratch), yv, m0, p.alpha, p.tail, p.method, scratch.allocator());
+    const auto res = stem::stats::signrank(coerce::viewDouble(x, scratch), yv, m0, p.alpha, p.tail, p.method, scratch.allocator());
     if (!res) throw Error(keel::format("signrank: {}", keel::error_message(res.error())), 0, 0, "signrank", "", "numkit:signrank:failed");
     const auto &r = res.value();
     outs[0] = Value::scalar(r.p, mr);
@@ -306,7 +306,7 @@ void ranksum(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     NonparamOpts p{};
     parseNonparamOptsRec(opts, 0u, "ranksum", true, p);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto res = stem::stats::ranksum(x.viewDouble(scratch), y.viewDouble(scratch),
+    const auto res = stem::stats::ranksum(coerce::viewDouble(x, scratch), coerce::viewDouble(y, scratch),
                                           p.alpha, p.tail, p.method, scratch.allocator());
     if (!res) throw Error(keel::format("ranksum: {}", keel::error_message(res.error())), 0, 0, "ranksum", "", "numkit:ranksum:failed");
     const auto &r = res.value();
@@ -337,8 +337,8 @@ void ansaribradley(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     NonparamOpts p{};
     parseNonparamOptsRec(opts, 0u, "ansaribradley", true, p);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
-    const auto yv = y.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
+    const auto yv = coerce::viewDouble(y, scratch);
     if (p.dim == 0 && (x.isEmpty() || x.dims().isVector() || x.isScalar()) &&
         (y.isEmpty() || y.dims().isVector() || y.isScalar())) {
         const auto res = stem::stats::ansaribradley(xv, yv, p.alpha, p.tail, scratch.allocator(), p.method);
@@ -370,10 +370,10 @@ void ansaribradley(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     Value pOut = (outs.size() > 1u) ? Value::forDims(xOutD, ValueType::DOUBLE, mr) : Value();
     Value wOut = (outs.size() > 2u) ? Value::forDims(xOutD, ValueType::DOUBLE, mr) : Value();
     Value wsOut = (outs.size() > 2u) ? Value::forDims(xOutD, ValueType::DOUBLE, mr) : Value();
-    keel::f64 *hd = hOut.doubleDataMut();
-    keel::f64 *pd = (outs.size() > 1u) ? pOut.doubleDataMut() : nullptr;
-    keel::f64 *wd = (outs.size() > 2u) ? wOut.doubleDataMut() : nullptr;
-    keel::f64 *wsd = (outs.size() > 2u) ? wsOut.doubleDataMut() : nullptr;
+    keel::f64 *hd = hOut.dataMut<keel::f64>();
+    keel::f64 *pd = (outs.size() > 1u) ? pOut.dataMut<keel::f64>() : nullptr;
+    keel::f64 *wd = (outs.size() > 2u) ? wOut.dataMut<keel::f64>() : nullptr;
+    keel::f64 *wsd = (outs.size() > 2u) ? wsOut.dataMut<keel::f64>() : nullptr;
     numkit::forEachSliceAlongDim<keel::f64>(x.dims(), d, xv, [&](keel::usize idx, keel::ArrayRef<keel::f64> xs) {
         const auto res = stem::stats::ansaribradley(xs, ySlices[idx].as_ref(), p.alpha, p.tail, scratch.allocator(), p.method);
         if (!res) throw Error(keel::format("ansaribradley: {}", keel::error_message(res.error())), 0, 0, "ansaribradley", "", "numkit:ansaribradley:failed");
@@ -412,7 +412,7 @@ void runstest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     parseRunsOptsRec(opts, 0u, useUd, thresh, p);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
     const auto res = stem::stats::runstest_ex(xv, thresh, p.alpha, p.tail, p.method, useUd, scratch.allocator());
     if (!res) throw Error(keel::format("runstest: {}", keel::error_message(res.error())), 0, 0, "runstest", "", "numkit:runstest:failed");
     const auto &r = res.value();
@@ -466,10 +466,10 @@ void vartestn(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         requireRealData(*groupArg, "vartestn", "group", 2);
         if (groupArg->numel() != x.numel())
             throw Error("vartestn: x and group length mismatch", 0, 0, "vartestn", "", "numkit:vartestn:len");
-        yRef = x.viewDouble(scratch);
-        gRef = groupArg->viewDouble(scratch);
+        yRef = coerce::viewDouble(x, scratch);
+        gRef = coerce::viewDouble(*groupArg, scratch);
     } else {
-        const auto xm = x.viewMatDouble(scratch);
+        const auto xm = coerce::viewMatDouble(x, scratch);
         if (xm.rows() < 2u || xm.cols() < 2u)
             throw Error("vartestn: matrix input needs >= 2 rows and 2 cols", 0, 0, "vartestn", "", "numkit:vartestn:nsamples");
         yFlat.resize(xm.rows() * xm.cols());
@@ -491,8 +491,8 @@ void vartestn(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         } else {
             structs::fieldMut(st, "fstat") = Value::scalar(r.stat, mr);
             Value dfv = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
-            dfv.doubleDataMut()[0] = r.df1;
-            dfv.doubleDataMut()[1] = r.df2;
+            dfv.dataMut<keel::f64>()[0] = r.df1;
+            dfv.dataMut<keel::f64>()[1] = r.df2;
             structs::fieldMut(st, "df") = keel::move(dfv);
         }
         outs[1] = keel::move(st);
@@ -550,25 +550,25 @@ void chi2gof(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value
     if (freqVal != nullptr) {
         if (expVal == nullptr)
             throw Error("chi2gof: need Expected when Frequency is supplied", 0, 0, "chi2gof", "", "numkit:chi2gof:freqExpected");
-        const auto ov = freqVal->viewDouble(scratch), ev = expVal->viewDouble(scratch);
+        const auto ov = coerce::viewDouble(*freqVal, scratch), ev = coerce::viewDouble(*expVal, scratch);
         if (ov.size() != ev.size() || ov.size() < 2u)
             throw Error("chi2gof: Frequency and Expected length mismatch", 0, 0, "chi2gof", "", "numkit:chi2gof:sizeMismatch");
         const auto res = stem::stats::chi2gof_freq(ov, ev, (nparams >= 0) ? nparams : 0, alpha);
         if (!res) throw Error(keel::format("chi2gof: {}", keel::error_message(res.error())), 0, 0, "chi2gof", "", "numkit:chi2gof:failed");
         chi2stat = res.value().chi2stat; df = res.value().df; p = res.value().p; h = res.value().h;
         obsBuf.assign(ov); expBuf.assign(ev); edgesBuf.resize(ov.size() + 1u);
-        const auto xv = x.viewDouble(scratch);
+        const auto xv = coerce::viewDouble(x, scratch);
         const keel::f64 lo = xv.empty() ? 0.0 : xv[0];
         const keel::f64 hi = (xv.size() >= ov.size()) ? xv[ov.size() - 1u] : (lo + keel::as<keel::f64>(ov.size()));
         stem::stats::chi2gof_default_edges(lo, hi, ov.size(), edgesBuf.as_mut_ref());
     } else {
-        const auto xv = x.viewDouble(scratch);
+        const auto xv = coerce::viewDouble(x, scratch);
         if (xv.empty()) throw Error("chi2gof: x must be non-empty", 0, 0, "chi2gof", "", "numkit:chi2gof:nsamples");
-        const keel::ArrayRef<keel::f64> expIn = (expVal != nullptr) ? expVal->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+        const keel::ArrayRef<keel::f64> expIn = (expVal != nullptr) ? coerce::viewDouble(*expVal, scratch) : keel::ArrayRef<keel::f64>{};
         keel::f64 mOut = 0.0, sOut = 0.0;
         const keel::Error err = stem::stats::chi2gof_auto_bin_and_test(
-            xv, (edgesVal != nullptr) ? edgesVal->viewDouble(scratch) : keel::ArrayRef<keel::f64>{}, edgesVal != nullptr,
-            (ctrsVal != nullptr) ? ctrsVal->viewDouble(scratch) : keel::ArrayRef<keel::f64>{}, ctrsVal != nullptr,
+            xv, (edgesVal != nullptr) ? coerce::viewDouble(*edgesVal, scratch) : keel::ArrayRef<keel::f64>{}, edgesVal != nullptr,
+            (ctrsVal != nullptr) ? coerce::viewDouble(*ctrsVal, scratch) : keel::ArrayRef<keel::f64>{}, ctrsVal != nullptr,
             nbins, emin, obsBuf, expBuf, edgesBuf, chi2stat, mOut, sOut, scratch.allocator(), expIn);
         if (!err.is_ok()) throw Error(keel::format("chi2gof: {}", keel::error_message(err)), 0, 0, "chi2gof", "", "numkit:chi2gof:failed");
         const keel::i32 np = (nparams >= 0) ? nparams : ((expVal != nullptr) ? 0 : 2);
@@ -607,7 +607,7 @@ void fishertest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Va
     NonparamOpts p{};
     parseNonparamOptsRec(opts, 0u, "fishertest", false, p);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto tv = x.viewDouble(scratch);
+    const auto tv = coerce::viewDouble(x, scratch);
     const auto res = stem::stats::fishertest(tv[0], tv[2], tv[1], tv[3], p.alpha, p.tail, scratch.allocator());
     if (!res) throw Error(keel::format("fishertest: {}", keel::error_message(res.error())), 0, 0, "fishertest", "", "numkit:fishertest:failed");
     const auto &r = res.value();
@@ -617,8 +617,8 @@ void fishertest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Va
         Value st = structs::create(mr);
         structs::fieldMut(st, "OddsRatio") = Value::scalar(r.odds_ratio, mr);
         Value ci = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
-        ci.doubleDataMut()[0] = r.ci_lo;
-        ci.doubleDataMut()[1] = r.ci_hi;
+        ci.dataMut<keel::f64>()[0] = r.ci_lo;
+        ci.dataMut<keel::f64>()[1] = r.ci_hi;
         structs::fieldMut(st, "ConfidenceInterval") = keel::move(ci);
         outs[2] = keel::move(st);
     }

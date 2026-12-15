@@ -13,6 +13,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 #include <stem/interp.h>
 #include <stem/stats.h>
 
@@ -65,7 +66,7 @@ struct PPView {
     }
     Value out = Value::forDims(v.dims(), ValueType::DOUBLE, mr);
     if (v.numel() > 0u) {
-        v.copyAsDouble(out.doubleDataMut());
+        coerce::copyAsDouble(v, out.dataMut<keel::f64>());
     }
     return out;
 }
@@ -98,18 +99,18 @@ struct PPView {
         if (br.isCell()) {
             const keel::usize d = br.numel();
             Value iv = Value::matrix(d, 2u, ValueType::DOUBLE, mr);
-            keel::f64 *dst = iv.doubleDataMut();
+            keel::f64 *dst = iv.dataMut<keel::f64>();
             detail::eachIndex(d, scratch.allocator(), [&](keel::usize i) {
-                const keel::ArrayRef<keel::f64> bi = cells::at(br, i).viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> bi = coerce::viewDouble(cells::at(br, i), scratch);
                 dst[i] = bi[0];
                 dst[i + d] = bi[bi.size() - 1u];
             });
             return iv;
         }
-        const keel::ArrayRef<keel::f64> bv = br.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> bv = coerce::viewDouble(br, scratch);
         Value iv = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
-        iv.doubleDataMut()[0] = bv[0];
-        iv.doubleDataMut()[1] = bv[bv.size() - 1u];
+        iv.dataMut<keel::f64>()[0] = bv[0];
+        iv.dataMut<keel::f64>()[1] = bv[bv.size() - 1u];
         return iv;
     }
     default:
@@ -159,8 +160,8 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel::Al
         const Value &b2 = cells::at(breaks, 1);
         const Value &piecesV = structs::field(*ppPtr, "pieces");
         const Value &orderV = structs::field(*ppPtr, "order");
-        const keel::ArrayRef<keel::f64> pv = piecesV.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> ov = orderV.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> pv = coerce::viewDouble(piecesV, scratch);
+        const keel::ArrayRef<keel::f64> ov = coerce::viewDouble(orderV, scratch);
         const keel::usize l1 = keel::as<keel::usize>(pv[0]);
         const keel::usize l2 = keel::as<keel::usize>(pv[1]);
         const keel::usize k1 = keel::as<keel::usize>(ov[0]);
@@ -169,21 +170,21 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel::Al
             throw Error("fnval: 2D pp struct fields are inconsistent",
                         0, 0, "fnval", "", "numkit:fnval:struct");
         }
-        const keel::ArrayRef<keel::f64> b1v = b1.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> b2v = b2.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> cv = coefs.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> b1v = coerce::viewDouble(b1, scratch);
+        const keel::ArrayRef<keel::f64> b2v = coerce::viewDouble(b2, scratch);
+        const keel::ArrayRef<keel::f64> cv = coerce::viewDouble(coefs, scratch);
 
         if (xqPtr->isCell()) {
             if (xqPtr->numel() != 2u) {
                 throw Error("fnval: 2D grid query must contain 2 coordinate vectors",
                             0, 0, "fnval", "", "numkit:fnval:arg");
             }
-            const keel::ArrayRef<keel::f64> q1 = cells::at(*xqPtr, 0).viewDouble(scratch);
-            const keel::ArrayRef<keel::f64> q2 = cells::at(*xqPtr, 1).viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> q1 = coerce::viewDouble(cells::at(*xqPtr, 0), scratch);
+            const keel::ArrayRef<keel::f64> q2 = coerce::viewDouble(cells::at(*xqPtr, 1), scratch);
             Value out = Value::matrix(q1.size(), q2.size(), ValueType::DOUBLE, mr);
             if (!stem::interp::ppval_2d_grid(
                     b1v, b2v, cv, k1, k2, q1, q2, leftLimit, leftLimit,
-                    keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), q1.size() * q2.size()),
+                    keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), q1.size() * q2.size()),
                                                q1.size(), q2.size())).is_ok()) {
                 throw Error("fnval: 2D grid evaluation failed", 0, 0, "fnval", "", "numkit:fnval:struct");
             }
@@ -195,7 +196,7 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel::Al
                         0, 0, "fnval", "", "numkit:fnval:arg");
         }
         const keel::usize npts = xqPtr->dims().cols();
-        const keel::MatRef<keel::f64> xm = xqPtr->viewMatDouble(scratch);
+        const keel::MatRef<keel::f64> xm = coerce::viewMatDouble(*xqPtr, scratch);
         keel::Array<keel::f64> q1(npts, scratch.allocator());
         keel::Array<keel::f64> q2(npts, scratch.allocator());
         detail::eachIndex(npts, scratch.allocator(), [&](keel::usize p) {
@@ -205,7 +206,7 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel::Al
         Value out = Value::matrix(1u, npts, ValueType::DOUBLE, mr);
         if (!stem::interp::ppval_2d_pts(
                 b1v, b2v, cv, k1, k2, q1.as_ref(), q2.as_ref(), leftLimit, leftLimit,
-                keel::MutArrayRef<keel::f64>(out.doubleDataMut(), npts)).is_ok()) {
+                keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), npts)).is_ok()) {
             throw Error("fnval: 2D point evaluation failed", 0, 0, "fnval", "", "numkit:fnval:struct");
         }
         return out;
@@ -226,12 +227,12 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel::Al
         : Value::matrix(d, nx, ValueType::DOUBLE, mr);
     if (nx == 0u || cR == 0u || k == 0u || d == 0u) return out;
 
-    const keel::ArrayRef<keel::f64> bv = breaks.viewDouble(scratch);
-    const keel::MatRef<keel::f64> cv = coefs.viewMatDouble(scratch);
-    const keel::ArrayRef<keel::f64> qv = xqPtr->viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> bv = coerce::viewDouble(breaks, scratch);
+    const keel::MatRef<keel::f64> cv = coerce::viewMatDouble(coefs, scratch);
+    const keel::ArrayRef<keel::f64> qv = coerce::viewDouble(*xqPtr, scratch);
     keel::discard(stem::interp::ppval_nd_ex(
         bv, cv, d, qv, leftLimit,
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), d * nx), d, nx)));
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), d * nx), d, nx)));
     return out;
 }
 
@@ -254,7 +255,7 @@ Value fnder(const Value &f, const Value &dorder, keel::Allocator *mr)
             if (dorder.numel() != 2u) {
                 throw Error("fnder: 2D dorder must have 2 entries", 0, 0, "fnder", "", "numkit:fnder:order");
             }
-            const keel::ArrayRef<keel::f64> dv = dorder.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> dv = coerce::viewDouble(dorder, scratch);
             if (!keel::is_finite(dv[0]) || !keel::is_finite(dv[1]) ||
                 keel::floor(dv[0]) != dv[0] || keel::floor(dv[1]) != dv[1]) {
                 throw Error("fnder: derivative orders must be finite integers",
@@ -266,8 +267,8 @@ Value fnder(const Value &f, const Value &dorder, keel::Allocator *mr)
         if (d1 < 0 || d2 < 0) {
             throw Error("fnder: order must be >= 0", 0, 0, "fnder", "", "numkit:fnder:order");
         }
-        const keel::ArrayRef<keel::f64> pv = structs::field(f, "pieces").viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> ov = structs::field(f, "order").viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> pv = coerce::viewDouble(structs::field(f, "pieces"), scratch);
+        const keel::ArrayRef<keel::f64> ov = coerce::viewDouble(structs::field(f, "order"), scratch);
         const keel::usize l1 = keel::as<keel::usize>(pv[0]);
         const keel::usize l2 = keel::as<keel::usize>(pv[1]);
         const keel::usize k1 = keel::as<keel::usize>(ov[0]);
@@ -276,7 +277,7 @@ Value fnder(const Value &f, const Value &dorder, keel::Allocator *mr)
         const keel::usize nk2 = stem::interp::pp_deriv_order(k2, d2);
         keel::Array<keel::f64> outCoefs(l1 * nk1 * l2 * nk2, 0.0, scratch.allocator());
         keel::discard(stem::interp::pp_deriv_2d(
-            structs::field(f, "coefs").viewDouble(scratch), l1, k1, l2, k2, d1, d2, outCoefs.as_mut_ref()));
+            coerce::viewDouble(structs::field(f, "coefs"), scratch), l1, k1, l2, k2, d1, d2, outCoefs.as_mut_ref()));
         return detail::buildPp2D(cells::at(breaks, 0), cells::at(breaks, 1),
                                  outCoefs.as_ref(), l1, nk1, l2, nk2, mr);
     }
@@ -290,12 +291,12 @@ Value fnder(const Value &f, const Value &dorder, keel::Allocator *mr)
     }
     PPView v = readPP(f, "fnder");
     const keel::usize cR = v.d * v.L;
-    const keel::ArrayRef<keel::f64> bv = v.breaks.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> bv = coerce::viewDouble(v.breaks, scratch);
     if (cR == 0u || v.K == 0u) {
         const keel::usize newK = stem::interp::pp_deriv_order(v.K, order);
         return detail::buildPp1D(bv, {}, v.L, newK, v.d, mr);
     }
-    const keel::MatRef<keel::f64> cv = v.coefs.viewMatDouble(scratch);
+    const keel::MatRef<keel::f64> cv = coerce::viewMatDouble(v.coefs, scratch);
     const auto res = stem::interp::pp_deriv(cv, order, scratch.allocator());
     if (!res.is_ok()) {
         const keel::usize newK = stem::interp::pp_deriv_order(v.K, order);
@@ -311,8 +312,8 @@ Value fnint(const Value &f, const Value &val, keel::Allocator *mr)
     const keel::usize cR = v.d * v.L;
     const keel::usize newK = v.K + 1u;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> bv = v.breaks.viewDouble(scratch);
-    const keel::MatRef<keel::f64> cv = v.coefs.viewMatDouble(scratch);
+    const keel::ArrayRef<keel::f64> bv = coerce::viewDouble(v.breaks, scratch);
+    const keel::MatRef<keel::f64> cv = coerce::viewMatDouble(v.coefs, scratch);
     keel::Array<keel::f64> nc(cR * newK, 0.0, scratch.allocator());
     if (cR > 0u && v.K > 0u) {
         keel::discard(stem::interp::pp_integ(
@@ -355,9 +356,9 @@ void fnbrk(const Value &f, const Value &part, keel::ArrayRef<Value> opts,
         }
         PPView v = readPP(f, "fnbrk");
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> pv = part.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> bv = v.breaks.viewDouble(scratch);
-        const keel::MatRef<keel::f64> cv = v.coefs.viewMatDouble(scratch);
+        const keel::ArrayRef<keel::f64> pv = coerce::viewDouble(part, scratch);
+        const keel::ArrayRef<keel::f64> bv = coerce::viewDouble(v.breaks, scratch);
+        const keel::MatRef<keel::f64> cv = coerce::viewMatDouble(v.coefs, scratch);
         if (pv.size() == 1u) {
             if (!keel::is_finite(pv[0]) || keel::floor(pv[0]) != pv[0] || pv[0] < 1.0) {
                 throw Error("fnbrk: piece index must be positive integer",
@@ -416,8 +417,8 @@ Value fncmb(const Value &f1, const Value &c1, const Value &f2, const Value &c2, 
         if (f1.isStruct() && c1.isStruct()) {
             PPView v1 = readPP(f1, "fncmb");
             PPView v2 = readPP(c1, "fncmb");
-            const keel::ArrayRef<keel::f64> b1v = v1.breaks.viewDouble(scratch);
-            const keel::ArrayRef<keel::f64> b2v = v2.breaks.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> b1v = coerce::viewDouble(v1.breaks, scratch);
+            const keel::ArrayRef<keel::f64> b2v = coerce::viewDouble(v2.breaks, scratch);
             if (v2.L != v1.L || v2.d != v1.d || !stem::stats::fncmb_breaks_equal(b1v, b2v, 0.0)) {
                 throw Error("fncmb: pp1 and pp2 must share breaks and dim",
                             0, 0, "fncmb", "", "numkit:fncmb:shape");
@@ -425,8 +426,8 @@ Value fncmb(const Value &f1, const Value &c1, const Value &f2, const Value &c2, 
             const keel::usize maxK = keel::max(v1.K, v2.K);
             keel::Array<keel::f64> nc(v1.d * v1.L * maxK, 0.0, scratch.allocator());
             keel::discard(stem::interp::pp_combine_lin(
-                v1.coefs.viewMatDouble(scratch), 1.0,
-                v2.coefs.viewMatDouble(scratch), 1.0,
+                coerce::viewMatDouble(v1.coefs, scratch), 1.0,
+                coerce::viewMatDouble(v2.coefs, scratch), 1.0,
                 keel::MutMatRef<keel::f64>(nc.as_mut_ref(), v1.d * v1.L, maxK)));
             return detail::buildPp1D(b1v, nc.as_ref(), v1.L, maxK, v1.d, mr);
         }
@@ -440,9 +441,9 @@ Value fncmb(const Value &f1, const Value &c1, const Value &f2, const Value &c2, 
             }
             keel::Array<keel::f64> nc(outD * v1.L * v1.K, 0.0, scratch.allocator());
             keel::discard(stem::interp::pp_mat_transform(
-                c1.viewMatDouble(scratch), v1.coefs.viewMatDouble(scratch), v1.d, v1.L,
+                coerce::viewMatDouble(c1, scratch), coerce::viewMatDouble(v1.coefs, scratch), v1.d, v1.L,
                 keel::MutMatRef<keel::f64>(nc.as_mut_ref(), outD * v1.L, v1.K)));
-            return detail::buildPp1D(v1.breaks.viewDouble(scratch), nc.as_ref(), v1.L, v1.K, outD, mr);
+            return detail::buildPp1D(coerce::viewDouble(v1.breaks, scratch), nc.as_ref(), v1.L, v1.K, outD, mr);
         }
 
         const Value *ppPtr = nullptr;
@@ -461,8 +462,8 @@ Value fncmb(const Value &f1, const Value &c1, const Value &f2, const Value &c2, 
         const keel::usize cR = v1.coefs.dims().rows();
         const keel::usize cC = v1.coefs.dims().cols();
         keel::Array<keel::f64> nc(cR * cC, 0.0, scratch.allocator());
-        stem::stats::linear_combine_f64(v1.coefs.viewDouble(scratch), w, {}, 0.0, nc.as_mut_ref());
-        return detail::buildPp1D(v1.breaks.viewDouble(scratch), nc.as_ref(), v1.L, cC, v1.d, mr);
+        stem::stats::linear_combine_f64(coerce::viewDouble(v1.coefs, scratch), w, {}, 0.0, nc.as_mut_ref());
+        return detail::buildPp1D(coerce::viewDouble(v1.breaks, scratch), nc.as_ref(), v1.L, cC, v1.d, mr);
     }
 
     if (!f1.isUnset() && c1.isText() && !f2.isUnset() && c2.isUnset()) {
@@ -472,8 +473,8 @@ Value fncmb(const Value &f1, const Value &c1, const Value &f2, const Value &c2, 
         }
         PPView v1 = readPP(f1, "fncmb");
         PPView v2 = readPP(f2, "fncmb");
-        const keel::ArrayRef<keel::f64> b1v = v1.breaks.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> b2v = v2.breaks.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> b1v = coerce::viewDouble(v1.breaks, scratch);
+        const keel::ArrayRef<keel::f64> b2v = coerce::viewDouble(v2.breaks, scratch);
         if (v2.L != v1.L || v2.d != v1.d || !stem::stats::fncmb_breaks_equal(b1v, b2v, 0.0)) {
             throw Error("fncmb: pp1 and pp2 must share breaks and dim",
                         0, 0, "fncmb", "", "numkit:fncmb:shape");
@@ -482,7 +483,7 @@ Value fncmb(const Value &f1, const Value &c1, const Value &f2, const Value &c2, 
             const keel::usize outK = v1.K + v2.K - 1u;
             keel::Array<keel::f64> nc(v1.d * v1.L * outK, 0.0, scratch.allocator());
             keel::discard(stem::interp::pp_combine_mul(
-                v1.coefs.viewMatDouble(scratch), v2.coefs.viewMatDouble(scratch), v1.d, v1.L,
+                coerce::viewMatDouble(v1.coefs, scratch), coerce::viewMatDouble(v2.coefs, scratch), v1.d, v1.L,
                 keel::MutMatRef<keel::f64>(nc.as_mut_ref(), v1.d * v1.L, outK)));
             return detail::buildPp1D(b1v, nc.as_ref(), v1.L, outK, v1.d, mr);
         }
@@ -490,7 +491,7 @@ Value fncmb(const Value &f1, const Value &c1, const Value &f2, const Value &c2, 
         const keel::usize maxK = keel::max(v1.K, v2.K);
         keel::Array<keel::f64> nc(v1.d * v1.L * maxK, 0.0, scratch.allocator());
         keel::discard(stem::interp::pp_combine_lin(
-            v1.coefs.viewMatDouble(scratch), 1.0, v2.coefs.viewMatDouble(scratch), wb,
+            coerce::viewMatDouble(v1.coefs, scratch), 1.0, coerce::viewMatDouble(v2.coefs, scratch), wb,
             keel::MutMatRef<keel::f64>(nc.as_mut_ref(), v1.d * v1.L, maxK)));
         return detail::buildPp1D(b1v, nc.as_ref(), v1.L, maxK, v1.d, mr);
     }
@@ -500,8 +501,8 @@ Value fncmb(const Value &f1, const Value &c1, const Value &f2, const Value &c2, 
         const keel::f64 s2 = c2.toScalar();
         PPView v1 = readPP(f1, "fncmb");
         PPView v2 = readPP(f2, "fncmb");
-        const keel::ArrayRef<keel::f64> b1v = v1.breaks.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> b2v = v2.breaks.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> b1v = coerce::viewDouble(v1.breaks, scratch);
+        const keel::ArrayRef<keel::f64> b2v = coerce::viewDouble(v2.breaks, scratch);
         if (v2.L != v1.L || v2.K != v1.K || v2.d != v1.d ||
             !stem::stats::fncmb_breaks_equal(b1v, b2v, 0.0)) {
             throw Error("fncmb: pp1 and pp2 must share breaks, order, and dim",
@@ -511,7 +512,7 @@ Value fncmb(const Value &f1, const Value &c1, const Value &f2, const Value &c2, 
         const keel::usize cC = v1.coefs.dims().cols();
         keel::Array<keel::f64> nc(cR * cC, 0.0, scratch.allocator());
         stem::stats::linear_combine_f64(
-            v1.coefs.viewDouble(scratch), s1, v2.coefs.viewDouble(scratch), s2, nc.as_mut_ref());
+            coerce::viewDouble(v1.coefs, scratch), s1, coerce::viewDouble(v2.coefs, scratch), s2, nc.as_mut_ref());
         return detail::buildPp1D(b1v, nc.as_ref(), v1.L, cC, v1.d, mr);
     }
 

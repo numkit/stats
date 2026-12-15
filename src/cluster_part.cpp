@@ -109,7 +109,7 @@ Value evalclusters(const Value &x, const Value &clust, const Value &criterion,
 
     keel::Array<keel::i32> klist(sa);
     if (!klistVal.isUnset()) {
-        const keel::ArrayRef<keel::f64> kv = klistVal.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> kv = coerce::viewDouble(klistVal, scratch);
         klist.resize(kv.size());
         keel::transform(kv, [&](keel::f64 v) {
             const keel::i32 ki = keel::as<keel::i32>(v);
@@ -120,7 +120,7 @@ Value evalclusters(const Value &x, const Value &clust, const Value &criterion,
             return ki;
         }, klist);
     } else if (precomputed) {
-        const keel::ArrayRef<keel::f64> cv = clust.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> cv = coerce::viewDouble(clust, scratch);
         klist.reserve(clust.dims().cols());
         numkit::forEachSliceAlongDim<keel::f64>(
             clust.dims(), 1, cv,
@@ -147,14 +147,14 @@ Value evalclusters(const Value &x, const Value &clust, const Value &criterion,
         linkageTree = linkage(x, keel::ArrayRef<Value>(lOpts, 2u), mr);
     }
 
-    const keel::MatRef<keel::f64> xMat = x.viewMatDouble(scratch);
-    const keel::ArrayRef<keel::f64> clustView = precomputed ? clust.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const keel::MatRef<keel::f64> xMat = coerce::viewMatDouble(x, scratch);
+    const keel::ArrayRef<keel::f64> clustView = precomputed ? coerce::viewDouble(clust, scratch) : keel::ArrayRef<keel::f64>{};
     const keel::usize m = klist.size();
 
     Value inspectedK = Value::matrix(1u, m, ValueType::DOUBLE, mr);
     Value critVals = Value::matrix(1u, m, ValueType::DOUBLE, mr);
-    keel::f64 *kd = inspectedK.doubleDataMut();
-    keel::f64 *cv = critVals.doubleDataMut();
+    keel::f64 *kd = inspectedK.dataMut<keel::f64>();
+    keel::f64 *cv = critVals.dataMut<keel::f64>();
 
     keel::Array<Value> solutions(sa);
     solutions.reserve(m);
@@ -174,7 +174,7 @@ Value evalclusters(const Value &x, const Value &clust, const Value &criterion,
             Value cOpts[2] = { Value::fromString("MaxClust", mr), Value::scalar(keel::as<keel::f64>(k), mr) };
             idx = cluster(linkageTree, keel::ArrayRef<Value>(cOpts, 2u), mr);
         }
-        const keel::ArrayRef<keel::f64> idxView = idx.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> idxView = coerce::viewDouble(idx, scratch);
         keel::transform(idxView, [](keel::f64 v) {
             return keel::is_finite(v) ? (keel::as<keel::i32>(v) - 1) : -1;
         }, labels0);
@@ -272,7 +272,7 @@ void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Allocator *sa = scratch.allocator();
-    const keel::MatRef<keel::f64> xv = x.viewMatDouble(scratch);
+    const keel::MatRef<keel::f64> xv = coerce::viewMatDouble(x, scratch);
 
     keel::Array<keel::i32> bestMed(ku, 0, sa);
     keel::Array<keel::i32> bestIdx(n, 0, sa);
@@ -293,7 +293,7 @@ void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
         if (explicitStart) {
             keel::Array<keel::f64> dStart(n * ku, 0.0, sa);
             keel::discard(stem::stats::pdist2(
-                xv, startVal.viewMatDouble(scratch), metric, 2.0, {},
+                xv, coerce::viewMatDouble(startVal, scratch), metric, 2.0, {},
                 keel::MutMatRef<keel::f64>(dStart.as_mut_ref(), n, ku), sa));
             keel::Array<keel::usize> kPos(ku, 0u, sa);
             keel::iota(kPos.as_mut_ref(), keel::usize{0});
@@ -325,8 +325,8 @@ void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
     if (outs.size() > 1u || outs.size() > 3u) {
         cOut = Value::matrix(ku, d, ValueType::DOUBLE, mr);
         numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-            x.dims(), 1, ku, x.viewDouble(scratch),
-            keel::MutArrayRef<keel::f64>(cOut.doubleDataMut(), ku * d),
+            x.dims(), 1, ku, coerce::viewDouble(x, scratch),
+            keel::MutArrayRef<keel::f64>(cOut.dataMut<keel::f64>(), ku * d),
             [&](keel::usize, keel::ArrayRef<keel::f64> xCol, keel::MutArrayRef<keel::f64> cCol) {
                 keel::transform(bestMed.as_ref(), [&](keel::i32 r) {
                     return xCol[keel::as<keel::usize>(r)];
@@ -339,10 +339,10 @@ void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
         Value dOut = Value::matrix(n, ku, ValueType::DOUBLE, mr);
         if (d > 0u) {
             keel::discard(stem::stats::pdist2(
-                xv, keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(cOut.doubleData(), ku * d), ku, d),
+                xv, keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(cOut.data<keel::f64>(), ku * d), ku, d),
                 metric, 2.0, {},
                 keel::MutMatRef<keel::f64>(
-                    keel::MutArrayRef<keel::f64>(dOut.doubleDataMut(), n * ku), n, ku),
+                    keel::MutArrayRef<keel::f64>(dOut.dataMut<keel::f64>(), n * ku), n, ku),
                 sa));
         }
         outs[3] = keel::move(dOut);
@@ -420,14 +420,14 @@ void dbscan(const Value &x, const Value &epsilon, const Value &minptsVal,
         keel::Array<keel::i32> labels(n, -1, scratch.allocator());
         if (d > 0u) {
             keel::discard(stem::stats::dbscan(
-                x.viewMatDouble(scratch), eps, minpts, metric, p, precomputed,
+                coerce::viewMatDouble(x, scratch), eps, minpts, metric, p, precomputed,
                 labels.as_mut_ref(),
-                keel::MutArrayRef<keel::u8>(core.logicalDataMut(), n),
+                keel::MutArrayRef<keel::u8>(core.logicalSpanMut().data(), n),
                 scratch.allocator()));
         }
         keel::transform(labels.as_ref(),
                         [](keel::i32 lbl) { return keel::as<keel::f64>(lbl < 0 ? lbl : (lbl + 1)); },
-                        keel::MutArrayRef<keel::f64>(idx.doubleDataMut(), n));
+                        keel::MutArrayRef<keel::f64>(idx.dataMut<keel::f64>(), n));
     }
 
     outs[0] = keel::move(idx);

@@ -98,14 +98,14 @@ keel::ArrayRef<keel::f64> validateDistanceExtra(stem::stats::DistanceMetric m, k
             throw Error(keel::format("{}: mahalanobis covariance C must be DxD", fn),
                         0, 0, fn, "", keel::format("numkit:{}:mahal", fn));
         }
-        return cOpt->viewDouble(scratch);
+        return coerce::viewDouble(*cOpt, scratch);
     }
     if (m == stem::stats::DistanceMetric::Seuclidean) {
         if (cOpt->numel() != d) {
             throw Error(keel::format("{}: seuclidean scale must have one element per column", fn),
                         0, 0, fn, "", keel::format("numkit:{}:seuclidean", fn));
         }
-        return cOpt->viewDouble(scratch);
+        return coerce::viewDouble(*cOpt, scratch);
     }
     return {};
 }
@@ -126,11 +126,11 @@ void computeTopKFromPdist2(const Value &full, keel::usize k, bool largest,
     iOut = Value::matrix(kk, my, ValueType::DOUBLE, mr);
     if (kk == 0u || my == 0u) return;
 
-    keel::f64 *dd = dOut.doubleDataMut();
-    keel::f64 *ii = iOut.doubleDataMut();
+    keel::f64 *dd = dOut.dataMut<keel::f64>();
+    keel::f64 *ii = iOut.dataMut<keel::f64>();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Allocator *sa = scratch.allocator();
-    const keel::ArrayRef<keel::f64> fullView = full.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> fullView = coerce::viewDouble(full, scratch);
     keel::Array<keel::usize> order(mx, 0u, sa);
 
     numkit::forEachSliceAlongDim<keel::f64>(
@@ -175,13 +175,13 @@ Value pdist(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::ArrayRef<keel::f64> extra = validateDistanceExtra(
         tail.metric, d, tail.extra, "pdist", scratch);
-    const keel::MatRef<keel::f64> xv = x.viewMatDouble(scratch);
+    const keel::MatRef<keel::f64> xv = coerce::viewMatDouble(x, scratch);
 
     Value out = Value::matrix(1u, nPairs, ValueType::DOUBLE, mr);
     if (d > 0u) {
         const keel::Error err = stem::stats::pdist(
             xv, tail.metric, tail.p, extra,
-            keel::MutArrayRef<keel::f64>(out.doubleDataMut(), nPairs),
+            keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), nPairs),
             scratch.allocator());
         if (err.code == keel::ErrorCode::Singular) {
             throw Error("pdist: covariance matrix is singular for Mahalanobis distance",
@@ -243,10 +243,10 @@ void pdist2(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
         const keel::ArrayRef<keel::f64> extra = validateDistanceExtra(
             tail.metric, dx, tail.extra, "pdist2", scratch);
         const keel::Error err = stem::stats::pdist2(
-            x.viewMatDouble(scratch), y.viewMatDouble(scratch),
+            coerce::viewMatDouble(x, scratch), coerce::viewMatDouble(y, scratch),
             tail.metric, tail.p, extra,
             keel::MutMatRef<keel::f64>(
-                keel::MutArrayRef<keel::f64>(full.doubleDataMut(), mx * my), mx, my),
+                keel::MutArrayRef<keel::f64>(full.dataMut<keel::f64>(), mx * my), mx, my),
             scratch.allocator());
         if (err.code == keel::ErrorCode::Singular) {
             throw Error("pdist: covariance matrix is singular for Mahalanobis distance",
@@ -298,14 +298,14 @@ Value squareform(const Value &x, const Value &direction, keel::Allocator *mr)
         }
         out = Value::matrix(bigN, bigN, ValueType::DOUBLE, mr);
         keel::discard(stem::stats::squareform_to_matrix(
-            x.viewDouble(scratch),
+            coerce::viewDouble(x, scratch),
             keel::MutMatRef<keel::f64>(
-                keel::MutArrayRef<keel::f64>(out.doubleDataMut(), bigN * bigN), bigN, bigN)));
+                keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), bigN * bigN), bigN, bigN)));
     } else {
         if (r != c) {
             throw Error("squareform: matrix must be square", 0, 0, "squareform", "", "numkit:squareform:size");
         }
-        const auto xv = x.viewMatDouble(scratch);
+        const auto xv = coerce::viewMatDouble(x, scratch);
         keel::Array<keel::usize> diagIdx(r, 0u, scratch.allocator());
         keel::iota(diagIdx.as_mut_ref(), keel::usize{0});
         const bool badDiag = keel::any_of(diagIdx.as_ref(), [&](keel::usize i) {
@@ -318,13 +318,13 @@ Value squareform(const Value &x, const Value &direction, keel::Allocator *mr)
         const keel::usize nPairs = r * (r - 1u) / 2u;
         out = Value::matrix(1u, nPairs, ValueType::DOUBLE, mr);
         keel::discard(stem::stats::squareform_to_condensed(
-            xv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), nPairs)));
+            xv, keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), nPairs)));
     }
     if (wantLogical) {
         Value lout = Value::matrix(out.dims().rows(), out.dims().cols(), ValueType::LOGICAL, mr);
-        keel::transform(keel::ArrayRef<keel::f64>(out.doubleData(), out.numel()),
+        keel::transform(keel::ArrayRef<keel::f64>(out.data<keel::f64>(), out.numel()),
                         [](keel::f64 v) { return (v != 0.0) ? keel::u8{1} : keel::u8{0}; },
-                        keel::MutArrayRef<keel::u8>(lout.logicalDataMut(), out.numel()));
+                        keel::MutArrayRef<keel::u8>(lout.logicalSpanMut().data(), out.numel()));
         return lout;
     }
     return out;
@@ -351,8 +351,8 @@ Value mahal(const Value &y, const Value &x, keel::Allocator *mr)
     if (my > 0u && d > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::discard(stem::stats::mahal_qr(
-            x.viewMatDouble(scratch), y.viewMatDouble(scratch),
-            keel::MutArrayRef<keel::f64>(out.doubleDataMut(), my),
+            coerce::viewMatDouble(x, scratch), coerce::viewMatDouble(y, scratch),
+            keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), my),
             scratch.allocator()));
     }
     return numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
@@ -400,7 +400,7 @@ void kmeans(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
     const keel::usize ku = keel::as<keel::usize>(k);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Allocator *sa = scratch.allocator();
-    const keel::MatRef<keel::f64> xCmMat = x.viewMatDouble(scratch);
+    const keel::MatRef<keel::f64> xCmMat = coerce::viewMatDouble(x, scratch);
 
     bool explicitStart = false;
     bool sampleStart = false;
@@ -448,12 +448,12 @@ void kmeans(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
     keel::Array<keel::i32> repList(keel::as<keel::usize>(replicates), 0, sa);
     keel::for_each(repList, [&](keel::i32) {
         if (explicitStart) {
-            keel::copy_n(startVal.viewMatDouble(scratch).data(), ku * d, cCm.data());
+            keel::copy_n(coerce::viewMatDouble(startVal, scratch).data(), ku * d, cCm.data());
         } else if (sampleStart) {
             keel::discard(stem::stats::sample_discrete_indices(
                 n, ku, false, {}, rngBridge.streams(), sampleIdx.as_mut_ref(), sa));
             numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-                x.dims(), 1, ku, x.viewDouble(scratch), cCm.as_mut_ref(),
+                x.dims(), 1, ku, coerce::viewDouble(x, scratch), cCm.as_mut_ref(),
                 [&](keel::usize, keel::ArrayRef<keel::f64> xCol, keel::MutArrayRef<keel::f64> cCol) {
                     keel::transform(sampleIdx.as_ref(), [&](keel::i32 r) { return xCol[keel::as<keel::usize>(r)]; }, cCol);
                 });
@@ -484,7 +484,7 @@ void kmeans(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
                 xCmMat, keel::MatRef<keel::f64>(bestC.as_ref(), ku, d),
                 metric, 2.0, {},
                 keel::MutMatRef<keel::f64>(
-                    keel::MutArrayRef<keel::f64>(dMat.doubleDataMut(), n * ku), n, ku),
+                    keel::MutArrayRef<keel::f64>(dMat.dataMut<keel::f64>(), n * ku), n, ku),
                 sa));
         }
         outs[3] = keel::move(dMat);

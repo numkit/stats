@@ -13,6 +13,7 @@
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 #include <stem/interp.h>
 #include <stem/stats.h>
 
@@ -30,7 +31,7 @@ Value buildPp1D(keel::ArrayRef<keel::f64> breaks,
     Value bv = fromRow<keel::f64>(breaks, mr);
     Value cv = Value::matrix(cR, K, ValueType::DOUBLE, mr);
     if (cR * K > 0u && !coefsCM.empty()) {
-        keel::mem_copy(cv.doubleDataMut(), coefsCM.data(), cR * K * sizeof(keel::f64));
+        keel::mem_copy(cv.dataMut<keel::f64>(), coefsCM.data(), cR * K * sizeof(keel::f64));
     }
     Value s = structs::create(mr);
     structs::fieldMut(s, "form") = Value::fromString("pp", mr);
@@ -49,8 +50,8 @@ Value buildPp2D(const Value &b1, const Value &b2,
                 keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    Value b1v = fromRow<keel::f64>(b1.viewDouble(scratch), mr);
-    Value b2v = fromRow<keel::f64>(b2.viewDouble(scratch), mr);
+    Value b1v = fromRow<keel::f64>(coerce::viewDouble(b1, scratch), mr);
+    Value b2v = fromRow<keel::f64>(coerce::viewDouble(b2, scratch), mr);
     Value breaksCell = cells::create(1u, 2u, mr);
     cells::atMut(breaksCell, 0) = keel::move(b1v);
     cells::atMut(breaksCell, 1) = keel::move(b2v);
@@ -59,15 +60,15 @@ Value buildPp2D(const Value &b1, const Value &b2,
     Value cv = Value::forDims(Dims(dims4, 4), ValueType::DOUBLE, mr);
     const keel::usize total = L1 * k1 * L2 * k2;
     if (total > 0u && !coefs4D.empty()) {
-        keel::mem_copy(cv.doubleDataMut(), coefs4D.data(), total * sizeof(keel::f64));
+        keel::mem_copy(cv.dataMut<keel::f64>(), coefs4D.data(), total * sizeof(keel::f64));
     }
 
     Value pieces = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
-    pieces.doubleDataMut()[0] = keel::as<keel::f64>(L1);
-    pieces.doubleDataMut()[1] = keel::as<keel::f64>(L2);
+    pieces.dataMut<keel::f64>()[0] = keel::as<keel::f64>(L1);
+    pieces.dataMut<keel::f64>()[1] = keel::as<keel::f64>(L2);
     Value order = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
-    order.doubleDataMut()[0] = keel::as<keel::f64>(k1);
-    order.doubleDataMut()[1] = keel::as<keel::f64>(k2);
+    order.dataMut<keel::f64>()[0] = keel::as<keel::f64>(k1);
+    order.dataMut<keel::f64>()[1] = keel::as<keel::f64>(k2);
 
     Value s = structs::create(mr);
     structs::fieldMut(s, "form") = Value::fromString("pp", mr);
@@ -95,8 +96,8 @@ Value aveknt(const Value &knots, const Value &k, keel::Allocator *mr)
     if (m == 0u) return out;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> tv = knots.viewDouble(scratch);
-    keel::discard(stem::interp::aveknt(tv, ki, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m)));
+    const keel::ArrayRef<keel::f64> tv = coerce::viewDouble(knots, scratch);
+    keel::discard(stem::interp::aveknt(tv, ki, keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), m)));
     return out;
 }
 
@@ -112,11 +113,11 @@ void augknt(const Value &knots, const Value &k, const Value &mults,
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> kv = knots.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> kv = coerce::viewDouble(knots, scratch);
     const bool hasMults = (!mults.isUnset() && !mults.isEmpty());
     keel::Array<keel::usize> multsU(hasMults ? mults.numel() : 0u, scratch.allocator());
     if (hasMults) {
-        const keel::ArrayRef<keel::f64> mRaw = mults.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> mRaw = coerce::viewDouble(mults, scratch);
         if (!stem::stats::doubles_to_nonneg_usize(mRaw, multsU.as_mut_ref())) {
             throw Error("augknt: multiplicities must be non-negative",
                         0, 0, "augknt", "", "numkit:augknt:mults");
@@ -151,8 +152,8 @@ Value brk2knt(const Value &breaks, const Value &mults, keel::Allocator *mr)
                     0, 0, "brk2knt", "", "numkit:brk2knt:size");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> bv = breaks.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> mraw = mults.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> bv = coerce::viewDouble(breaks, scratch);
+    const keel::ArrayRef<keel::f64> mraw = coerce::viewDouble(mults, scratch);
     keel::Array<keel::usize> mv(n, scratch.allocator());
     if (mults.numel() == n) {
         if (!stem::stats::doubles_to_nonneg_usize(mraw, mv.as_mut_ref())) {
@@ -182,14 +183,14 @@ void knt2brk(const Value &knots, keel::MutArrayRef<Value> outs, keel::Allocator 
         mv = Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
     } else {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> kv = knots.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> kv = coerce::viewDouble(knots, scratch);
         const stem::interp::KnotBreaks kb = stem::interp::knt2brk(kv, scratch.allocator());
         const keel::usize k = kb.breaks.size();
         bv = fromRow<keel::f64>(kb.breaks.as_ref(), mr);
         mv = Value::matrix(1u, k, ValueType::DOUBLE, mr);
         if (k > 0u) {
             stem::stats::usize_to_doubles(
-                kb.mults.as_ref(), keel::MutArrayRef<keel::f64>(mv.doubleDataMut(), k));
+                kb.mults.as_ref(), keel::MutArrayRef<keel::f64>(mv.dataMut<keel::f64>(), k));
         }
     }
     if (!outs.empty()) outs[0] = keel::move(bv);
@@ -216,7 +217,7 @@ Value ppmak(const Value &breaks, const Value &coefs, const Value &d, keel::Alloc
                     0, 0, "ppmak", "", "numkit:ppmak:breaks");
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> bIn = breaks.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> bIn = coerce::viewDouble(breaks, scratch);
     if (!stem::stats::is_strictly_increasing(bIn)) {
         throw Error("ppmak: the breaks sequence must be strictly increasing",
                     0, 0, "ppmak", "", "numkit:ppmak:breaks");
@@ -244,10 +245,10 @@ Value ppmak(const Value &breaks, const Value &coefs, const Value &d, keel::Alloc
     keel::Array<keel::f64> cv(outR * effK, 0.0, scratch.allocator());
     if (outR * effK > 0u) {
         if (reshapeDbyLK) {
-            const keel::ArrayRef<keel::f64> cIn = coefs.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> cIn = coerce::viewDouble(coefs, scratch);
             stem::stats::ppmak_repack_coefs(cIn, cR, cC, effD, l, cv.as_mut_ref());
         } else {
-            coefs.copyAsDouble(cv.data());
+            coerce::copyAsDouble(coefs, cv.data());
         }
     }
     return detail::buildPp1D(bIn, cv.as_ref(), l, effK, effD, mr);
@@ -273,7 +274,7 @@ Value csapi(const Value &x, const Value &y, const Value &xx, keel::Allocator *mr
         const keel::usize l2 = n2 - 1u;
         keel::Array<keel::f64> coefs(l1 * 4u * l2 * 4u, 0.0, scratch.allocator());
         if (!stem::interp::csapi_2d(
-                g1.viewDouble(scratch), g2.viewDouble(scratch), y.viewMatDouble(scratch),
+                coerce::viewDouble(g1, scratch), coerce::viewDouble(g2, scratch), coerce::viewMatDouble(y, scratch),
                 coefs.as_mut_ref(), scratch.allocator()).is_ok()) {
             throw Error("csapi: singular system (duplicate breaks?)",
                         0, 0, "csapi", "", "numkit:csapi:singular");
@@ -288,12 +289,12 @@ Value csapi(const Value &x, const Value &y, const Value &xx, keel::Allocator *mr
         throw Error("csapi: x and y must be vectors of the same length >= 2",
                     0, 0, "csapi", "", "numkit:csapi:size");
     }
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     const keel::usize l = n - 1u;
 
     Value pp;
     if (y.dims().isVector() && y.numel() == n) {
-        const keel::ArrayRef<keel::f64> yv = y.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> yv = coerce::viewDouble(y, scratch);
         keel::Array<keel::f64> coefs(l * 4u, 0.0, scratch.allocator());
         if (!stem::interp::spline_pp_coefs(
                 xv, yv, keel::MutMatRef<keel::f64>(coefs.as_mut_ref(), l, 4u),
@@ -306,7 +307,7 @@ Value csapi(const Value &x, const Value &y, const Value &xx, keel::Allocator *mr
         const keel::usize d = y.dims().rows();
         keel::Array<keel::f64> coefs(d * l * 4u, 0.0, scratch.allocator());
         if (!stem::interp::csapi_1d_nd(
-                xv, y.viewMatDouble(scratch),
+                xv, coerce::viewMatDouble(y, scratch),
                 keel::MutMatRef<keel::f64>(coefs.as_mut_ref(), d * l, 4u),
                 scratch.allocator()).is_ok()) {
             throw Error("csapi: singular system (duplicate breaks?)",
@@ -335,9 +336,9 @@ void csaps(const Value &x, const Value &y, const Value &p, const Value &xx, cons
     const keel::f64 pIn = (!p.isUnset() && !p.isEmpty()) ? p.toScalar() : keel::kNaN;
     const bool hasW = (!w.isUnset() && !w.isEmpty());
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> yv = y.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> wv = hasW ? w.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
+    const keel::ArrayRef<keel::f64> yv = coerce::viewDouble(y, scratch);
+    const keel::ArrayRef<keel::f64> wv = hasW ? coerce::viewDouble(w, scratch) : keel::ArrayRef<keel::f64>{};
 
     const keel::usize l = n - 1u;
     keel::Array<keel::f64> coefs(l * 4u, 0.0, scratch.allocator());

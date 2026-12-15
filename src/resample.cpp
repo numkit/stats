@@ -54,7 +54,7 @@ keel::Array<keel::f64> parseWeightVector(const Value &w, keel::usize n,
         throw Error(keel::format("{}: W must have length {}.", fn, n),
                     0, 0, fn, "", sizeTag);
     }
-    out = w.toDoubleArray(alloc);
+    out = coerce::toDoubleArray(w, alloc);
     if (!keel::all_of(out, [](keel::f64 v) { return v >= 0.0; })) {
         throw Error(keel::format("{}: W must contain non-negative values with at least one positive value.", fn),
                     0, 0, fn, "", badTag);
@@ -155,7 +155,7 @@ Value randsample(const Value &nVal, const Value &kVal, keel::ArrayRef<Value> opt
         return out;
     }
 
-    const keel::ArrayRef<keel::f64> popView = nVal.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> popView = coerce::viewDouble(nVal, scratch);
     keel::Array<keel::f64> gathered(k, 0.0, sa);
     keel::transform(idx.as_ref(), [&](keel::i32 ix) {
         return popView[keel::as<keel::usize>(ix)];
@@ -275,9 +275,9 @@ void datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opts
         outs[0] = keel::move(out);
     } else {
         Value out = Value::forDims(outDims, ValueType::DOUBLE, mr);
-        const keel::ArrayRef<keel::f64> xv = data.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(data, scratch);
         numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-            inDims, dimI, k, xv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel()),
+            inDims, dimI, k, xv, keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), out.numel()),
             [&](keel::usize, keel::ArrayRef<keel::f64> src, keel::MutArrayRef<keel::f64> dst) {
                 keel::transform(idx.as_ref(), [&](keel::i32 ix) {
                     return src[keel::as<keel::usize>(ix)];
@@ -338,13 +338,13 @@ void bootstrp(const Value &nbootVal, const Value &bootfun, const Value &d1,
         }
         if (firstK == 0u) firstK = k;
         else if (k != firstK) throw Error("bootstrp: bootfun returned varying-size output", 0, 0, "bootstrp", "", "numkit:bootstrp:varyingStat");
-        outStat = stat.toDoubleArray(sa);
+        outStat = coerce::toDoubleArray(stat, sa);
         return true;
     };
     keel::Array<keel::f64> outCm(sa), samCm(sa);
     keel::usize outK = 0u;
     keel::discard(stem::stats::bootstrp_run(
-        rngBridge.streams(), d1.viewDouble(scratch), rows, cols,
+        rngBridge.streams(), coerce::viewDouble(d1, scratch), rows, cols,
         keel::as<keel::usize>(nboot), evalFn, outCm, outK, sa,
         (outs.size() > 1u) ? &samCm : nullptr));
     outs[0] = numkit::fromBufferDouble(Dims(keel::as<keel::usize>(nboot), outK), outCm.as_ref(), mr);
@@ -431,17 +431,17 @@ Value bootci(const Value &nbootVal, const Value &bootfun,
     if (kind == 0 || kind == 2 || kind == 3) {
         Value thetaVal = detail::invokeCallbackScalar(
             ctx, *fnPtr, keel::ArrayRef<Value>(d1Ptr, 1u), "bootci", mr);
-        thetaVec = thetaVal.toDoubleArray(sa);
+        thetaVec = coerce::toDoubleArray(thetaVal, sa);
     }
     if (kind == 0) {
         jackStats = jackknife(*fnPtr, *d1Ptr, {}, ctx, mr);
-        jackView = jackStats.viewDouble(scratch);
+        jackView = coerce::viewDouble(jackStats, scratch);
     }
     const keel::usize nJack = jackStats.isUnset() ? 0u : jackStats.dims().rows();
 
     numkit::transformSlicesAlongDim<keel::f64, keel::f64>(
-        bootStats.dims(), 1, 2u, bootStats.viewDouble(scratch),
-        keel::MutArrayRef<keel::f64>(ci.doubleDataMut(), 2u * kOut),
+        bootStats.dims(), 1, 2u, coerce::viewDouble(bootStats, scratch),
+        keel::MutArrayRef<keel::f64>(ci.dataMut<keel::f64>(), 2u * kOut),
         [&](keel::usize j, keel::ArrayRef<keel::f64> col, keel::MutArrayRef<keel::f64> outCol) {
             const keel::f64 th = (j < thetaVec.size()) ? thetaVec[j] : 0.0;
             const keel::ArrayRef<keel::f64> jCol = (nJack > 0u)
@@ -464,14 +464,14 @@ Value sliceRowRange(const Value &src, keel::usize n, keel::usize lo, keel::usize
                     bool keepInside, keel::Allocator *alloc)
 {
     keel::ArenaTemp sc = keel::get_scratch(alloc);
-    const auto sv = src.viewDouble(sc);
+    const auto sv = coerce::viewDouble(src, sc);
     const bool isRow = (src.dims().dim(0) == 1u && src.dims().dim(1) > 1u);
     const bool isVec = (src.dims().ndim() <= 1 || isRow || src.dims().dim(1) == 1u);
     const keel::usize cols = isVec ? 1u : src.dims().dim(1);
     const keel::usize nOut = keepInside ? (hi - lo) : (n - (hi - lo));
     Value res = (isRow && !keepInside) ? Value::matrix(1u, nOut, ValueType::DOUBLE, alloc)
                                        : Value::matrix(nOut, cols, ValueType::DOUBLE, alloc);
-    keel::f64 *dst = res.doubleDataMut();
+    keel::f64 *dst = res.dataMut<keel::f64>();
     const auto colSeq = iotaSeq(cols, sc.allocator()), rowSeq = iotaSeq(n, sc.allocator());
     keel::for_each(colSeq.as_ref(), [&](keel::usize c) {
         keel::usize outR = 0u;
@@ -534,7 +534,7 @@ Value crossval(const Value &fun, const Value &x, keel::ArrayRef<Value> opts,
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Allocator *sa = scratch.allocator();
-    const auto yv = yPtr ? yPtr->viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto yv = yPtr ? coerce::viewDouble(*yPtr, scratch) : keel::ArrayRef<keel::f64>{};
     const auto foldSeq = iotaSeq(nFolds, sa);
 
     if (isCrit) {
@@ -544,7 +544,7 @@ Value crossval(const Value &fun, const Value &x, keel::ArrayRef<Value> opts,
             const keel::usize lo = (f * m) / nFolds, hi = ((f + 1u) * m) / nFolds;
             Value callArgs[3] = {sliceRowRange(x, m, lo, hi, false, sa), sliceRowRange(*yPtr, m, lo, hi, false, sa), sliceRowRange(x, m, lo, hi, true, sa)};
             Value yhat = detail::invokeCallbackScalar(ctx, predfun, keel::ArrayRef<Value>(callArgs, 3u), "crossval", mr);
-            const auto yhv = yhat.viewDouble(scratch);
+            const auto yhv = coerce::viewDouble(yhat, scratch);
             const auto teSeq = iotaSeq(hi - lo, sa);
             keel::for_each(teSeq.as_ref(), [&](keel::usize i) {
                 const keel::f64 yt = yv[lo + i], yp = (i < yhv.size()) ? yhv[i] : yhv[0];
@@ -608,7 +608,7 @@ Value jackknife(const Value &jackfun, const Value &x, keel::ArrayRef<Value> opts
         if (k == 0u) throw Error("jackknife: jackfun returned empty", 0, 0, "jackknife", "", "numkit:jackknife:emptyStat");
         if (outK == 0u) { outK = k; outCm.assign(n * outK, 0.0); }
         else if (k != outK) throw Error("jackknife: jackfun returned varying-size output", 0, 0, "jackknife", "", "numkit:jackknife:varyingStat");
-        const auto sv = stat.viewDouble(scratch);
+        const auto sv = coerce::viewDouble(stat, scratch);
         const auto kSeq = iotaSeq(outK, sa);
         keel::for_each(kSeq.as_ref(), [&](keel::usize j) { outCm[skip + j * n] = sv[j]; });
     });

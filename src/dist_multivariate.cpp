@@ -91,7 +91,7 @@ constexpr keel::f64 kCopulaTol = 1e-9;
     }
     if (dExpected > 0u && dOut != dExpected)
         fail(fn, "dimU", keel::format("{}: U has {} columns, expected {}.", fn, dOut, dExpected));
-    const auto uv = u.viewDouble(scratch);
+    const auto uv = coerce::viewDouble(u, scratch);
     if (!keel::all_of(uv, [](keel::f64 v) noexcept { return v > 0.0 && v < 1.0; }))
         fail(fn, "rangeU", keel::format("{}: U entries must lie in (0, 1).", fn));
     return uv;
@@ -101,14 +101,14 @@ constexpr keel::f64 kCopulaTol = 1e-9;
     const Value &param, keel::usize d, const char *fn, keel::ArenaTemp &scratch)
 {
     if (param.isScalar() && d == 2u) {
-        const auto pv = param.viewDouble(scratch);
+        const auto pv = coerce::viewDouble(param, scratch);
         if (!(pv[0] > -1.0 && pv[0] < 1.0))
             fail(fn, "Rrange", keel::format("{}: correlation must lie in (-1, 1).", fn));
         return pv;
     }
     if (param.dims().rows() != param.dims().cols() || param.dims().rows() != d || d < 2u)
         fail(fn, "dimR", keel::format("{}: R must be a square d x d matrix with d >= 2.", fn));
-    const auto rv = param.viewDouble(scratch);
+    const auto rv = coerce::viewDouble(param, scratch);
     keel::Array<keel::usize> idx(d * d, scratch.allocator());
     keel::iota(idx.as_mut_ref(), keel::usize{0});
     bool diagBad = false;
@@ -149,7 +149,7 @@ Value copulaEvalCommon(bool isPdf, const Value &family, const Value &u, const Va
         uv = validateCopulaU(u, 2u, fn, scratch, n, d);
         if (param.numel() != 1u)
             fail(fn, "badAlpha", keel::format("{}: scalar parameter expected.", fn));
-        pv = param.viewDouble(scratch);
+        pv = coerce::viewDouble(param, scratch);
         const keel::f64 alpha = pv[0];
         if (fam == stem::stats::CopulaFamily::Clayton && !(alpha > 0.0))
             fail(fn, "badAlpha", keel::format("{}: Clayton alpha must be > 0.", fn));
@@ -162,7 +162,7 @@ Value copulaEvalCommon(bool isPdf, const Value &family, const Value &u, const Va
     Value out = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
     if (n == 0u) return out;
     const keel::MatRef<keel::f64> uMat(uv, n, d);
-    const keel::MutArrayRef<keel::f64> outRef(out.doubleDataMut(), n);
+    const keel::MutArrayRef<keel::f64> outRef(out.dataMut<keel::f64>(), n);
     const keel::Error err = isPdf
         ? stem::stats::copula_pdf_batch(fam, uMat, pv, df, outRef, scratch.allocator())
         : stem::stats::copula_cdf_batch(fam, uMat, pv, df, 0u, 0.0, outRef, scratch.allocator());
@@ -211,12 +211,12 @@ void wishrndCommon(bool inverseWishart, const Value &scaleMat, const Value &df,
     const bool hasFactor = !factorIn.isUnset() && !factorIn.isEmpty();
     const bool wantFactor = (outs.size() >= 2u);
     Value outW = Value::matrix(dim, dim, ValueType::DOUBLE, mr);
-    keel::MutMatRef<keel::f64> wRef({outW.doubleDataMut(), dim * dim}, dim, dim);
+    keel::MutMatRef<keel::f64> wRef({outW.dataMut<keel::f64>(), dim * dim}, dim, dim);
 
     if (hasFactor) {
         if (factorIn.dims().rows() != dim || factorIn.dims().cols() != dim)
             fail(fn, inverseWishart ? "shapeDI" : "shapeD", keel::format("{}: factor must be p x p.", fn));
-        const auto fv = factorIn.viewDouble(scratch);
+        const auto fv = coerce::viewDouble(factorIn, scratch);
         const keel::Error err = stem::stats::wishrnd_sample(
             keel::MatRef<keel::f64>(fv, dim, dim), true, dfVal, inverseWishart,
             rngBridge.streams(), wRef, scratch.allocator());
@@ -224,13 +224,13 @@ void wishrndCommon(bool inverseWishart, const Value &scaleMat, const Value &df,
         if (!outs.empty()) outs[0] = keel::move(outW);
         if (wantFactor) {
             Value outF = Value::matrix(dim, dim, ValueType::DOUBLE, mr);
-            keel::copy_n(fv.data(), dim * dim, outF.doubleDataMut());
+            keel::copy_n(fv.data(), dim * dim, outF.dataMut<keel::f64>());
             outs[1] = keel::move(outF);
         }
         return;
     }
 
-    const auto sv = scaleMat.viewDouble(scratch);
+    const auto sv = coerce::viewDouble(scaleMat, scratch);
     const keel::MatRef<keel::f64> sRef(sv, dim, dim);
     if (!wantFactor) {
         const keel::Error err = stem::stats::wishrnd_sample(
@@ -244,7 +244,7 @@ void wishrndCommon(bool inverseWishart, const Value &scaleMat, const Value &df,
     if (!stem::stats::is_symmetric_matrix(sRef))
         fail(fn, "notPD", keel::format("{}: scale matrix must be symmetric positive definite.", fn));
     Value outF = Value::matrix(dim, dim, ValueType::DOUBLE, mr);
-    keel::f64 *fd = outF.doubleDataMut();
+    keel::f64 *fd = outF.dataMut<keel::f64>();
     if (!inverseWishart) {
         if (keel::linalg::cholesky_upper_checked(
                 sRef, keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(fd, dim * dim), dim, dim)) != 0u)
@@ -283,20 +283,20 @@ Value mvnpdf(const Value &x, const Value &mu, const Value &sigma, keel::Allocato
 
     bool single = (x.type() == ValueType::SINGLE);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::ArrayRef<keel::f64> xView = x.viewDouble(scratch);
+    keel::ArrayRef<keel::f64> xView = coerce::viewDouble(x, scratch);
     keel::Array<keel::f64> xBuf(scratch.allocator());
 
     keel::MatRef<keel::f64> muMat{};
     if (!mu.isUnset() && !mu.isEmpty()) {
         if (mu.isScalar()) {
-            muMat = keel::MatRef<keel::f64>(mu.viewDouble(scratch), 1u, 1u);
+            muMat = keel::MatRef<keel::f64>(coerce::viewDouble(mu, scratch), 1u, 1u);
         } else if (isMatrixValue(mu)) {
             const keel::usize n2 = mu.dims().dim(0);
             const keel::usize d2 = mu.dims().dim(1);
             if (d2 != d)
                 fail("mvnpdf", "colSizeMismatch",
                      keel::format("mvnpdf: X and MU must have same columns (X={}, MU={}).", d, d2));
-            const auto muView = mu.viewDouble(scratch);
+            const auto muView = coerce::viewDouble(mu, scratch);
             if (n2 == 1u || n2 == n) {
                 muMat = keel::MatRef<keel::f64>(muView, n2, d2);
             } else if (n == 1u) {
@@ -327,7 +327,7 @@ Value mvnpdf(const Value &x, const Value &mu, const Value &sigma, keel::Allocato
         if (!sigmaIsDiag && d == 1u && x.numel() > 1u && sz1 == n) { d = n; n = 1u; }
         single = single || (sigma.type() == ValueType::SINGLE);
         pages = (sigma.dims().ndim() >= 3u) ? sigma.dims().dim(2) : 1u;
-        sigAll = sigma.viewDouble(scratch);
+        sigAll = coerce::viewDouble(sigma, scratch);
 
         if (pages == 1u) {
             if (sz1 != sz2)
@@ -363,7 +363,7 @@ Value mvnpdf(const Value &x, const Value &mu, const Value &sigma, keel::Allocato
     Value out = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
     const keel::Error err = stem::stats::mvnpdf_batch(
         keel::MatRef<keel::f64>(xView, n, d), muMat, sigAll, sigmaMode,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n), scratch.allocator());
+        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), n), scratch.allocator());
     if (err.code == keel::ErrorCode::Singular)
         fail("mvnpdf", pages > 1u ? "badMatrixSigmaMultiple" : "badMatrixSigma",
              "mvnpdf: SIGMA must be a square, symmetric, positive semi-definite matrix.");
@@ -420,13 +420,13 @@ void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     detail::LocalRngBridge rngBridge(rng);
-    const auto muView = mu.viewDouble(scratch);
+    const auto muView = coerce::viewDouble(mu, scratch);
     const keel::MatRef<keel::f64> muMat(muView, muRows, d);
-    const auto sigView = sigma.viewDouble(scratch);
+    const auto sigView = coerce::viewDouble(sigma, scratch);
     const bool hasT = !t.isUnset() && !t.isEmpty();
 
     Value outR = Value::matrix(n, d, ValueType::DOUBLE, mr);
-    keel::MutMatRef<keel::f64> rRef({outR.doubleDataMut(), n * d}, n, d);
+    keel::MutMatRef<keel::f64> rRef({outR.dataMut<keel::f64>(), n * d}, n, d);
 
     if (pages == 1u) {
         if (sz1 != sz2)
@@ -439,7 +439,7 @@ void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value
         keel::Array<keel::f64> tOut(scratch.allocator());
         keel::usize rankOut = d;
         if (hasT) {
-            const auto tView = t.viewDouble(scratch);
+            const auto tView = coerce::viewDouble(t, scratch);
             if (t.dims().cols() != d) fail("mvnrnd", "inputSizeMismatchT", "mvnrnd: T cols must match MU.");
             const keel::Error err = stem::stats::mvnrnd_sample(
                 muMat, keel::MatRef<keel::f64>(tView, t.dims().rows(), d), true, n,
@@ -463,7 +463,7 @@ void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value
         if (!outs.empty()) outs[0] = numkit::narrowDoubleToSingleIf(outR, single, mr);
         if (wantT) {
             Value outT = Value::matrix(rankOut, d, ValueType::DOUBLE, mr);
-            if (rankOut > 0u) keel::copy_n(tOut.data(), rankOut * d, outT.doubleDataMut());
+            if (rankOut > 0u) keel::copy_n(tOut.data(), rankOut * d, outT.dataMut<keel::f64>());
             outs[1] = numkit::narrowDoubleToSingleIf(outT, single, mr);
         }
         return;
@@ -511,7 +511,7 @@ void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value
         keel::for_each(colIdx.as_ref(), [&](keel::usize j) {
             rRef(p, j) = rowOut[j];
             if (wantT && rankP > 0u)
-                keel::copy_n(tPage.data() + j * rankP, rankP, outT.doubleDataMut() + p * d * d + j * d);
+                keel::copy_n(tPage.data() + j * rankP, rankP, outT.dataMut<keel::f64>() + p * d * d + j * d);
         });
     });
     if (!outs.empty()) outs[0] = numkit::narrowDoubleToSingleIf(outR, single, mr);
@@ -553,8 +553,8 @@ void mvncdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
     if (d < 1u) fail("mvncdf", "tooFewDimensions", "mvncdf: X must have at least one column.");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xuView = xuVal.viewDouble(scratch);
-    const auto xlView = box ? xlVal.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
+    const auto xuView = coerce::viewDouble(xuVal, scratch);
+    const auto xlView = box ? coerce::viewDouble(xlVal, scratch) : keel::ArrayRef<keel::f64>{};
     if (box) {
         keel::Array<keel::usize> idx(xuVal.numel(), scratch.allocator());
         keel::iota(idx.as_mut_ref(), keel::usize{0});
@@ -581,7 +581,7 @@ void mvncdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
         single = single || (sigVal.type() == ValueType::SINGLE);
         if (sz1 != sz2) fail("mvncdf", "badCovariance", "mvncdf: SIGMA must be a square covariance matrix.");
         if (sz1 != d) fail("mvncdf", "covSizeMismatch", keel::format("mvncdf: SIGMA must be {}-by-{}.", d, d));
-        const auto sv = sigVal.viewDouble(scratch);
+        const auto sv = coerce::viewDouble(sigVal, scratch);
         if (sigmaIsDiag) {
             if (!keel::all_of(sv, [](keel::f64 v) noexcept { return v > 0.0; }))
                 fail("mvncdf", "badDiagSigma", "mvncdf: all elements of diagonal SIGMA must be positive.");
@@ -595,14 +595,14 @@ void mvncdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
     if (!muVal.isUnset() && !muVal.isEmpty()) {
         single = single || (muVal.type() == ValueType::SINGLE);
         if (muVal.isScalar()) {
-            muMat = keel::MatRef<keel::f64>(muVal.viewDouble(scratch), 1u, 1u);
+            muMat = keel::MatRef<keel::f64>(coerce::viewDouble(muVal, scratch), 1u, 1u);
         } else {
             if (!isMatrixValue(muVal)) fail("mvncdf", "invalidMu", "mvncdf: MU must be a scalar or a matrix.");
             const keel::usize n2 = muVal.dims().dim(0);
             const keel::usize d2 = muVal.dims().dim(1);
             if (d2 != d || !(n2 == 1u || n2 == n))
                 fail("mvncdf", "inputSizeMismatch", "mvncdf: MU dimensions mismatch X.");
-            muMat = keel::MatRef<keel::f64>(muVal.viewDouble(scratch), n2, d2);
+            muMat = keel::MatRef<keel::f64>(coerce::viewDouble(muVal, scratch), n2, d2);
         }
     }
 
@@ -612,8 +612,8 @@ void mvncdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
     const keel::Error err = stem::stats::mvncdf_batch(
         box ? keel::MatRef<keel::f64>(xlView, n, d) : keel::MatRef<keel::f64>{},
         keel::MatRef<keel::f64>(xuView, n, d), muMat, sigMat,
-        maxFunEvals, tolFun, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n),
-        wantErr ? keel::MutArrayRef<keel::f64>(outErr.doubleDataMut(), n) : keel::MutArrayRef<keel::f64>{},
+        maxFunEvals, tolFun, keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), n),
+        wantErr ? keel::MutArrayRef<keel::f64>(outErr.dataMut<keel::f64>(), n) : keel::MutArrayRef<keel::f64>{},
         scratch.allocator());
     if (err.is_err())
         fail("mvncdf", "badMatrixSigma", "mvncdf: SIGMA must be symmetric positive semi-definite.");
@@ -645,7 +645,7 @@ Value mvtrnd(const Value &c, const Value &df, const Value &cases,
              keel::format("mvtrnd: C must be square (got {}-by-{}).", m1, m2));
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto dfView = df.viewDouble(scratch);
+    const auto dfView = coerce::viewDouble(df, scratch);
     const bool scalarDf = df.isScalar();
     if (!scalarDf && (!df.dims().isVector() || df.numel() != n))
         fail("mvtrnd", "inputSizeMismatch", "mvtrnd: DF must be scalar or length CASES vector.");
@@ -657,9 +657,9 @@ Value mvtrnd(const Value &c, const Value &df, const Value &cases,
         return numkit::narrowDoubleToSingleIf(Value::matrix(n, m1, ValueType::DOUBLE, mr), single, mr);
 
     detail::LocalRngBridge rngBridge(rng);
-    const keel::MatRef<keel::f64> cRef(c.viewDouble(scratch), m1, m1);
+    const keel::MatRef<keel::f64> cRef(coerce::viewDouble(c, scratch), m1, m1);
     Value out = Value::matrix(n, m1, ValueType::DOUBLE, mr);
-    keel::MutMatRef<keel::f64> outRef({out.doubleDataMut(), n * m1}, n, m1);
+    keel::MutMatRef<keel::f64> outRef({out.dataMut<keel::f64>(), n * m1}, n, m1);
 
     if (scalarDf) {
         if (stem::stats::mvtrnd_sample(cRef, dfView[0], n, rngBridge.streams(), outRef, scratch.allocator()).is_err())
@@ -725,11 +725,11 @@ void mvtcdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::Error err = stem::stats::mvtcdf_batch(
-        box ? keel::MatRef<keel::f64>(x.viewDouble(scratch), n, d) : keel::MatRef<keel::f64>{},
-        keel::MatRef<keel::f64>(xuVal.viewDouble(scratch), n, d),
-        keel::MatRef<keel::f64>(cVal.viewDouble(scratch), d, d),
-        df, 0u, tol, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n),
-        wantErr ? keel::MutArrayRef<keel::f64>(outErr.doubleDataMut(), n) : keel::MutArrayRef<keel::f64>{},
+        box ? keel::MatRef<keel::f64>(coerce::viewDouble(x, scratch), n, d) : keel::MatRef<keel::f64>{},
+        keel::MatRef<keel::f64>(coerce::viewDouble(xuVal, scratch), n, d),
+        keel::MatRef<keel::f64>(coerce::viewDouble(cVal, scratch), d, d),
+        df, 0u, tol, keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), n),
+        wantErr ? keel::MutArrayRef<keel::f64>(outErr.dataMut<keel::f64>(), n) : keel::MutArrayRef<keel::f64>{},
         scratch.allocator());
     if (err.code == keel::ErrorCode::Singular)
         fail("mvtcdf", "notPD", "mvtcdf: C must be symmetric positive definite.");
@@ -764,7 +764,7 @@ Value mvtpdf(const Value &x, const Value &c, const Value &df, keel::Allocator *m
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (!df.isScalar() && !(df.dims().isVector() && df.numel() == n))
         fail("mvtpdf", "inputSizeMismatchDF", "mvtpdf: DF must be scalar or one entry per X row.");
-    const auto dfRef = df.viewDouble(scratch);
+    const auto dfRef = coerce::viewDouble(df, scratch);
     if (!keel::all_of(dfRef, [](keel::f64 v) noexcept { return v > 0.0; }))
         fail("mvtpdf", "invalidDF", "mvtpdf: DF must be positive.");
 
@@ -773,9 +773,9 @@ Value mvtpdf(const Value &x, const Value &c, const Value &df, keel::Allocator *m
     Value out = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
     if (n == 0u) return numkit::narrowDoubleToSingleIf(out, single, mr);
     const keel::Error err = stem::stats::mvtpdf_batch(
-        keel::MatRef<keel::f64>(x.viewDouble(scratch), n, d),
-        keel::MatRef<keel::f64>(c.viewDouble(scratch), d, d),
-        dfRef, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n), scratch.allocator());
+        keel::MatRef<keel::f64>(coerce::viewDouble(x, scratch), n, d),
+        keel::MatRef<keel::f64>(coerce::viewDouble(c, scratch), d, d),
+        dfRef, keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), n), scratch.allocator());
     if (err.code == keel::ErrorCode::Singular)
         fail("mvtpdf", "badCorrelationSymPos", "mvtpdf: C must be symmetric positive semi-definite.");
     return numkit::narrowDoubleToSingleIf(out, single, mr);
@@ -791,7 +791,7 @@ Value mnrnd(const Value &n, const Value &p, const Value &m,
     const keel::usize k = p.numel();
     if (k == 0u) fail("mnrnd", "emptyP", "mnrnd: P must be a non-empty probability vector.");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto pv = p.viewDouble(scratch);
+    const auto pv = coerce::viewDouble(p, scratch);
     if (keel::any_of(pv, [](keel::f64 v) noexcept { return v < 0.0; }))
         fail("mnrnd", "negProb", "mnrnd: probabilities must be non-negative.");
 
@@ -801,7 +801,7 @@ Value mnrnd(const Value &n, const Value &p, const Value &m,
     detail::LocalRngBridge rngBridge(rng);
     if (stem::stats::mnrnd_sample(
             keel::MatRef<keel::f64>(pv, pRows, pCols), nTrials, cases, rngBridge.streams(),
-            keel::MutMatRef<keel::f64>({out.doubleDataMut(), cases * pCols}, cases, pCols),
+            keel::MutMatRef<keel::f64>({out.dataMut<keel::f64>(), cases * pCols}, cases, pCols),
             scratch.allocator()).is_err()) {
         fail("mnrnd", "zeroP", "mnrnd: sum(P) must be positive.");
     }
@@ -817,8 +817,8 @@ Value mnpdf(const Value &x, const Value &p, keel::Allocator *mr)
     keel::usize k = x.dims().dim(1);
     keel::usize mm = p.dims().dim(0);
     keel::usize kk = p.dims().dim(1);
-    const auto xv = x.viewDouble(scratch);
-    const auto pv = p.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
+    const auto pv = coerce::viewDouble(p, scratch);
 
     if (kk == 1u && mm > 1u) {
         keel::f64 sumP = 0.0;
@@ -839,7 +839,7 @@ Value mnpdf(const Value &x, const Value &p, keel::Allocator *mr)
     if (m == 0u || mm == 0u) return numkit::narrowDoubleToSingleIf(out, single, mr);
     keel::discard(stem::stats::mnpdf_batch(
         keel::MatRef<keel::f64>(xv, m, k), keel::MatRef<keel::f64>(pv, mm, kk),
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), mOut), scratch.allocator()));
+        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), mOut), scratch.allocator()));
     return numkit::narrowDoubleToSingleIf(out, single, mr);
 }
 

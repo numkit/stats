@@ -50,8 +50,8 @@ TEST(StatsCppApiTest, DescriptiveCoreAndStructuredBindings)
     const keel::f64 x2[4] = {1.0, 2.0, 3.0, 4.0};
     const keel::f64 y2[4] = {2.0, 4.0, 6.0, 8.0};
     auto [r, p] = stats::corrcoef<2>(vecNx1(x2), {vecNx1(y2)});
-    EXPECT_NEAR(r.doubleData()[1], 1.0, 1e-12);
-    EXPECT_LT(p.doubleData()[1], 1e-6);
+    EXPECT_NEAR(r.data<keel::f64>()[1], 1.0, 1e-12);
+    EXPECT_LT(p.data<keel::f64>()[1], 1e-6);
 }
 
 TEST(StatsCppApiTest, CleaningMovingAndSplines)
@@ -61,28 +61,28 @@ TEST(StatsCppApiTest, CleaningMovingAndSplines)
 
     auto [tf, lo, hi, center] = stats::isoutlier<4>(x);
     EXPECT_TRUE(tf.isLogical());
-    EXPECT_EQ(tf.logicalData()[3], keel::u8{1});
+    EXPECT_EQ(tf.logicalSpan().data()[3], keel::u8{1});
     EXPECT_LT(lo.toScalar(), hi.toScalar());
     EXPECT_NEAR(center.toScalar(), 1.0, 1e-12);
 
     auto [b, rmTf] = stats::rmoutliers<2>(x);
     EXPECT_EQ(b.numel(), 6u);
-    EXPECT_EQ(rmTf.logicalData()[3], keel::u8{1});
+    EXPECT_EQ(rmTf.logicalSpan().data()[3], keel::u8{1});
 
     Value filled = stats::filloutliers(x, Value::fromString("clip"));
-    EXPECT_LT(filled.doubleData()[3], 50.0);
+    EXPECT_LT(filled.data<keel::f64>()[3], 50.0);
 
     const keel::f64 lin[4] = {3.0, 5.0, 7.0, 9.0};
     Value det = stats::detrend(vec1xN(lin));
-    EXPECT_NEAR(det.doubleData()[0], 0.0, 1e-12);
-    EXPECT_NEAR(det.doubleData()[3], 0.0, 1e-12);
+    EXPECT_NEAR(det.data<keel::f64>()[0], 0.0, 1e-12);
+    EXPECT_NEAR(det.data<keel::f64>()[3], 0.0, 1e-12);
 
     Value mv = stats::movmean(vec1xN(lin), Value::scalar(3.0));
-    EXPECT_NEAR(mv.doubleData()[1], 5.0, 1e-12);
+    EXPECT_NEAR(mv.data<keel::f64>()[1], 5.0, 1e-12);
 
     auto [yh, idx, xm, xs] = stats::hampel<4>(x);
     EXPECT_EQ(idx.numel(), 7u);
-    EXPECT_NEAR(xm.doubleData()[3], 1.0, 1e-12);
+    EXPECT_NEAR(xm.data<keel::f64>()[3], 1.0, 1e-12);
     (void)yh;
     (void)xs;
 
@@ -112,7 +112,7 @@ TEST(StatsCppApiTest, DistributionsObjectsAndFitting)
     Value r2 = stats::normrnd(Value::scalar(0.0), Value::scalar(1.0),
                               keel::ArrayRef<Value>(szOpts, 2u), &rng2);
     EXPECT_EQ(r1.numel(), 4u);
-    EXPECT_NEAR(r1.doubleData()[0], r2.doubleData()[0], 1e-15);
+    EXPECT_NEAR(r1.data<keel::f64>()[0], r2.data<keel::f64>()[0], 1e-15);
 
     const Value mkOpts[4] = {
         Value::fromString("mu"), Value::scalar(0.0),
@@ -134,9 +134,9 @@ TEST(StatsCppApiTest, DistributionsObjectsAndFitting)
     const keel::f64 grp[5] = {10.0, 20.0, 10.0, 30.0, 20.0};
     auto [g, gn, gl] = stats::grp2idx<3>(vecNx1(grp));
     EXPECT_EQ(g.numel(), 5u);
-    EXPECT_NEAR(g.doubleData()[0], 1.0, 1e-12);
-    EXPECT_NEAR(g.doubleData()[1], 2.0, 1e-12);
-    EXPECT_NEAR(g.doubleData()[2], 1.0, 1e-12);
+    EXPECT_NEAR(g.data<keel::f64>()[0], 1.0, 1e-12);
+    EXPECT_NEAR(g.data<keel::f64>()[1], 2.0, 1e-12);
+    EXPECT_NEAR(g.data<keel::f64>()[2], 1.0, 1e-12);
     EXPECT_EQ(gn.numel(), 3u);
     EXPECT_EQ(gl.numel(), 3u);
 
@@ -169,14 +169,14 @@ TEST(StatsCppApiTest, ClusterPcaHypothesisAnovaAndRegress)
     EXPECT_GE(fObj.dims().rows(), 1u);
     EXPECT_EQ(fObj.dims().cols(), 1u);
     for (keel::usize c = 0u; c < 6u; ++c) {
-        EXPECT_NEAR(fU.doubleData()[0u + c * 2u] + fU.doubleData()[1u + c * 2u], 1.0, 1e-12);
+        EXPECT_NEAR(fU.data<keel::f64>()[0u + c * 2u] + fU.data<keel::f64>()[1u + c * 2u], 1.0, 1e-12);
     }
 
     const keel::f64 pcaData[8] = {1.0, 2.0, 3.0, 4.0, 2.0, 4.1, 5.9, 8.0};
     auto [coeff, score, latent] = stats::pca<3>(matColMajor(4u, 2u, pcaData));
     EXPECT_EQ(coeff.dims().rows(), 2u);
     EXPECT_EQ(score.dims().rows(), 4u);
-    EXPECT_GT(latent.doubleData()[0], latent.doubleData()[1]);
+    EXPECT_GT(latent.data<keel::f64>()[0], latent.data<keel::f64>()[1]);
 
     const keel::f64 tx[6] = {5.1, 5.2, 4.9, 5.0, 5.1, 4.8};
     auto [ht, pt, ci, st] = stats::ttest<4>(vecNx1(tx));
@@ -195,15 +195,15 @@ TEST(StatsCppApiTest, ClusterPcaHypothesisAnovaAndRegress)
     const keel::f64 rx[8] = {1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 3.0, 4.0};
     const keel::f64 ry[4] = {3.0, 5.0, 7.0, 9.0};
     auto [beta, bint] = stats::regress<2>(vecNx1(ry), matColMajor(4u, 2u, rx));
-    EXPECT_NEAR(beta.doubleData()[0], 1.0, 1e-10);
-    EXPECT_NEAR(beta.doubleData()[1], 2.0, 1e-10);
+    EXPECT_NEAR(beta.data<keel::f64>()[0], 1.0, 1e-10);
+    EXPECT_NEAR(beta.data<keel::f64>()[1], 2.0, 1e-10);
     EXPECT_EQ(bint.dims().rows(), 2u);
 
     const keel::f64 xpred[4] = {1.0, 2.0, 3.0, 4.0};
     Value mdl = stats::fitlm(matColMajor(4u, 1u, xpred), {vecNx1(ry)});
     Value yhat = stats::predict(mdl, vecNx1(xpred));
-    EXPECT_NEAR(yhat.doubleData()[0], 3.0, 1e-10);
-    EXPECT_NEAR(yhat.doubleData()[3], 9.0, 1e-10);
+    EXPECT_NEAR(yhat.data<keel::f64>()[0], 3.0, 1e-10);
+    EXPECT_NEAR(yhat.data<keel::f64>()[3], 9.0, 1e-10);
 }
 
 TEST(StatsCppApiTest, InstallRegistersAllManifestBuiltins)

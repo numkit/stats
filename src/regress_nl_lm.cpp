@@ -47,12 +47,12 @@ void evalNonlinearModel(PluginContext *ctx, const Value &modelfun, const Value &
                         keel::MutArrayRef<keel::f64> outY, keel::Allocator *mr)
 {
     Value bVal = Value::forDimsUninit(betaDims, ValueType::DOUBLE, mr);
-    if (!beta.empty()) keel::copy_n(beta.data(), beta.size(), bVal.doubleDataMut());
+    if (!beta.empty()) keel::copy_n(beta.data(), beta.size(), bVal.dataMut<keel::f64>());
     const Value callArgs[2] = {bVal, x};
     const Value res = detail::invokeCallbackScalar(
         ctx, modelfun, keel::ArrayRef<Value>(callArgs, 2u), caller, mr);
     keel::ArenaTemp cbScratch = keel::get_scratch(mr);
-    const auto rv = res.viewDouble(cbScratch);
+    const auto rv = coerce::viewDouble(res, cbScratch);
     if (rv.size() != expectedN)
         throw Error(keel::format("{}: model returned {} values, expected {}", caller, rv.size(), expectedN),
                     0, 0, caller, "", keel::format("numkit:{}:modelSizeMismatch", caller));
@@ -159,8 +159,8 @@ void nlinfit(const Value &x, const Value &y, const Value &modelfun, const Value 
     keel::f64 mse = 0.0;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto yv = y.viewDouble(scratch);
-    const auto b0v = beta0.viewDouble(scratch);
+    const auto yv = coerce::viewDouble(y, scratch);
+    const auto b0v = coerce::viewDouble(beta0, scratch);
 
     bool hasWeights = false;
     keel::Array<keel::f64> sqrtW(scratch.allocator());
@@ -169,7 +169,7 @@ void nlinfit(const Value &x, const Value &y, const Value &modelfun, const Value 
         requireRealData(weightsVal, "nlinfit", "Weights", 5);
         if (weightsVal.numel() != n)
             throw Error("nlinfit: Weights length must match y", 0, 0, "nlinfit", "", "numkit:nlinfit:badWeights");
-        const auto wv = weightsVal.viewDouble(scratch);
+        const auto wv = coerce::viewDouble(weightsVal, scratch);
         if (!keel::all_of(wv, [](keel::f64 w) noexcept { return keel::is_finite(w) && w >= 0.0; }))
             throw Error("nlinfit: Weights must be finite and non-negative", 0, 0, "nlinfit", "", "numkit:nlinfit:badWeights");
         hasWeights = true;
@@ -186,19 +186,19 @@ void nlinfit(const Value &x, const Value &y, const Value &modelfun, const Value 
 
     const keel::Error err = stem::stats::nlinfit_lm(
         hasWeights ? yWeighted.as_ref() : yv, b0v, evalFn,
-        keel::MutArrayRef<keel::f64>(betaOut.doubleDataMut(), p),
-        keel::MutArrayRef<keel::f64>(rOut.doubleDataMut(), n),
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(jOut.doubleDataMut(), n * p), n, p),
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(covOut.doubleDataMut(), p * p), p, p),
+        keel::MutArrayRef<keel::f64>(betaOut.dataMut<keel::f64>(), p),
+        keel::MutArrayRef<keel::f64>(rOut.dataMut<keel::f64>(), n),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(jOut.dataMut<keel::f64>(), n * p), n, p),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(covOut.dataMut<keel::f64>(), p * p), p, p),
         mse, scratch.allocator());
     if (!err.is_ok())
         throw Error(keel::format("nlinfit: {}", keel::error_message(err)), 0, 0, "nlinfit", "", "numkit:nlinfit:failed");
 
     if (hasWeights && outs.size() > 1u) {
         keel::Array<keel::f64> yhatUnw(n, 0.0, scratch.allocator());
-        evalNonlinearModel(ctx, fnVal, x, keel::ArrayRef<keel::f64>(betaOut.doubleData(), p),
+        evalNonlinearModel(ctx, fnVal, x, keel::ArrayRef<keel::f64>(betaOut.data<keel::f64>(), p),
                            betaDims, n, "nlinfit", yhatUnw.as_mut_ref(), mr);
-        keel::vmath::sub<keel::f64>(yv.data(), yhatUnw.data(), rOut.doubleDataMut(), n);
+        keel::vmath::sub<keel::f64>(yv.data(), yhatUnw.data(), rOut.dataMut<keel::f64>(), n);
         if (outs.size() > 2u) {
             keel::Array<keel::f64> bp(p, 0.0, scratch.allocator());
             keel::Array<keel::f64> bm(p, 0.0, scratch.allocator());
@@ -208,11 +208,11 @@ void nlinfit(const Value &x, const Value &y, const Value &modelfun, const Value 
             keel::Array<keel::usize> nIdx(n, scratch.allocator());
             keel::iota(pIdx.as_mut_ref(), keel::usize{0});
             keel::iota(nIdx.as_mut_ref(), keel::usize{0});
-            keel::copy_n(betaOut.doubleData(), p, bp.data());
-            keel::copy_n(betaOut.doubleData(), p, bm.data());
-            keel::f64 *jd = jOut.doubleDataMut();
+            keel::copy_n(betaOut.data<keel::f64>(), p, bp.data());
+            keel::copy_n(betaOut.data<keel::f64>(), p, bm.data());
+            keel::f64 *jd = jOut.dataMut<keel::f64>();
             keel::for_each(pIdx.as_ref(), [&](keel::usize col) {
-                const keel::f64 bOrig = betaOut.doubleData()[col];
+                const keel::f64 bOrig = betaOut.data<keel::f64>()[col];
                 const keel::f64 h = 1e-7 * keel::max(keel::abs(bOrig), 1.0);
                 bp[col] = bOrig + h;
                 bm[col] = bOrig - h;
@@ -275,8 +275,8 @@ Value nlparci(const Value &beta, const Value &resid, keel::ArrayRef<Value> opts,
                     0, 0, "nlparci", "", "numkit:nlparci:badAlpha");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto bv = beta.viewDouble(scratch);
-    const auto rv = resid.viewDouble(scratch);
+    const auto bv = coerce::viewDouble(beta, scratch);
+    const auto rv = coerce::viewDouble(resid, scratch);
     const keel::usize p = bv.size();
     const keel::usize nAll = rv.size();
     const keel::usize nValid = keel::count_if(rv.begin(), rv.end(),
@@ -297,10 +297,10 @@ Value nlparci(const Value &beta, const Value &resid, keel::ArrayRef<Value> opts,
     }
 
     Value out = Value::matrix(p, 2u, ValueType::DOUBLE, mr);
-    const keel::MatRef<keel::f64> jOrCov = isCov ? sigmaVal.viewMatDouble(scratch) : jVal.viewMatDouble(scratch);
+    const keel::MatRef<keel::f64> jOrCov = isCov ? coerce::viewMatDouble(sigmaVal, scratch) : coerce::viewMatDouble(jVal, scratch);
     const keel::Error err = stem::stats::nlparci_compute(
         bv, rv, jOrCov, isCov, alpha,
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), p * 2u), p, 2u),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), p * 2u), p, 2u),
         scratch.allocator());
     if (!err.is_ok())
         throw Error(keel::format("nlparci: {}", keel::error_message(err)), 0, 0, "nlparci", "", "numkit:nlparci:failed");
@@ -391,19 +391,19 @@ void nlpredci(const Value &modelfun, const Value &x, const Value &beta, const Va
         throw Error("nlpredci: need n > p degrees of freedom", 0, 0, "nlpredci", "", "numkit:nlpredci:noDOF");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto bv = beta.viewDouble(scratch);
-    const auto rv = resid.viewDouble(scratch);
-    const auto jOrCov = isCov ? covVal.viewMatDouble(scratch) : jVal.viewMatDouble(scratch);
+    const auto bv = coerce::viewDouble(beta, scratch);
+    const auto rv = coerce::viewDouble(resid, scratch);
+    const auto jOrCov = isCov ? coerce::viewMatDouble(covVal, scratch) : coerce::viewMatDouble(jVal, scratch);
 
     Value ypred = Value::matrix(m, 1u, ValueType::DOUBLE, mr);
     evalNonlinearModel(ctx, modelfun, x, bv, m, "nlpredci",
-                       keel::MutArrayRef<keel::f64>(ypred.doubleDataMut(), m), mr);
+                       keel::MutArrayRef<keel::f64>(ypred.dataMut<keel::f64>(), m), mr);
     if (outs.size() <= 1u) {
         outs[0] = keel::move(ypred);
         return;
     }
 
-    const keel::f64 *y0 = ypred.doubleData();
+    const keel::f64 *y0 = ypred.data<keel::f64>();
     keel::Array<keel::f64> jqBuf(m * p, 0.0, scratch.allocator());
     keel::Array<keel::f64> bp(p, 0.0, scratch.allocator());
     keel::Array<keel::f64> fp(m, 0.0, scratch.allocator());
@@ -429,7 +429,7 @@ void nlpredci(const Value &modelfun, const Value &x, const Value &beta, const Va
     Value delta = Value::matrix(m, 1u, ValueType::DOUBLE, mr);
     const keel::Error err = stem::stats::nlpredci_delta_ex(
         jOrCov, isCov, keel::MatRef<keel::f64>(jqBuf.as_ref(), m, p), rv, alpha,
-        obsPred, simultaneous, keel::MutArrayRef<keel::f64>(delta.doubleDataMut(), m), scratch.allocator());
+        obsPred, simultaneous, keel::MutArrayRef<keel::f64>(delta.dataMut<keel::f64>(), m), scratch.allocator());
     if (!err.is_ok())
         throw Error(keel::format("nlpredci: {}", keel::error_message(err)), 0, 0, "nlpredci", "", "numkit:nlpredci:failed");
     outs[1] = keel::move(delta);

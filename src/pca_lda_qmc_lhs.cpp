@@ -23,6 +23,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 #include "stats_internal.hpp"
 
@@ -72,7 +73,7 @@ void pca(const Value &x, keel::ArrayRef<Value> opts,
     const keel::usize d = x.dims().cols();
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::MatRef<keel::f64> xv = x.viewMatDouble(scratch);
+    const keel::MatRef<keel::f64> xv = coerce::viewMatDouble(x, scratch);
 
     bool centered = true;
     keel::usize numComp = 0u;
@@ -110,7 +111,7 @@ void pca(const Value &x, keel::ArrayRef<Value> opts,
                     varWts[c] = (s > 0.0) ? (1.0 / (s * s)) : 1.0;
                 });
             } else {
-                const auto wv = v.viewDouble(scratch);
+                const auto wv = coerce::viewDouble(v, scratch);
                 if (wv.size() != d)
                     throw Error("pca: VariableWeights vector length must match columns of X",
                                 0, 0, "pca", "", "numkit:pca:badVarWeights");
@@ -139,22 +140,22 @@ void pca(const Value &x, keel::ArrayRef<Value> opts,
     if (outs.size() > 1u) {
         score = Value::matrix(n, kOut, ValueType::DOUBLE, mr);
         scoreRef = keel::MutMatRef<keel::f64>(
-            keel::MutArrayRef<keel::f64>(score.doubleDataMut(), n * kOut), n, kOut);
+            keel::MutArrayRef<keel::f64>(score.dataMut<keel::f64>(), n * kOut), n, kOut);
     }
     keel::MutArrayRef<keel::f64> tsqRef{};
     if (outs.size() > 3u) {
         tsq = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
-        tsqRef = keel::MutArrayRef<keel::f64>(tsq.doubleDataMut(), n);
+        tsqRef = keel::MutArrayRef<keel::f64>(tsq.dataMut<keel::f64>(), n);
     }
     keel::MutArrayRef<keel::f64> explainedRef{};
     if (outs.size() > 4u) {
         explained = Value::matrix(d, 1u, ValueType::DOUBLE, mr);
-        explainedRef = keel::MutArrayRef<keel::f64>(explained.doubleDataMut(), d);
+        explainedRef = keel::MutArrayRef<keel::f64>(explained.dataMut<keel::f64>(), d);
     }
     keel::MutArrayRef<keel::f64> muRef{};
     if (outs.size() > 5u) {
         mu = Value::matrix(1u, d, ValueType::DOUBLE, mr);
-        muRef = keel::MutArrayRef<keel::f64>(mu.doubleDataMut(), d);
+        muRef = keel::MutArrayRef<keel::f64>(mu.dataMut<keel::f64>(), d);
     }
 
     stem::stats::PcaOptions popts{};
@@ -164,9 +165,9 @@ void pca(const Value &x, keel::ArrayRef<Value> opts,
     keel::discard(stem::stats::pca_ex(
         xv, popts,
         keel::MutMatRef<keel::f64>(
-            keel::MutArrayRef<keel::f64>(coeff.doubleDataMut(), d * kOut), d, kOut),
+            keel::MutArrayRef<keel::f64>(coeff.dataMut<keel::f64>(), d * kOut), d, kOut),
         scoreRef,
-        keel::MutArrayRef<keel::f64>(latent.doubleDataMut(), d),
+        keel::MutArrayRef<keel::f64>(latent.dataMut<keel::f64>(), d),
         tsqRef, explainedRef, muRef, scratch.allocator()));
 
     outs[0] = keel::move(coeff);
@@ -200,16 +201,16 @@ void pcacov(const Value &v, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
     keel::MutArrayRef<keel::f64> explainedRef{};
     if (outs.size() > 2u) {
         explained = Value::matrix(d, 1u, ValueType::DOUBLE, mr);
-        explainedRef = keel::MutArrayRef<keel::f64>(explained.doubleDataMut(), d);
+        explainedRef = keel::MutArrayRef<keel::f64>(explained.dataMut<keel::f64>(), d);
     }
 
     if (d > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::discard(stem::stats::pcacov(
-            v.viewMatDouble(scratch),
+            coerce::viewMatDouble(v, scratch),
             keel::MutMatRef<keel::f64>(
-                keel::MutArrayRef<keel::f64>(coeff.doubleDataMut(), d * d), d, d),
-            keel::MutArrayRef<keel::f64>(latent.doubleDataMut(), d),
+                keel::MutArrayRef<keel::f64>(coeff.dataMut<keel::f64>(), d * d), d, d),
+            keel::MutArrayRef<keel::f64>(latent.dataMut<keel::f64>(), d),
             explainedRef, scratch.allocator()));
     }
 
@@ -244,9 +245,9 @@ void pcares(const Value &x, const Value &ndim,
     Value res = Value::matrix(n, d, ValueType::DOUBLE, mr);
     Value recon = Value::matrix(n, d, ValueType::DOUBLE, mr);
     keel::discard(stem::stats::pcares(
-        x.viewMatDouble(scratch), keel::as<keel::usize>(nd),
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(res.doubleDataMut(), n * d), n, d),
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(recon.doubleDataMut(), n * d), n, d),
+        coerce::viewMatDouble(x, scratch), keel::as<keel::usize>(nd),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(res.dataMut<keel::f64>(), n * d), n, d),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(recon.dataMut<keel::f64>(), n * d), n, d),
         scratch.allocator()));
 
     outs[0] = keel::move(res);
@@ -282,9 +283,9 @@ void classify(const Value &sample, const Value &training, const Value &group,
     const stem::stats::DiscrimType dtype = parseDiscrimType(type);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::MatRef<keel::f64> tv = training.viewMatDouble(scratch);
-    const keel::ArrayRef<keel::f64> gv = group.viewDouble(scratch);
-    const keel::MatRef<keel::f64> sv = sample.viewMatDouble(scratch);
+    const keel::MatRef<keel::f64> tv = coerce::viewMatDouble(training, scratch);
+    const keel::ArrayRef<keel::f64> gv = coerce::viewDouble(group, scratch);
+    const keel::MatRef<keel::f64> sv = coerce::viewMatDouble(sample, scratch);
 
     keel::Array<keel::f64> priorBuf(scratch.allocator());
     if (!prior.isUnset() && !prior.isEmpty()) {
@@ -300,7 +301,7 @@ void classify(const Value &sample, const Value &training, const Value &group,
                             0, 0, "classify", "", "numkit:classify:prior");
             }
         } else {
-            priorBuf.assign(prior.viewDouble(scratch));
+            priorBuf.assign(coerce::viewDouble(prior, scratch));
         }
     }
 
@@ -324,9 +325,9 @@ void classify(const Value &sample, const Value &training, const Value &group,
     Value postV = Value::matrix(nsamp, res.num_classes, ValueType::DOUBLE, mr);
     Value logpV = Value::matrix(nsamp, 1u, ValueType::DOUBLE, mr);
     if (nsamp > 0u && ldaRes.is_ok()) {
-        keel::copy_n(res.pred.data(), nsamp, cV.doubleDataMut());
-        keel::copy_n(res.posterior.data(), nsamp * res.num_classes, postV.doubleDataMut());
-        keel::copy_n(res.logp.data(), nsamp, logpV.doubleDataMut());
+        keel::copy_n(res.pred.data(), nsamp, cV.dataMut<keel::f64>());
+        keel::copy_n(res.posterior.data(), nsamp * res.num_classes, postV.dataMut<keel::f64>());
+        keel::copy_n(res.logp.data(), nsamp, logpV.dataMut<keel::f64>());
     }
 
     outs[0] = keel::move(cV);
@@ -358,7 +359,7 @@ void classify(const Value &sample, const Value &training, const Value &group,
             structs::setField(coeffArr, idx, "name1", Value::scalar(res.class_labels[i], mr));
             structs::setField(coeffArr, idx, "name2", Value::scalar(res.class_labels[j], mr));
             Value linV = Value::matrix(d, 1u, ValueType::DOUBLE, mr);
-            keel::f64 *ld = linV.doubleDataMut();
+            keel::f64 *ld = linV.dataMut<keel::f64>();
             const keel::f64 *mui = res.class_means.data() + i * d;
             const keel::f64 *muj = res.class_means.data() + j * d;
             if (!isQuad) {
@@ -379,7 +380,7 @@ void classify(const Value &sample, const Value &training, const Value &group,
                 const keel::f64 *si = res.cov_inv.data() + i * d * d;
                 const keel::f64 *sj = res.cov_inv.data() + j * d * d;
                 Value qV = Value::matrix(d, d, ValueType::DOUBLE, mr);
-                keel::f64 *qd = qV.doubleDataMut();
+                keel::f64 *qd = qV.dataMut<keel::f64>();
                 keel::f64 qform = 0.0;
                 detail::eachIndex(d, scratch.allocator(), [&](keel::usize r) {
                     keel::f64 lval = 0.0, qi = 0.0, qj = 0.0;
@@ -474,7 +475,7 @@ Value net(const Value &p, const Value &nVal, keel::ArrayRef<Value> opts, keel::A
     if (nu == 0u || d == 0u) return x;
     keel::discard(stem::stats::halton_net(
         skip, leap, useRR2,
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(x.doubleDataMut(), nu * d), nu, d),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(x.dataMut<keel::f64>(), nu * d), nu, d),
         mr));
     return x;
 }
@@ -547,8 +548,8 @@ void registerHaltonsetClass(PluginContext &ctx)
         }
         if (nargout <= 1u) {
             Value s = Value::matrix(1u, 2u, ValueType::DOUBLE, a);
-            s.doubleDataMut()[0] = kVirtualRows;
-            s.doubleDataMut()[1] = d;
+            s.dataMut<keel::f64>()[0] = kVirtualRows;
+            s.dataMut<keel::f64>()[1] = d;
             outs[0] = keel::move(s);
             return;
         }
@@ -601,7 +602,7 @@ Value lhsdesign(const Value &nVal, const Value &pVal, keel::ArrayRef<Value> opts
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::discard(stem::stats::lhs_design(
         n, p, smooth, crit, iters, rngBridge.streams(),
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n * p), n, p),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), n * p), n, p),
         scratch.allocator()));
     return out;
 }
@@ -631,11 +632,11 @@ Value lhsnorm(const Value &mu, const Value &sigma, const Value &nVal,
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::Error err = stem::stats::lhs_norm(
         keel::MatRef<keel::f64>{},
-        mu.viewDouble(scratch),
-        sigma.viewMatDouble(scratch),
+        coerce::viewDouble(mu, scratch),
+        coerce::viewMatDouble(sigma, scratch),
         smooth,
         rngBridge.streams(),
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n * d), n, d),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), n * d), n, d),
         scratch.allocator());
     if (err.is_err()) {
         throw Error("lhsnorm: Sigma must be symmetric positive semi-definite",

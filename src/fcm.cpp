@@ -16,6 +16,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -64,7 +65,7 @@ void fcm(const Value &data, const Value &clusterN, const Value &options,
     stem::stats::FcmOptions fopts{};
     if (!options.isUnset() && !options.isEmpty()) {
         if (options.isNumeric()) {
-            const keel::ArrayRef<keel::f64> ov = options.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> ov = coerce::viewDouble(options, scratch);
             if (ov.size() >= 1u && !keel::is_nan(ov[0])) fopts.expo = ov[0];
             if (ov.size() >= 2u && !keel::is_nan(ov[1])) fopts.max_iter = keel::as<keel::i32>(ov[1]);
             if (ov.size() >= 3u && !keel::is_nan(ov[2])) fopts.min_impro = ov[2];
@@ -93,7 +94,7 @@ void fcm(const Value &data, const Value &clusterN, const Value &options,
 
     detail::LocalRngBridge rngBridge(rng);
     const auto res = stem::stats::fcm(
-        data.viewMatDouble(scratch), keel::as<keel::usize>(k), fopts,
+        coerce::viewMatDouble(data, scratch), keel::as<keel::usize>(k), fopts,
         rngBridge.streams(), scratch.allocator());
     if (!res) {
         throw Error(keel::format("fcm: {}", keel::error_message(res.error())),

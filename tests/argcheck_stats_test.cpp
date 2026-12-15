@@ -36,8 +36,8 @@ public:
     {
         engine.eval("__sz = size(" + expr + ");");
         auto *v = engine.getVariable("__sz");
-        return {static_cast<int>(v->doubleData()[0]),
-                static_cast<int>(v->doubleData()[1])};
+        return {static_cast<int>(v->data<keel::f64>()[0]),
+                static_cast<int>(v->data<keel::f64>()[1])};
     }
 
     void expectError(const std::string &code, const std::string &id)

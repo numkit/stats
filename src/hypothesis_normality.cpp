@@ -138,7 +138,7 @@ void lillietest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Va
         throw Error("lillietest: MCTol must be in (0, 1)", 0, 0, "lillietest", "", "numkit:lillietest:badMCTol");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
     if (keel::count_if(xv.begin(), xv.end(), [](keel::f64 v) { return keel::is_finite(v); }) < 4u)
         throw Error("lillietest: need >= 4 finite observations", 0, 0, "lillietest", "", "numkit:lillietest:nsamples");
 
@@ -178,7 +178,7 @@ void jbtest(const Value &x, const Value &alphaVal, const Value &mctolVal,
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
     if (keel::count_if(xv.begin(), xv.end(), [](keel::f64 v) { return !keel::is_nan(v); }) < 4u)
         throw Error("jbtest: need >= 4 non-NaN observations", 0, 0, "jbtest", "", "numkit:jbtest:nsamples");
     const auto res = stem::stats::jbtest(xv, alpha, mctol, scratch.allocator());
@@ -205,7 +205,7 @@ void adtest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
     parseLillieAdOptsRec(opts, 0u, "adtest", "badAlpha", true, alpha, dist);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
     if (keel::count_if(xv.begin(), xv.end(), [](keel::f64 v) { return !keel::is_nan(v); }) < 4u)
         throw Error("adtest: need >= 4 non-NaN observations", 0, 0, "adtest", "", "numkit:adtest:tooFewObs");
 

@@ -64,9 +64,9 @@ TEST_P(StatsTest, VarMatrixDefaultDim)
     EXPECT_EQ(rows(*v), 1u);
     EXPECT_EQ(cols(*v), 3u);
     // each column [1,4,7], [2,5,8], [3,6,9] has var 9.0
-    EXPECT_NEAR(v->doubleData()[0], 9.0, 1e-12);
-    EXPECT_NEAR(v->doubleData()[1], 9.0, 1e-12);
-    EXPECT_NEAR(v->doubleData()[2], 9.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[0], 9.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[1], 9.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[2], 9.0, 1e-12);
 }
 
 TEST_P(StatsTest, VarMatrixDim2)
@@ -77,9 +77,9 @@ TEST_P(StatsTest, VarMatrixDim2)
     EXPECT_EQ(rows(*v), 3u);
     EXPECT_EQ(cols(*v), 1u);
     // each row [1,2,3], [4,5,6], [7,8,9] has var 1.0
-    EXPECT_NEAR(v->doubleData()[0], 1.0, 1e-12);
-    EXPECT_NEAR(v->doubleData()[1], 1.0, 1e-12);
-    EXPECT_NEAR(v->doubleData()[2], 1.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[0], 1.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[1], 1.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[2], 1.0, 1e-12);
 }
 
 TEST_P(StatsTest, VarMatrixPopulationDim2)
@@ -90,8 +90,8 @@ TEST_P(StatsTest, VarMatrixPopulationDim2)
     EXPECT_EQ(rows(*v), 2u);
     EXPECT_EQ(cols(*v), 1u);
     // row [1,2,3] population var = ((1-2)^2 + 0 + (3-2)^2)/3 = 2/3
-    EXPECT_NEAR(v->doubleData()[0], 2.0/3.0, 1e-12);
-    EXPECT_NEAR(v->doubleData()[1], 2.0/3.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[0], 2.0/3.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[1], 2.0/3.0, 1e-12);
 }
 
 TEST_P(StatsTest, VarBadFlag)
@@ -121,8 +121,8 @@ TEST_P(StatsTest, StdMatrixDim1)
     EXPECT_EQ(rows(*v), 1u);
     EXPECT_EQ(cols(*v), 2u);
     // both columns [1,3,5] and [2,4,6] have std=2
-    EXPECT_NEAR(v->doubleData()[0], 2.0, 1e-12);
-    EXPECT_NEAR(v->doubleData()[1], 2.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[0], 2.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[1], 2.0, 1e-12);
 }
 
 TEST_P(StatsTest, StdMatrixDim2)
@@ -131,9 +131,9 @@ TEST_P(StatsTest, StdMatrixDim2)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 3u);
     EXPECT_EQ(cols(*v), 1u);
-    EXPECT_NEAR(v->doubleData()[0], 1.0, 1e-12);
-    EXPECT_NEAR(v->doubleData()[1], 1.0, 1e-12);
-    EXPECT_NEAR(v->doubleData()[2], 1.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[0], 1.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[1], 1.0, 1e-12);
+    EXPECT_NEAR(v->data<keel::f64>()[2], 1.0, 1e-12);
 }
 
 // ============================================================
@@ -168,9 +168,9 @@ TEST_P(StatsTest, MedianMatrixDim1)
     auto *m = getVarPtr("m");
     EXPECT_EQ(rows(*m), 1u);
     EXPECT_EQ(cols(*m), 3u);
-    EXPECT_DOUBLE_EQ(m->doubleData()[0], 4.0);
-    EXPECT_DOUBLE_EQ(m->doubleData()[1], 5.0);
-    EXPECT_DOUBLE_EQ(m->doubleData()[2], 6.0);
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[0], 4.0);
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[1], 5.0);
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[2], 6.0);
 }
 
 TEST_P(StatsTest, MedianMatrixDim2)
@@ -179,9 +179,9 @@ TEST_P(StatsTest, MedianMatrixDim2)
     auto *m = getVarPtr("m");
     EXPECT_EQ(rows(*m), 3u);
     EXPECT_EQ(cols(*m), 1u);
-    EXPECT_DOUBLE_EQ(m->doubleData()[0], 2.0);
-    EXPECT_DOUBLE_EQ(m->doubleData()[1], 5.0);
-    EXPECT_DOUBLE_EQ(m->doubleData()[2], 8.0);
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[0], 2.0);
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[1], 5.0);
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[2], 8.0);
 }
 
 TEST_P(StatsTest, Median3DDim3)
@@ -236,9 +236,9 @@ TEST_P(StatsTest, QuantileVectorP)
     auto *q = getVarPtr("q");
     EXPECT_EQ(rows(*q), 1u);
     EXPECT_EQ(cols(*q), 3u);
-    EXPECT_DOUBLE_EQ(q->doubleData()[0], 1.0);
-    EXPECT_DOUBLE_EQ(q->doubleData()[1], 3.0);
-    EXPECT_DOUBLE_EQ(q->doubleData()[2], 5.0);
+    EXPECT_DOUBLE_EQ(q->data<keel::f64>()[0], 1.0);
+    EXPECT_DOUBLE_EQ(q->data<keel::f64>()[1], 3.0);
+    EXPECT_DOUBLE_EQ(q->data<keel::f64>()[2], 5.0);
 }
 
 TEST_P(StatsTest, QuantileMatrixDim1)
@@ -247,8 +247,8 @@ TEST_P(StatsTest, QuantileMatrixDim1)
     auto *q = getVarPtr("q");
     EXPECT_EQ(rows(*q), 1u);
     EXPECT_EQ(cols(*q), 2u);
-    EXPECT_DOUBLE_EQ(q->doubleData()[0], 3.0); // median of [1,3,5]
-    EXPECT_DOUBLE_EQ(q->doubleData()[1], 4.0); // median of [2,4,6]
+    EXPECT_DOUBLE_EQ(q->data<keel::f64>()[0], 3.0); // median of [1,3,5]
+    EXPECT_DOUBLE_EQ(q->data<keel::f64>()[1], 4.0); // median of [2,4,6]
 }
 
 TEST_P(StatsTest, QuantileMatrixDim2)
@@ -257,8 +257,8 @@ TEST_P(StatsTest, QuantileMatrixDim2)
     auto *q = getVarPtr("q");
     EXPECT_EQ(rows(*q), 2u);
     EXPECT_EQ(cols(*q), 1u);
-    EXPECT_DOUBLE_EQ(q->doubleData()[0], 2.0); // median of [1,2,3]
-    EXPECT_DOUBLE_EQ(q->doubleData()[1], 5.0); // median of [4,5,6]
+    EXPECT_DOUBLE_EQ(q->data<keel::f64>()[0], 2.0); // median of [1,2,3]
+    EXPECT_DOUBLE_EQ(q->data<keel::f64>()[1], 5.0); // median of [4,5,6]
 }
 
 TEST_P(StatsTest, QuantileVectorPMatrixDim2)
@@ -337,8 +337,8 @@ TEST_P(StatsTest, ModeMatrixDim1)
     auto *m = getVarPtr("m");
     EXPECT_EQ(rows(*m), 1u);
     EXPECT_EQ(cols(*m), 2u);
-    EXPECT_DOUBLE_EQ(m->doubleData()[0], 1.0);  // tie between 1 and 2 → 1
-    EXPECT_DOUBLE_EQ(m->doubleData()[1], 5.0);  // 5 appears 3 times
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[0], 1.0);  // tie between 1 and 2 → 1
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[1], 5.0);  // 5 appears 3 times
 }
 
 TEST_P(StatsTest, ModeMatrixDim2)
@@ -347,9 +347,9 @@ TEST_P(StatsTest, ModeMatrixDim2)
     auto *m = getVarPtr("m");
     EXPECT_EQ(rows(*m), 3u);
     EXPECT_EQ(cols(*m), 1u);
-    EXPECT_DOUBLE_EQ(m->doubleData()[0], 1.0);  // [1,1,2]
-    EXPECT_DOUBLE_EQ(m->doubleData()[1], 5.0);  // [5,5,5]
-    EXPECT_DOUBLE_EQ(m->doubleData()[2], 7.0);  // tie all → smallest = 7
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[0], 1.0);  // [1,1,2]
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[1], 5.0);  // [5,5,5]
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[2], 7.0);  // tie all → smallest = 7
 }
 
 // ============================================================
@@ -465,7 +465,7 @@ TEST_P(StatsTest, VarMatrixDim1LargeRowsPerColumnReference)
     EXPECT_EQ(cols(*v), 3u);
     const double ref = 64.0 * 65.0 / 12.0;
     for (keel::usize c = 0; c < 3; ++c)
-        EXPECT_NEAR(v->doubleData()[c], ref, 1e-9 * keel::abs(ref))
+        EXPECT_NEAR(v->data<keel::f64>()[c], ref, 1e-9 * keel::abs(ref))
             << "at col " << c;
 }
 
@@ -475,7 +475,7 @@ TEST_P(StatsTest, StdMatrixDim1LargeRows)
     auto *s = getVarPtr("s");
     const double ref = keel::sqrt(64.0 * 65.0 / 12.0);
     for (keel::usize c = 0; c < 3; ++c)
-        EXPECT_NEAR(s->doubleData()[c], ref, 1e-9 * keel::abs(ref));
+        EXPECT_NEAR(s->data<keel::f64>()[c], ref, 1e-9 * keel::abs(ref));
 }
 
 TEST_P(StatsTest, Var3DDim1LargeRowsPerColumnPerPage)
@@ -564,8 +564,8 @@ TEST_P(StatsTest, SkewnessAlongDim)
     EXPECT_EQ(rows(*s), 1u);
     EXPECT_EQ(cols(*s), 2u);
     // Each column is symmetric around its mean → skewness = 0.
-    EXPECT_NEAR(s->doubleData()[0], 0.0, 1e-12);
-    EXPECT_NEAR(s->doubleData()[1], 0.0, 1e-12);
+    EXPECT_NEAR(s->data<keel::f64>()[0], 0.0, 1e-12);
+    EXPECT_NEAR(s->data<keel::f64>()[1], 0.0, 1e-12);
 }
 
 TEST_P(StatsTest, SkewnessBiasCorrectedTooFewSamples)
@@ -633,7 +633,7 @@ TEST_P(StatsTest, KurtosisAlongDim2)
     EXPECT_EQ(rows(*k), 2u);
     EXPECT_EQ(cols(*k), 1u);
     // Both rows are symmetric permutations → same kurtosis.
-    EXPECT_NEAR(k->doubleData()[0], k->doubleData()[1], 1e-12);
+    EXPECT_NEAR(k->data<keel::f64>()[0], k->data<keel::f64>()[1], 1e-12);
 }
 
 TEST_P(StatsTest, KurtosisComplexThrows)
@@ -728,7 +728,7 @@ TEST_P(StatsTest, CorrcoefVectorIsOne)
     auto *R = getVarPtr("R");
     EXPECT_EQ(rows(*R), 1u);
     EXPECT_EQ(cols(*R), 1u);
-    EXPECT_DOUBLE_EQ(R->doubleData()[0], 1.0);
+    EXPECT_DOUBLE_EQ(R->data<keel::f64>()[0], 1.0);
 }
 
 TEST_P(StatsTest, CorrcoefPerfectLinearIsOne)
@@ -836,9 +836,9 @@ TEST_P(ReductionDimTest, SumMatrixDim1)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 1u);
     EXPECT_EQ(cols(*v), 3u);
-    EXPECT_DOUBLE_EQ(v->doubleData()[0], 12.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[1], 15.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[2], 18.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[0], 12.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[1], 15.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[2], 18.0);
 }
 
 TEST_P(ReductionDimTest, SumMatrixExplicitDim1)
@@ -847,7 +847,7 @@ TEST_P(ReductionDimTest, SumMatrixExplicitDim1)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 1u);
     EXPECT_EQ(cols(*v), 3u);
-    EXPECT_DOUBLE_EQ(v->doubleData()[0], 12.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[0], 12.0);
 }
 
 TEST_P(ReductionDimTest, SumMatrixDim2)
@@ -856,9 +856,9 @@ TEST_P(ReductionDimTest, SumMatrixDim2)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 3u);
     EXPECT_EQ(cols(*v), 1u);
-    EXPECT_DOUBLE_EQ(v->doubleData()[0], 6.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[1], 15.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[2], 24.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[0], 6.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[1], 15.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[2], 24.0);
 }
 
 TEST_P(ReductionDimTest, SumMatrixDim2LargeColumnPass)
@@ -877,7 +877,7 @@ TEST_P(ReductionDimTest, SumMatrixDim2LargeColumnPass)
     EXPECT_EQ(cols(*v), 1u);
     for (keel::usize r = 0; r < 64; ++r) {
         const double expected = 4.0 * static_cast<double>(r + 1) + 600.0;
-        EXPECT_DOUBLE_EQ(v->doubleData()[r], expected) << "at row " << r;
+        EXPECT_DOUBLE_EQ(v->data<keel::f64>()[r], expected) << "at row " << r;
     }
 }
 
@@ -894,7 +894,7 @@ TEST_P(ReductionDimTest, SumMatrixDim2OddSizesAroundSimdLanes)
         ASSERT_EQ(rows(*v), static_cast<keel::usize>(r));
         for (keel::usize i = 0; i < static_cast<keel::usize>(r); ++i) {
             const double expected = 5.0 * static_cast<double>(i + 1);
-            EXPECT_DOUBLE_EQ(v->doubleData()[i], expected)
+            EXPECT_DOUBLE_EQ(v->data<keel::f64>()[i], expected)
                 << "at R=" << r << " row=" << i;
         }
     }
@@ -931,8 +931,8 @@ TEST_P(ReductionDimTest, MeanMatrixDim2)
     auto *m = getVarPtr("m");
     EXPECT_EQ(rows(*m), 2u);
     EXPECT_EQ(cols(*m), 1u);
-    EXPECT_DOUBLE_EQ(m->doubleData()[0], 2.0);
-    EXPECT_DOUBLE_EQ(m->doubleData()[1], 5.0);
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[0], 2.0);
+    EXPECT_DOUBLE_EQ(m->data<keel::f64>()[1], 5.0);
 }
 
 // ── prod ────────────────────────────────────────────────────
@@ -943,8 +943,8 @@ TEST_P(ReductionDimTest, ProdMatrixDim1)
     auto *p = getVarPtr("p");
     EXPECT_EQ(rows(*p), 1u);
     EXPECT_EQ(cols(*p), 2u);
-    EXPECT_DOUBLE_EQ(p->doubleData()[0], 15.0);  // 1*3*5
-    EXPECT_DOUBLE_EQ(p->doubleData()[1], 48.0);  // 2*4*6
+    EXPECT_DOUBLE_EQ(p->data<keel::f64>()[0], 15.0);  // 1*3*5
+    EXPECT_DOUBLE_EQ(p->data<keel::f64>()[1], 48.0);  // 2*4*6
 }
 
 TEST_P(ReductionDimTest, ProdMatrixDim2)
@@ -953,8 +953,8 @@ TEST_P(ReductionDimTest, ProdMatrixDim2)
     auto *p = getVarPtr("p");
     EXPECT_EQ(rows(*p), 2u);
     EXPECT_EQ(cols(*p), 1u);
-    EXPECT_DOUBLE_EQ(p->doubleData()[0], 6.0);  // 1*2*3
-    EXPECT_DOUBLE_EQ(p->doubleData()[1], 120.0); // 4*5*6
+    EXPECT_DOUBLE_EQ(p->data<keel::f64>()[0], 6.0);  // 1*2*3
+    EXPECT_DOUBLE_EQ(p->data<keel::f64>()[1], 120.0); // 4*5*6
 }
 
 // ── max / min with dim ─────────────────────────────────────
@@ -966,9 +966,9 @@ TEST_P(ReductionDimTest, MaxMatrixDim2)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 3u);
     EXPECT_EQ(cols(*v), 1u);
-    EXPECT_DOUBLE_EQ(v->doubleData()[0], 3.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[1], 6.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[2], 9.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[0], 3.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[1], 6.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[2], 9.0);
 }
 
 TEST_P(ReductionDimTest, MaxMatrixDim2WithIndex)
@@ -979,12 +979,12 @@ TEST_P(ReductionDimTest, MaxMatrixDim2WithIndex)
     eval("[v, i] = wrap([1 2 3; 6 5 4; 7 9 8]);");
     auto *v = getVarPtr("v");
     auto *idx = getVarPtr("i");
-    EXPECT_DOUBLE_EQ(v->doubleData()[0], 3.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[1], 6.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[2], 9.0);
-    EXPECT_DOUBLE_EQ(idx->doubleData()[0], 3.0);  // 1-based
-    EXPECT_DOUBLE_EQ(idx->doubleData()[1], 1.0);
-    EXPECT_DOUBLE_EQ(idx->doubleData()[2], 2.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[0], 3.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[1], 6.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[2], 9.0);
+    EXPECT_DOUBLE_EQ(idx->data<keel::f64>()[0], 3.0);  // 1-based
+    EXPECT_DOUBLE_EQ(idx->data<keel::f64>()[1], 1.0);
+    EXPECT_DOUBLE_EQ(idx->data<keel::f64>()[2], 2.0);
 }
 
 TEST_P(ReductionDimTest, MinMatrixDim1)
@@ -993,9 +993,9 @@ TEST_P(ReductionDimTest, MinMatrixDim1)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 1u);
     EXPECT_EQ(cols(*v), 3u);
-    EXPECT_DOUBLE_EQ(v->doubleData()[0], 1.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[1], 1.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[2], 4.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[0], 1.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[1], 1.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[2], 4.0);
 }
 
 TEST_P(ReductionDimTest, MaxElementwiseStillWorks)
@@ -1003,9 +1003,9 @@ TEST_P(ReductionDimTest, MaxElementwiseStillWorks)
     // Make sure adding the dim form didn't break elementwise max(A,B).
     eval("v = max([1 5 3], [4 2 6]);");
     auto *v = getVarPtr("v");
-    EXPECT_DOUBLE_EQ(v->doubleData()[0], 4.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[1], 5.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[2], 6.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[0], 4.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[1], 5.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[2], 6.0);
 }
 
 // ── cumsum ──────────────────────────────────────────────────
@@ -2368,8 +2368,8 @@ TEST_P(NanReductionTest, NansumMatrixDim2)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 2u);
     EXPECT_EQ(cols(*v), 1u);
-    EXPECT_DOUBLE_EQ(v->doubleData()[0], 4.0);   // 1+3
-    EXPECT_DOUBLE_EQ(v->doubleData()[1], 11.0);  // 5+6
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[0], 4.0);   // 1+3
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[1], 11.0);  // 5+6
 }
 
 // ── nanmean ─────────────────────────────────────────────────
@@ -2391,8 +2391,8 @@ TEST_P(NanReductionTest, NanmeanMatrixDim1)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 1u);
     EXPECT_EQ(cols(*v), 2u);
-    EXPECT_DOUBLE_EQ(v->doubleData()[0], 3.0);  // mean(1,3,5)
-    EXPECT_DOUBLE_EQ(v->doubleData()[1], 5.0);  // mean(4,6)
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[0], 3.0);  // mean(1,3,5)
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[1], 5.0);  // mean(4,6)
 }
 
 // ── nanmax / nanmin ─────────────────────────────────────────
@@ -2418,8 +2418,8 @@ TEST_P(NanReductionTest, NanminMatrixDim2)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 2u);
     EXPECT_EQ(cols(*v), 1u);
-    EXPECT_DOUBLE_EQ(v->doubleData()[0], 3.0);
-    EXPECT_DOUBLE_EQ(v->doubleData()[1], 1.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[0], 3.0);
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[1], 1.0);
 }
 
 // ── nanvar / nanstd ─────────────────────────────────────────
@@ -2500,8 +2500,8 @@ TEST_P(NanReductionTest, NanmeanReturnsNaNForAllNaNSlice)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 1u);
     EXPECT_EQ(cols(*v), 2u);
-    EXPECT_DOUBLE_EQ(v->doubleData()[0], 2.0);
-    EXPECT_TRUE(keel::is_nan(v->doubleData()[1]));
+    EXPECT_DOUBLE_EQ(v->data<keel::f64>()[0], 2.0);
+    EXPECT_TRUE(keel::is_nan(v->data<keel::f64>()[1]));
 }
 
 // ── Phase P2 SIMD single-pass coverage ───────────────────────
@@ -2559,7 +2559,7 @@ TEST_P(NanReductionTest, NansumMatrixDim1LargeRowsScatteredNaN)
     auto *ref = getVarPtr("ref");
     EXPECT_EQ(cols(*got), 3u);
     for (keel::usize c = 0; c < 3; ++c)
-        EXPECT_DOUBLE_EQ(got->doubleData()[c], ref->doubleData()[c])
+        EXPECT_DOUBLE_EQ(got->data<keel::f64>()[c], ref->data<keel::f64>()[c])
             << "at col " << c;
 }
 
@@ -2570,9 +2570,9 @@ TEST_P(NanReductionTest, NanmaxMatrixDim1LargeRowsScatteredNaN)
          "M(1:R-1, 2) = NaN; "  // col 2: only last element = R is non-NaN
          "got = nanmax(M);");
     auto *got = getVarPtr("got");
-    EXPECT_DOUBLE_EQ(got->doubleData()[0], 31.0); // R - 1
-    EXPECT_DOUBLE_EQ(got->doubleData()[1], 32.0); // last valid
-    EXPECT_DOUBLE_EQ(got->doubleData()[2], 32.0); // no NaN, max = R
+    EXPECT_DOUBLE_EQ(got->data<keel::f64>()[0], 31.0); // R - 1
+    EXPECT_DOUBLE_EQ(got->data<keel::f64>()[1], 32.0); // last valid
+    EXPECT_DOUBLE_EQ(got->data<keel::f64>()[2], 32.0); // no NaN, max = R
 }
 
 TEST_P(NanReductionTest, NanvarMatrixDim1LargeRowsCountNonNaN)
@@ -2595,8 +2595,8 @@ TEST_P(NanReductionTest, NanvarMatrixDim1LargeRowsCountNonNaN)
     auto *got = getVarPtr("got");
     auto *ref = getVarPtr("ref");
     for (keel::usize c = 0; c < 2; ++c)
-        EXPECT_NEAR(got->doubleData()[c], ref->doubleData()[c],
-                    1e-10 * keel::abs(ref->doubleData()[c]))
+        EXPECT_NEAR(got->data<keel::f64>()[c], ref->data<keel::f64>()[c],
+                    1e-10 * keel::abs(ref->data<keel::f64>()[c]))
             << "at col " << c;
 }
 
@@ -2635,11 +2635,11 @@ TEST_P(CumLogicalTest, CumprodVector)
     eval("c = cumprod([1 2 3 4 5]);");
     auto *c = getVarPtr("c");
     EXPECT_EQ(c->numel(), 5u);
-    EXPECT_DOUBLE_EQ(c->doubleData()[0], 1.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[1], 2.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[2], 6.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[3], 24.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[4], 120.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[0], 1.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[1], 2.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[2], 6.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[3], 24.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[4], 120.0);
 }
 
 TEST_P(CumLogicalTest, CumprodMatrixDim2)
@@ -2662,27 +2662,27 @@ TEST_P(CumLogicalTest, CummaxVector)
 {
     eval("c = cummax([3 1 4 1 5 9 2 6]);");
     auto *c = getVarPtr("c");
-    EXPECT_DOUBLE_EQ(c->doubleData()[0], 3.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[1], 3.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[2], 4.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[3], 4.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[4], 5.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[5], 9.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[6], 9.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[7], 9.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[0], 3.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[1], 3.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[2], 4.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[3], 4.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[4], 5.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[5], 9.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[6], 9.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[7], 9.0);
 }
 
 TEST_P(CumLogicalTest, CumminVector)
 {
     eval("c = cummin([5 3 7 2 8 1 4]);");
     auto *c = getVarPtr("c");
-    EXPECT_DOUBLE_EQ(c->doubleData()[0], 5.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[1], 3.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[2], 3.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[3], 2.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[4], 2.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[5], 1.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[6], 1.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[0], 5.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[1], 3.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[2], 3.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[3], 2.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[4], 2.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[5], 1.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[6], 1.0);
 }
 
 TEST_P(CumLogicalTest, CummaxSkipsNaN)
@@ -2690,11 +2690,11 @@ TEST_P(CumLogicalTest, CummaxSkipsNaN)
     // NaN treated as identity (default 'omitnan' since R2018a).
     eval("c = cummax([1 NaN 3 NaN 2]);");
     auto *c = getVarPtr("c");
-    EXPECT_DOUBLE_EQ(c->doubleData()[0], 1.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[1], 1.0); // 1 vs NaN → 1
-    EXPECT_DOUBLE_EQ(c->doubleData()[2], 3.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[3], 3.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[4], 3.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[0], 1.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[1], 1.0); // 1 vs NaN → 1
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[2], 3.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[3], 3.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[4], 3.0);
 }
 
 TEST_P(CumLogicalTest, CummaxMatrixDim1)
@@ -2764,9 +2764,9 @@ TEST_P(CumLogicalTest, AnyMatrixDim2)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 3u);
     EXPECT_EQ(cols(*v), 1u);
-    EXPECT_FALSE(v->logicalData()[0] != 0);
-    EXPECT_TRUE (v->logicalData()[1] != 0);
-    EXPECT_FALSE(v->logicalData()[2] != 0);
+    EXPECT_FALSE(v->logicalSpan().data()[0] != 0);
+    EXPECT_TRUE (v->logicalSpan().data()[1] != 0);
+    EXPECT_FALSE(v->logicalSpan().data()[2] != 0);
 }
 
 TEST_P(CumLogicalTest, AllMatrixDim1)
@@ -2775,9 +2775,9 @@ TEST_P(CumLogicalTest, AllMatrixDim1)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 1u);
     EXPECT_EQ(cols(*v), 3u);
-    EXPECT_TRUE (v->logicalData()[0] != 0);  // col 0: [1,1,1]
-    EXPECT_FALSE(v->logicalData()[1] != 0);  // col 1: [0,1,1]
-    EXPECT_FALSE(v->logicalData()[2] != 0);  // col 2: [1,0,1]
+    EXPECT_TRUE (v->logicalSpan().data()[0] != 0);  // col 0: [1,1,1]
+    EXPECT_FALSE(v->logicalSpan().data()[1] != 0);  // col 1: [0,1,1]
+    EXPECT_FALSE(v->logicalSpan().data()[2] != 0);  // col 2: [1,0,1]
 }
 
 TEST_P(CumLogicalTest, AnyTreatsNaNAsTrue)
@@ -2839,7 +2839,7 @@ TEST_P(CumLogicalTest, CumsumLargeNMatchesArithmeticSequence)
     for (keel::usize k = 0; k < 100; ++k) {
         const double k1 = static_cast<double>(k + 1);
         const double expected = k1 * (k1 + 1.0) / 2.0;
-        EXPECT_DOUBLE_EQ(c->doubleData()[k], expected) << "at k=" << k;
+        EXPECT_DOUBLE_EQ(c->data<keel::f64>()[k], expected) << "at k=" << k;
     }
 }
 
@@ -2853,7 +2853,7 @@ TEST_P(CumLogicalTest, CumprodLargeNMatchesScalarReference)
     double acc = 1.0;
     for (keel::usize k = 0; k < 64; ++k) {
         acc *= keel::pow(1.01, static_cast<double>(k));
-        EXPECT_NEAR(c->doubleData()[k], acc, 1e-10 * keel::abs(acc))
+        EXPECT_NEAR(c->data<keel::f64>()[k], acc, 1e-10 * keel::abs(acc))
             << "at k=" << k;
     }
 }
@@ -2865,7 +2865,7 @@ TEST_P(CumLogicalTest, CummaxLargeNMonotonicData)
     auto *c = getVarPtr("c");
     EXPECT_EQ(c->numel(), 100u);
     for (keel::usize k = 0; k < 100; ++k)
-        EXPECT_DOUBLE_EQ(c->doubleData()[k], 100.0) << "at k=" << k;
+        EXPECT_DOUBLE_EQ(c->data<keel::f64>()[k], 100.0) << "at k=" << k;
 }
 
 TEST_P(CumLogicalTest, CummaxLargeNZigzagWithKnownPeaks)
@@ -2879,13 +2879,13 @@ TEST_P(CumLogicalTest, CummaxLargeNZigzagWithKnownPeaks)
     EXPECT_EQ(c->numel(), 64u);
     // Before the first peak, running max follows x[0]=−99 then climbs
     // with the increasing prefix until index 7 where x = 50 takes over.
-    EXPECT_DOUBLE_EQ(c->doubleData()[0], -99.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[6], -93.0); // max(x[0..6]) climb
-    EXPECT_DOUBLE_EQ(c->doubleData()[7], 50.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[18], 50.0); // until next peak
-    EXPECT_DOUBLE_EQ(c->doubleData()[19], 75.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[49], 200.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[63], 200.0); // stays at 200
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[0], -99.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[6], -93.0); // max(x[0..6]) climb
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[7], 50.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[18], 50.0); // until next peak
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[19], 75.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[49], 200.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[63], 200.0); // stays at 200
 }
 
 TEST_P(CumLogicalTest, CumminLargeNZigzag)
@@ -2895,10 +2895,10 @@ TEST_P(CumLogicalTest, CumminLargeNZigzag)
          "x([8 20 50]) = [-50 -75 -200];"
          "c = cummin(x);");
     auto *c = getVarPtr("c");
-    EXPECT_DOUBLE_EQ(c->doubleData()[0], 99.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[7], -50.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[19], -75.0);
-    EXPECT_DOUBLE_EQ(c->doubleData()[49], -200.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[0], 99.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[7], -50.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[19], -75.0);
+    EXPECT_DOUBLE_EQ(c->data<keel::f64>()[49], -200.0);
 }
 
 TEST_P(CumLogicalTest, CumOdSizesAroundSimdLanes)
@@ -2914,7 +2914,7 @@ TEST_P(CumLogicalTest, CumOdSizesAroundSimdLanes)
         for (keel::usize k = 0; k < static_cast<keel::usize>(n); ++k) {
             const double k1 = static_cast<double>(k + 1);
             const double expected = k1 * (k1 + 1.0) / 2.0;
-            EXPECT_DOUBLE_EQ(c->doubleData()[k], expected)
+            EXPECT_DOUBLE_EQ(c->data<keel::f64>()[k], expected)
                 << "cumsum at n=" << n << " k=" << k;
         }
     }
@@ -3003,10 +3003,10 @@ TEST_P(CumLogicalTest, XorElementwise)
     eval("v = xor([1 0 1 0], [1 1 0 0]);");
     auto *v = getVarPtr("v");
     EXPECT_EQ(v->numel(), 4u);
-    EXPECT_FALSE(v->logicalData()[0] != 0); // 1^1
-    EXPECT_TRUE (v->logicalData()[1] != 0); // 0^1
-    EXPECT_TRUE (v->logicalData()[2] != 0); // 1^0
-    EXPECT_FALSE(v->logicalData()[3] != 0); // 0^0
+    EXPECT_FALSE(v->logicalSpan().data()[0] != 0); // 1^1
+    EXPECT_TRUE (v->logicalSpan().data()[1] != 0); // 0^1
+    EXPECT_TRUE (v->logicalSpan().data()[2] != 0); // 1^0
+    EXPECT_FALSE(v->logicalSpan().data()[3] != 0); // 0^0
 }
 
 TEST_P(CumLogicalTest, XorTreatsNonZeroAsTrue)
@@ -3031,12 +3031,12 @@ TEST_P(CumLogicalTest, IsfiniteVector)
     eval("v = isfinite([1 NaN 2 Inf 3 -Inf]);");
     auto *v = getVarPtr("v");
     EXPECT_EQ(v->numel(), 6u);
-    EXPECT_TRUE (v->logicalData()[0] != 0);
-    EXPECT_FALSE(v->logicalData()[1] != 0);
-    EXPECT_TRUE (v->logicalData()[2] != 0);
-    EXPECT_FALSE(v->logicalData()[3] != 0);
-    EXPECT_TRUE (v->logicalData()[4] != 0);
-    EXPECT_FALSE(v->logicalData()[5] != 0);
+    EXPECT_TRUE (v->logicalSpan().data()[0] != 0);
+    EXPECT_FALSE(v->logicalSpan().data()[1] != 0);
+    EXPECT_TRUE (v->logicalSpan().data()[2] != 0);
+    EXPECT_FALSE(v->logicalSpan().data()[3] != 0);
+    EXPECT_TRUE (v->logicalSpan().data()[4] != 0);
+    EXPECT_FALSE(v->logicalSpan().data()[5] != 0);
 }
 
 // ── diff ────────────────────────────────────────────────────
@@ -3047,10 +3047,10 @@ TEST_P(CumLogicalTest, DiffRowVector)
     auto *d = getVarPtr("d");
     EXPECT_EQ(rows(*d), 1u);
     EXPECT_EQ(cols(*d), 4u);
-    EXPECT_DOUBLE_EQ(d->doubleData()[0], 2.0);
-    EXPECT_DOUBLE_EQ(d->doubleData()[1], 3.0);
-    EXPECT_DOUBLE_EQ(d->doubleData()[2], 4.0);
-    EXPECT_DOUBLE_EQ(d->doubleData()[3], 5.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[0], 2.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[1], 3.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[2], 4.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[3], 5.0);
 }
 
 TEST_P(CumLogicalTest, DiffColumnVector)
@@ -3059,9 +3059,9 @@ TEST_P(CumLogicalTest, DiffColumnVector)
     auto *d = getVarPtr("d");
     EXPECT_EQ(rows(*d), 3u);
     EXPECT_EQ(cols(*d), 1u);
-    EXPECT_DOUBLE_EQ(d->doubleData()[0], 2.0);
-    EXPECT_DOUBLE_EQ(d->doubleData()[1], 3.0);
-    EXPECT_DOUBLE_EQ(d->doubleData()[2], 4.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[0], 2.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[1], 3.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[2], 4.0);
 }
 
 TEST_P(CumLogicalTest, DiffScalarReturnsEmptyRow)
@@ -3108,9 +3108,9 @@ TEST_P(CumLogicalTest, DiffSecondOrder)
     eval("d = diff([1 3 6 10 15], 2);");
     auto *d = getVarPtr("d");
     EXPECT_EQ(d->numel(), 3u);
-    EXPECT_DOUBLE_EQ(d->doubleData()[0], 1.0);
-    EXPECT_DOUBLE_EQ(d->doubleData()[1], 1.0);
-    EXPECT_DOUBLE_EQ(d->doubleData()[2], 1.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[0], 1.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[1], 1.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[2], 1.0);
 }
 
 TEST_P(CumLogicalTest, DiffOrderEqualsLengthReturnsEmpty)
@@ -3185,15 +3185,15 @@ TEST_P(CumLogicalTest, DiffNDDim2)
          "sz = size(d);");
     auto *sz = getVarPtr("sz");
     EXPECT_EQ(sz->numel(), 4u);
-    EXPECT_DOUBLE_EQ(sz->doubleData()[0], 2.0);
-    EXPECT_DOUBLE_EQ(sz->doubleData()[1], 3.0);
-    EXPECT_DOUBLE_EQ(sz->doubleData()[2], 2.0);
-    EXPECT_DOUBLE_EQ(sz->doubleData()[3], 2.0);
+    EXPECT_DOUBLE_EQ(sz->data<keel::f64>()[0], 2.0);
+    EXPECT_DOUBLE_EQ(sz->data<keel::f64>()[1], 3.0);
+    EXPECT_DOUBLE_EQ(sz->data<keel::f64>()[2], 2.0);
+    EXPECT_DOUBLE_EQ(sz->data<keel::f64>()[3], 2.0);
     // For column-major reshape(1:32), the values along dim=2 increase
     // by 2 per step (rows=2 stride). diff along dim=2 → all entries 2.
     auto *d = getVarPtr("d");
     for (keel::usize i = 0; i < d->numel(); ++i)
-        EXPECT_DOUBLE_EQ(d->doubleData()[i], 2.0);
+        EXPECT_DOUBLE_EQ(d->data<keel::f64>()[i], 2.0);
 }
 
 TEST_P(CumLogicalTest, DiffPreservesIntegerClass)
@@ -3205,7 +3205,7 @@ TEST_P(CumLogicalTest, DiffPreservesIntegerClass)
     auto *d = getVarPtr("d");
     EXPECT_EQ(d->type(), ValueType::INT32);
     EXPECT_EQ(d->numel(), 3u);
-    const keel::i32 *p = d->int32Data();
+    const keel::i32 *p = d->data<keel::i32>();
     EXPECT_EQ(p[0], 15);
     EXPECT_EQ(p[1], 35);
     EXPECT_EQ(p[2], 40);
@@ -3217,10 +3217,10 @@ TEST_P(CumLogicalTest, DiffPromotesLogicalToDouble)
     auto *d = getVarPtr("d");
     EXPECT_EQ(d->type(), ValueType::DOUBLE);
     EXPECT_EQ(d->numel(), 4u);
-    EXPECT_DOUBLE_EQ(d->doubleData()[0], -1.0);
-    EXPECT_DOUBLE_EQ(d->doubleData()[1], 1.0);
-    EXPECT_DOUBLE_EQ(d->doubleData()[2], 0.0);
-    EXPECT_DOUBLE_EQ(d->doubleData()[3], -1.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[0], -1.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[1], 1.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[2], 0.0);
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[3], -1.0);
 }
 
 TEST_P(CumLogicalTest, DiffPropagatesNaN)
@@ -3229,9 +3229,9 @@ TEST_P(CumLogicalTest, DiffPropagatesNaN)
     eval("d = diff([1 NaN 3 4]);");
     auto *d = getVarPtr("d");
     EXPECT_EQ(d->numel(), 3u);
-    EXPECT_TRUE(keel::is_nan(d->doubleData()[0]));  // NaN - 1
-    EXPECT_TRUE(keel::is_nan(d->doubleData()[1]));  // 3 - NaN
-    EXPECT_DOUBLE_EQ(d->doubleData()[2], 1.0);    // 4 - 3
+    EXPECT_TRUE(keel::is_nan(d->data<keel::f64>()[0]));  // NaN - 1
+    EXPECT_TRUE(keel::is_nan(d->data<keel::f64>()[1]));  // 3 - NaN
+    EXPECT_DOUBLE_EQ(d->data<keel::f64>()[2], 1.0);    // 4 - 3
 }
 
 TEST_P(CumLogicalTest, DiffNegativeOrderThrows)

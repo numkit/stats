@@ -78,13 +78,13 @@ void runSampleCorr(const Value &y, keel::ArrayRef<Value> opts, keel::usize baseA
     Value coef = Value::matrix(len, 1u, ValueType::DOUBLE, mr);
     Value lags = Value::matrix(len, 1u, ValueType::DOUBLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    kernel(y.viewDouble(scratch), K, keel::MutArrayRef<keel::f64>(coef.doubleDataMut(), len), scratch.allocator());
-    keel::iota(lags.doubleDataMut(), lags.doubleDataMut() + len, twoSided ? -keel::as<keel::f64>(K) : 0.0);
+    kernel(coerce::viewDouble(y, scratch), K, keel::MutArrayRef<keel::f64>(coef.dataMut<keel::f64>(), len), scratch.allocator());
+    keel::iota(lags.dataMut<keel::f64>(), lags.dataMut<keel::f64>() + len, twoSided ? -keel::as<keel::f64>(K) : 0.0);
 
     if (outs.size() > 2u) {
         keel::f64 qSum = 1.0;
         if (allowNumMA && numMA > 0) {
-            const keel::f64 *cd = coef.doubleData();
+            const keel::f64 *cd = coef.data<keel::f64>();
             keel::Array<keel::usize> maIdx(keel::as<keel::usize>(numMA), scratch.allocator());
             keel::iota(maIdx.as_mut_ref(), keel::usize{1u});
             qSum = keel::accumulate(maIdx.begin(), maIdx.end(), 1.0, [&](keel::f64 acc, keel::usize j) {
@@ -93,8 +93,8 @@ void runSampleCorr(const Value &y, keel::ArrayRef<Value> opts, keel::usize baseA
         }
         const keel::f64 b = numSTD * keel::sqrt(qSum / keel::as<keel::f64>(N));
         Value bnd = Value::matrix(2u, 1u, ValueType::DOUBLE, mr);
-        bnd.doubleDataMut()[0] = b;
-        bnd.doubleDataMut()[1] = -b;
+        bnd.dataMut<keel::f64>()[0] = b;
+        bnd.dataMut<keel::f64>()[1] = -b;
         outs[2] = keel::move(bnd);
     }
     outs[0] = keel::move(coef);
@@ -117,7 +117,7 @@ void crosscorr(const Value &y1, const Value &y2, keel::ArrayRef<Value> opts, kee
     if (y2.numel() != y1.numel())
         throw Error("crosscorr: y1 and y2 must have the same length", 0, 0, "crosscorr", "", "numkit:crosscorr:lengthMismatch");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto y2v = y2.viewDouble(scratch);
+    const auto y2v = coerce::viewDouble(y2, scratch);
     runSampleCorr(y1, opts, 2u, "crosscorr", true, false,
                   [&](keel::ArrayRef<keel::f64> y1v, keel::usize K, keel::MutArrayRef<keel::f64> out, keel::Allocator *a) {
                       keel::discard(stem::stats::crosscorr_1d(y1v, y2v, K, out, a));
@@ -149,7 +149,7 @@ void corrcov(const Value &c, const Value &checkflag, keel::MutArrayRef<Value> ou
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto cv = c.viewDouble(scratch);
+    const auto cv = coerce::viewDouble(c, scratch);
     if (doCheck) {
         const auto cc = stem::stats::cholcov({cv, R, R}, scratch.allocator(), true);
         if (!cc.is_ok() || cc->non_pd_count > 0u)
@@ -159,7 +159,7 @@ void corrcov(const Value &c, const Value &checkflag, keel::MutArrayRef<Value> ou
 
     const bool wantSingle = (c.type() == ValueType::SINGLE);
     Value Rv = Value::matrix(R, R, ValueType::DOUBLE, mr), Sv = Value::matrix(R, 1u, ValueType::DOUBLE, mr);
-    if (!stem::stats::corrcov({cv, R, R}, {{Rv.doubleDataMut(), R * R}, R, R}, {Sv.doubleDataMut(), R}).is_ok())
+    if (!stem::stats::corrcov({cv, R, R}, {{Rv.dataMut<keel::f64>(), R * R}, R, R}, {Sv.dataMut<keel::f64>(), R}).is_ok())
         throw Error("corrcov: negative variance on diagonal", 0, 0, "corrcov", "", "numkit:corrcov:NegativeVar");
     outs[0] = numkit::narrowDoubleToSingleIf(keel::move(Rv), wantSingle, mr);
     if (outs.size() > 1u) outs[1] = numkit::narrowDoubleToSingleIf(keel::move(Sv), wantSingle, mr);
@@ -183,7 +183,7 @@ void cholcov(const Value &sigma, const Value &flag, keel::MutArrayRef<Value> out
         return;
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto resR = stem::stats::cholcov({sigma.viewDouble(scratch), R, R}, mr, allowPsd);
+    const auto resR = stem::stats::cholcov({coerce::viewDouble(sigma, scratch), R, R}, mr, allowPsd);
     if (!resR.is_ok()) throw Error("cholcov: invalid matrix", 0, 0, "cholcov", "", "numkit:cholcov:Invalid");
     const auto &res = *resR;
     if (res.non_pd_count > 0u) {
@@ -192,7 +192,7 @@ void cholcov(const Value &sigma, const Value &flag, keel::MutArrayRef<Value> out
         return;
     }
     Value T = Value::matrix(res.rows, res.cols, ValueType::DOUBLE, mr);
-    if (!res.t.empty()) keel::copy_n(res.t.data(), res.rows * res.cols, T.doubleDataMut());
+    if (!res.t.empty()) keel::copy_n(res.t.data(), res.rows * res.cols, T.dataMut<keel::f64>());
     outs[0] = keel::move(T);
     if (outs.size() > 1u) outs[1] = Value::scalar(0.0, mr);
 }
@@ -212,7 +212,7 @@ Value nearcorr(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     if (a.dims().cols() != N) rejectA("the matrix is not square");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto av = a.viewDouble(scratch);
+    const auto av = coerce::viewDouble(a, scratch);
     eachIndex(N * N, scratch.allocator(), [&](keel::usize idx) {
         const keel::usize i = idx % N, j = idx / N;
         if (av[idx] < -1.0 || av[idx] > 1.0) rejectA(keel::format("entry ({},{}) is outside [-1,1]", i + 1u, j + 1u));
@@ -244,7 +244,7 @@ Value nearcorr(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
                 badOpt("'Weights' must be a real float vector or symmetric matrix");
             const bool isVec = v.dims().isVector() && v.numel() == N, isMat = (v.dims().rows() == N && v.dims().cols() == N);
             if (!isVec && !isMat) badOpt("'Weights' must be a length-N vector or N-by-N matrix");
-            const auto wv = v.viewDouble(scratch);
+            const auto wv = coerce::viewDouble(v, scratch);
             keel::for_each(wv, [&](keel::f64 wk) { if (!(wk > 0.0) || !keel::is_finite(wk)) badOpt("'Weights' entries must be finite and positive"); });
             wScale.resize(N * N);
             eachIndex(N * N, scratch.allocator(), [&](keel::usize idx) {

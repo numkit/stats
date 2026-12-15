@@ -17,6 +17,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 #include <stem/stats.h>
 
 #include "stats_internal.hpp"
@@ -406,7 +407,7 @@ inline const DistSpec *readStructParams(const Value &pd, const char *fnName, kee
     } else {
         const Value *pv = distFieldPtr(pd, "ParameterValues");
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const auto arr = pv->viewDouble(scratch);
+        const auto arr = coerce::viewDouble(*pv, scratch);
         nparams = keel::as<keel::i32>(arr.size());
         if (nparams >= 1) p1 = arr[0];
         if (nparams >= 2) p2 = arr[1];
@@ -668,7 +669,7 @@ Value makeProbDistObject(keel::StringRef className,
     st->props.put(keel::String::from("ParameterValues", alloc), paramValues);
     Value namesCell = cells::create(1u, paramNames.size(), alloc);
     keel::ArenaTemp scratch = keel::get_scratch(alloc);
-    const auto pv = paramValues.viewDouble(scratch);
+    const auto pv = coerce::viewDouble(paramValues, scratch);
     eachIndex(paramNames.size(), alloc, [&](keel::usize i) {
         cells::atMut(namesCell, i) = Value::fromString(paramNames[i], alloc);
         if (i < pv.size()) {
