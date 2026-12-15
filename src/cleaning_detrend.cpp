@@ -160,7 +160,7 @@ Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     const bool hasExplicitBp = bpLogical || !bp.empty();
 
     Value out = Value::forDims(d, complex ? ValueType::COMPLEX : single ? ValueType::SINGLE : ValueType::DOUBLE, mr);
-    if (a.numel() == 0u) return numkit::narrowDoubleToSingleIf(keel::move(out), single, mr);
+    if (a.numel() == 0u) return numkit::coerce::narrowDoubleToSingleIf(keel::move(out), single, mr);
 
     const Dims runDims(isRow ? 1u : nLen, isRow ? nLen : nCols);
     auto runDetrend = [&](keel::ArrayRef<keel::f64> srcRe, keel::MutArrayRef<keel::f64> dstRe) {
@@ -180,7 +180,7 @@ Value detrend(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         runDetrend(inRe.as_ref(), outRe.as_mut_ref());
         runDetrend(inIm.as_ref(), outIm.as_mut_ref());
         keel::vmath::pack_complex(outRe.data(), outIm.data(), out.dataMut<keel::c64>(), total);
-        return numkit::narrowDoubleToSingleIf(keel::move(out), single, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(keel::move(out), single, mr);
     } else if (single) {
         const keel::usize total = a.numel();
         keel::Array<keel::f64> outRe(total, scratch.allocator());

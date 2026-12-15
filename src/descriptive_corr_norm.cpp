@@ -47,7 +47,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
 {
     Value m = Value::matrix(r, c, ValueType::DOUBLE, mr);
     keel::fill_n(m.dataMut<keel::f64>(), r * c, keel::kNaN);
-    return numkit::narrowDoubleToSingleIf(keel::move(m), wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(m), wantSingle, mr);
 }
 
 [[nodiscard]] keel::i32 parseChoice(const Value &v, keel::ArrayRef<keel::StringRef> list,
@@ -168,9 +168,9 @@ void emitPartialResult(Value R, bool /*crossCorr*/, keel::i32 tail, keel::usize 
             keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(R.data<keel::f64>(), dx * dy), dx, dy),
             {}, dfObs, 0.05, toCorrTail(tail), false,
             keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(P.dataMut<keel::f64>(), dx * dy), dx, dy)));
-        outs[1] = numkit::narrowDoubleToSingleIf(keel::move(P), wantSingle, mr);
+        outs[1] = numkit::coerce::narrowDoubleToSingleIf(keel::move(P), wantSingle, mr);
     }
-    outs[0] = numkit::narrowDoubleToSingleIf(keel::move(R), wantSingle, mr);
+    outs[0] = numkit::coerce::narrowDoubleToSingleIf(keel::move(R), wantSingle, mr);
 }
 
 [[nodiscard]] Value zscoreCore(const Value &A, keel::i32 flag, keel::i32 dim,
@@ -261,8 +261,8 @@ void corr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> o
     keel::discard(stem::stats::corr_weighted_matrix({xv, n, p1}, {yv, n, p2}, !twoArg, wtsRef, kind, rowsMode,
                                             {{R.dataMut<keel::f64>(), p1 * p2}, p1, p2}, pm, tail, scratch.allocator()));
     if (wantP && !wtsRef.empty()) P = nanMat(p1, p2, false, mr);
-    outs[0] = numkit::narrowDoubleToSingleIf(keel::move(R), anySingle, mr);
-    if (wantP) outs[1] = numkit::narrowDoubleToSingleIf(keel::move(P), anySingle, mr);
+    outs[0] = numkit::coerce::narrowDoubleToSingleIf(keel::move(R), anySingle, mr);
+    if (wantP) outs[1] = numkit::coerce::narrowDoubleToSingleIf(keel::move(P), anySingle, mr);
 }
 Value corr(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr) { Value o; corr(x, opts, {&o, 1u}, mr); return o; }
 
@@ -371,8 +371,8 @@ void partialcorr(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
             const keel::usize i = idx % dx, j = idx / dx;
             if (j < i) { rd[idx] = rd[j + i * dx]; if (pd) pd[idx] = pd[j + i * dx]; }
         });
-        outs[0] = numkit::narrowDoubleToSingleIf(keel::move(R), wantSingle, mr);
-        if (wantP) outs[1] = numkit::narrowDoubleToSingleIf(keel::move(P), wantSingle, mr);
+        outs[0] = numkit::coerce::narrowDoubleToSingleIf(keel::move(R), wantSingle, mr);
+        if (wantP) outs[1] = numkit::coerce::narrowDoubleToSingleIf(keel::move(P), wantSingle, mr);
         return;
     }
 
@@ -520,9 +520,9 @@ void partialcorri(const Value &Y, const Value &X, keel::ArrayRef<Value> opts,
                     : keel::kNaN;
             });
         });
-        outs[1] = numkit::narrowDoubleToSingleIf(keel::move(Pout), wantSingle, mr);
+        outs[1] = numkit::coerce::narrowDoubleToSingleIf(keel::move(Pout), wantSingle, mr);
     }
-    outs[0] = numkit::narrowDoubleToSingleIf(keel::move(Rout), wantSingle, mr);
+    outs[0] = numkit::coerce::narrowDoubleToSingleIf(keel::move(Rout), wantSingle, mr);
 }
 
 Value partialcorri(const Value &Y, const Value &X, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -716,7 +716,7 @@ Value rescale(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
             od[idx] = lo + (vc - mn) * ((hi - lo) / (mx - mn));
         }
     });
-    return numkit::narrowDoubleToSingleIf(keel::move(out), a.type() == ValueType::SINGLE, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(out), a.type() == ValueType::SINGLE, mr);
 }
 
 void zscore(const Value &x, const Value &flagArg, const Value &dimArg, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
@@ -735,14 +735,14 @@ void zscore(const Value &x, const Value &flagArg, const Value &dimArg, keel::Mut
     if (!vecdimSet.empty()) {
         Value c = vecdim::collapseDims(x, vecdimSet, mr);
         Value zc = zscoreCore(c, flag, keel::as<keel::i32>(c.dims().ndim()), muP, sgP, mr);
-        outs[0] = numkit::narrowDoubleToSingleIf(vecdim::uncollapseFull(keel::move(zc), x, vecdimSet, mr), isSingle, mr);
-        if (muP) outs[1] = numkit::narrowDoubleToSingleIf(vecdim::expandReduced(keel::move(mu), x, vecdimSet, mr), isSingle, mr);
-        if (sgP) outs[2] = numkit::narrowDoubleToSingleIf(vecdim::expandReduced(keel::move(sigma), x, vecdimSet, mr), isSingle, mr);
+        outs[0] = numkit::coerce::narrowDoubleToSingleIf(vecdim::uncollapseFull(keel::move(zc), x, vecdimSet, mr), isSingle, mr);
+        if (muP) outs[1] = numkit::coerce::narrowDoubleToSingleIf(vecdim::expandReduced(keel::move(mu), x, vecdimSet, mr), isSingle, mr);
+        if (sgP) outs[2] = numkit::coerce::narrowDoubleToSingleIf(vecdim::expandReduced(keel::move(sigma), x, vecdimSet, mr), isSingle, mr);
         return;
     }
-    outs[0] = numkit::narrowDoubleToSingleIf(zscoreCore(x, flag, dim, muP, sgP, mr), isSingle, mr);
-    if (muP) outs[1] = numkit::narrowDoubleToSingleIf(keel::move(mu), isSingle, mr);
-    if (sgP) outs[2] = numkit::narrowDoubleToSingleIf(keel::move(sigma), isSingle, mr);
+    outs[0] = numkit::coerce::narrowDoubleToSingleIf(zscoreCore(x, flag, dim, muP, sgP, mr), isSingle, mr);
+    if (muP) outs[1] = numkit::coerce::narrowDoubleToSingleIf(keel::move(mu), isSingle, mr);
+    if (sgP) outs[2] = numkit::coerce::narrowDoubleToSingleIf(keel::move(sigma), isSingle, mr);
 }
 Value zscore(const Value &x, const Value &flag, const Value &dim, keel::Allocator *mr) { Value o; zscore(x, flag, dim, {&o, 1u}, mr); return o; }
 
@@ -760,7 +760,7 @@ void tiedrank(const Value &x, const Value &tieflag, const Value &bidirectional, 
     if (R == 1u || C == 1u) {
         const auto tr = stem::stats::tiedrank_ex(xv, tf, bd, {ranks.dataMut<keel::f64>(), x.numel()}, scratch.allocator())
                             .value_or(stem::stats::TiedrankOut{});
-        outs[0] = numkit::narrowDoubleToSingleIf(keel::move(ranks), x.type() == ValueType::SINGLE, mr);
+        outs[0] = numkit::coerce::narrowDoubleToSingleIf(keel::move(ranks), x.type() == ValueType::SINGLE, mr);
         if (outs.size() > 1u) {
             if (tf) {
                 Value ta = Value::matrix(3u, 1u, ValueType::DOUBLE, mr);
@@ -780,7 +780,7 @@ void tiedrank(const Value &x, const Value &tieflag, const Value &bidirectional, 
                             .value_or(stem::stats::TiedrankOut{});
         keel::copy_n(tr.tieadj, taRows, to + c * taRows);
     });
-    outs[0] = numkit::narrowDoubleToSingleIf(keel::move(ranks), x.type() == ValueType::SINGLE, mr);
+    outs[0] = numkit::coerce::narrowDoubleToSingleIf(keel::move(ranks), x.type() == ValueType::SINGLE, mr);
     if (outs.size() > 1u) outs[1] = keel::move(ta);
 }
 Value tiedrank(const Value &x, const Value &tf, const Value &bd, const Value &dim, const Value &ex, keel::Allocator *mr)

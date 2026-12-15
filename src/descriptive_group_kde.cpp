@@ -249,8 +249,8 @@ void ksDensityCore(const Value &x, keel::ArrayRef<Value> opts, PluginContext *ct
     }
 
     const bool wantSingle = (x.type() == ValueType::SINGLE);
-    fv = numkit::narrowDoubleToSingleIf(keel::move(fv), wantSingle, mr);
-    xiV = numkit::narrowDoubleToSingleIf(keel::move(xiV), wantSingle, mr);
+    fv = numkit::coerce::narrowDoubleToSingleIf(keel::move(fv), wantSingle, mr);
+    xiV = numkit::coerce::narrowDoubleToSingleIf(keel::move(xiV), wantSingle, mr);
     if (outs.empty()) {
         if (ctx) {
             if (const ExternalFunc *plotFn = ctx->findExternal("plot")) {
@@ -266,7 +266,7 @@ void ksDensityCore(const Value &x, keel::ArrayRef<Value> opts, PluginContext *ct
     outs[0] = keel::move(fv);
     if (outs.size() > 1u) outs[1] = keel::move(xiV);
     if (outs.size() > 2u) {
-        outs[2] = numkit::narrowDoubleToSingleIf(Value::scalar(bwOut, mr), wantSingle, mr);
+        outs[2] = numkit::coerce::narrowDoubleToSingleIf(Value::scalar(bwOut, mr), wantSingle, mr);
     }
 }
 

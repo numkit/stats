@@ -491,9 +491,9 @@ OutlierResult executeIsOutlier(const Value &a, OutlierPlan &p, bool wantThreshol
     out.hi = keel::move(hiM);
     out.center = keel::move(ceM);
     if (wantThresholds && a.type() == ValueType::SINGLE) {
-        out.lo = numkit::narrowDoubleToSingle(out.lo, mr);
-        out.hi = numkit::narrowDoubleToSingle(out.hi, mr);
-        out.center = numkit::narrowDoubleToSingle(out.center, mr);
+        out.lo = numkit::coerce::narrowDoubleToSingle(out.lo, mr);
+        out.hi = numkit::coerce::narrowDoubleToSingle(out.hi, mr);
+        out.center = numkit::coerce::narrowDoubleToSingle(out.center, mr);
     }
     return out;
 }
@@ -765,7 +765,7 @@ void filloutliers(const Value &a, const Value &fillmethod, keel::ArrayRef<Value>
             });
         });
 
-    outs[0] = numkit::narrowDoubleToSingleIf(keel::move(out), single, mr);
+    outs[0] = numkit::coerce::narrowDoubleToSingleIf(keel::move(out), single, mr);
     if (outs.size() > 1u) outs[1] = keel::move(iso.tf);
     if (outs.size() > 2u) outs[2] = keel::move(iso.lo);
     if (outs.size() > 3u) outs[3] = keel::move(iso.hi);

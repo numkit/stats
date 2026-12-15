@@ -218,7 +218,7 @@ void extractGroupIndex(const Value &s,
             });
             *glOut = keel::move(lv);
         } else if (ot != ValueType::DOUBLE) {
-            *glOut = numkit::castDoubleToValueType(col, ot, mr);
+            *glOut = numkit::coerce::castDoubleToValueType(col, ot, mr);
         } else {
             *glOut = keel::move(col);
         }

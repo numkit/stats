@@ -178,9 +178,9 @@ void coreVarOrStdPair(const Value &x, keel::i32 normFlag, keel::i32 dim, bool sq
 {
     if (x.isEmpty()) {
         const bool wantSingle = (x.type() == ValueType::SINGLE || x.type() == ValueType::COMPLEX_SINGLE);
-        outVar = numkit::narrowDoubleToSingleIf(emptyReductionFill(x, dim, keel::kNaN, false, mr), wantSingle, mr);
+        outVar = numkit::coerce::narrowDoubleToSingleIf(emptyReductionFill(x, dim, keel::kNaN, false, mr), wantSingle, mr);
         if (outMean)
-            *outMean = numkit::narrowDoubleToSingleIf(emptyReductionFill(x, dim, keel::kNaN, x.isComplex(), mr), wantSingle, mr);
+            *outMean = numkit::coerce::narrowDoubleToSingleIf(emptyReductionFill(x, dim, keel::kNaN, x.isComplex(), mr), wantSingle, mr);
         return;
     }
     if (x.type() == ValueType::COMPLEX_SINGLE) {
@@ -428,11 +428,11 @@ void varStdImpl(const Value &x, const Value &w, const Value &dimArg, const Value
             throw Error("median: 'omitnan' for complex input is not supported",
                         0, 0, "median", "", "numkit:median:complexOmitNan");
         Value r = nanmedian(x, dim > 0 ? Value::scalar(keel::as<keel::f64>(dim), mr) : Value(), mr);
-        return numkit::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
     }
     if (x.isComplex()) {
         const bool isCS = (x.type() == ValueType::COMPLEX_SINGLE);
-        if (x.isEmpty()) return numkit::narrowDoubleToSingleIf(emptyReductionFill(x, dim, keel::kNaN, true, mr), isCS, mr);
+        if (x.isEmpty()) return numkit::coerce::narrowDoubleToSingleIf(emptyReductionFill(x, dim, keel::kNaN, true, mr), isCS, mr);
         const keel::i32 d = numkit::resolveDim(x, dim, "median");
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         Value out = numkit::createForDims(reducedDimsND(x, d, scratch.allocator()), ValueType::COMPLEX, mr);
@@ -440,7 +440,7 @@ void varStdImpl(const Value &x, const Value &w, const Value &dimArg, const Value
         numkit::forEachSliceAlongDim<keel::c64>(x.dims(), d, coerce::viewComplex(x, scratch), [&](keel::usize idx, keel::ArrayRef<keel::c64> s) {
             dst[idx] = stem::stats::complex_median_1d(s, scratch.allocator());
         });
-        return numkit::narrowDoubleToSingleIf(keel::move(out), isCS, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(keel::move(out), isCS, mr);
     }
     if (x.isEmpty()) return emptyReductionFill(x, dim, keel::kNaN, false, mr);
     const keel::i32 d = numkit::resolveDim(x, dim, "median");
@@ -449,8 +449,8 @@ void varStdImpl(const Value &x, const Value &w, const Value &dimArg, const Value
     Value r = numkit::applyAlongDim(x, d, [](keel::usize, keel::f64 *s, keel::usize n) {
         return medianRealSlice(s, n);
     }, mr);
-    if (x.type() == ValueType::SINGLE) return numkit::narrowDoubleToSingle(r, mr);
-    if (isIntClass(x.type())) return convertSaturateRound(r, x.type(), mr);
+    if (x.type() == ValueType::SINGLE) return numkit::coerce::narrowDoubleToSingle(r, mr);
+    if (isIntClass(x.type())) return coerce::convertSaturateRound(r, x.type(), mr);
     return r;
 }
 
@@ -583,7 +583,7 @@ Value quantileOrPrctile(const Value &x, const Value &p, keel::ArrayRef<Value> op
     } else {
         res = runCore(x, numkit::resolveDim(x, dim, fn), false);
     }
-    return numkit::narrowDoubleToSingleIf(keel::move(res), isSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(res), isSingle, mr);
 }
 
 // ── mode ──────────────────────────────────────────────────────────────────────
@@ -595,8 +595,8 @@ keel::Tuple<Value, Value> modeCore(const Value &x, keel::i32 dim, keel::Allocato
     if (x.isEmpty()) {
         const keel::f64 mfill = (x.type() == ValueType::DOUBLE || x.type() == ValueType::SINGLE) ? keel::kNaN : 0.0;
         Value m = emptyReductionFill(x, dim, mfill, false, mr);
-        if (x.type() == ValueType::SINGLE) m = numkit::narrowDoubleToSingle(m, mr);
-        else if (x.type() != ValueType::DOUBLE) m = convertSaturateRound(m, x.type(), mr);
+        if (x.type() == ValueType::SINGLE) m = numkit::coerce::narrowDoubleToSingle(m, mr);
+        else if (x.type() != ValueType::DOUBLE) m = coerce::convertSaturateRound(m, x.type(), mr);
         return {keel::move(m), emptyReductionFill(x, dim, 0.0, false, mr)};
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -610,8 +610,8 @@ keel::Tuple<Value, Value> modeCore(const Value &x, keel::i32 dim, keel::Allocato
             keel::discard(stem::stats::mode_1d(s, md[idx], fd[idx], scratch.allocator()));
         });
     Value mOut = keel::move(mDbl);
-    if (x.type() == ValueType::SINGLE) mOut = numkit::narrowDoubleToSingle(mOut, mr);
-    else if (x.type() != ValueType::DOUBLE) mOut = convertSaturateRound(mOut, x.type(), mr);
+    if (x.type() == ValueType::SINGLE) mOut = numkit::coerce::narrowDoubleToSingle(mOut, mr);
+    else if (x.type() != ValueType::DOUBLE) mOut = coerce::convertSaturateRound(mOut, x.type(), mr);
     return {keel::move(mOut), keel::move(freq)};
 }
 
@@ -668,7 +668,7 @@ Value momentReduce(const Value &x, const Value &flagArg, const Value &dimArg,
     } else {
         r = runAlong(x, numkit::resolveDim(x, ds.dim, fn));
     }
-    return numkit::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
 }
 
 } // namespace
@@ -698,7 +698,7 @@ Value median(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
             keel::Array<keel::c64> buf(scratch.allocator());
             buf.reserve(cx.size());
             keel::for_each(cx, [&](keel::c64 c) { if (!omitNan || !isComplexNaNVal(c)) buf.push_back(c); });
-            out = numkit::narrowDoubleToSingleIf(Value::complexScalar(stem::stats::complex_median_1d(buf.as_ref(), scratch.allocator()), mr), x.type() == ValueType::COMPLEX_SINGLE, mr);
+            out = numkit::coerce::narrowDoubleToSingleIf(Value::complexScalar(stem::stats::complex_median_1d(buf.as_ref(), scratch.allocator()), mr), x.type() == ValueType::COMPLEX_SINGLE, mr);
         } else if (!omitNan && x.type() == ValueType::DOUBLE) {
             out = Value::scalar(keel::vmath::median_readonly(x.data<keel::f64>(), x.numel()), mr);
         } else {
@@ -706,7 +706,7 @@ Value median(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
             keel::Array<keel::f64> buf(xv.size(), scratch.allocator());
             keel::copy_n(xv.data(), xv.size(), buf.data());
             const keel::usize k = omitNan ? numkit::compactNonNan(buf.data(), xv.size()) : xv.size();
-            out = numkit::narrowDoubleToSingleIf(Value::scalar(medianRealSlice(buf.data(), k), mr), x.type() == ValueType::SINGLE, mr);
+            out = numkit::coerce::narrowDoubleToSingleIf(Value::scalar(medianRealSlice(buf.data(), k), mr), x.type() == ValueType::SINGLE, mr);
         }
     } else {
         out = medianCore(x, ds.dim, omitNan, mr);
@@ -740,8 +740,8 @@ void mode(const Value &x, const Value &dimArg, keel::MutArrayRef<Value> outs, ke
         Value flat = Value::matrix(1u, x.numel(), ValueType::DOUBLE, mr);
         if (x.numel() > 0u) keel::copy_n(coerce::viewDouble(x, scratch).data(), x.numel(), flat.dataMut<keel::f64>());
         auto [v, cnt] = modeCore(flat, 2, mr);
-        if (x.type() == ValueType::SINGLE) v = numkit::narrowDoubleToSingle(v, mr);
-        else if (x.type() != ValueType::DOUBLE) v = convertSaturateRound(v, x.type(), mr);
+        if (x.type() == ValueType::SINGLE) v = numkit::coerce::narrowDoubleToSingle(v, mr);
+        else if (x.type() != ValueType::DOUBLE) v = coerce::convertSaturateRound(v, x.type(), mr);
         outs[0] = keel::move(v);
         if (outs.size() > 1u) outs[1] = keel::move(cnt);
         if (outs.size() > 2u) outs[2] = modeCell3(x, 0, true, mr);

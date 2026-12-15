@@ -68,7 +68,7 @@ template <typename Fn>
         res = scalarOrCollapsed(x, dim);
     }
     if (narrowSingle && x.type() == ValueType::SINGLE && !res.isComplex())
-        res = numkit::narrowDoubleToSingle(res, mr);
+        res = numkit::coerce::narrowDoubleToSingle(res, mr);
     return res;
 }
 
@@ -272,7 +272,7 @@ Value nancov(const Value &x, const Value &y, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const bool anySingle = (x.type() == ValueType::SINGLE) || (!y.isUnset() && y.type() == ValueType::SINGLE);
     auto finish = [&](Value res) {
-        return numkit::narrowDoubleToSingleIf(keel::move(res), anySingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(keel::move(res), anySingle, mr);
     };
 
     if (y.isUnset()) {

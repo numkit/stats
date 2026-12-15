@@ -188,7 +188,7 @@ Value pdist(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
                         0, 0, "pdist", "", "numkit:pdist:singular");
         }
     }
-    return (x.type() == ValueType::SINGLE) ? numkit::narrowDoubleToSingle(out, mr) : out;
+    return (x.type() == ValueType::SINGLE) ? numkit::coerce::narrowDoubleToSingle(out, mr) : out;
 }
 
 // ── pdist2 ───────────────────────────────────────────────────────────────────
@@ -355,7 +355,7 @@ Value mahal(const Value &y, const Value &x, keel::Allocator *mr)
             keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), my),
             scratch.allocator()));
     }
-    return numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
 }
 
 // ── kmeans ───────────────────────────────────────────────────────────────────

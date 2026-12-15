@@ -272,9 +272,9 @@ inline void emitDistCi2Param(Fn fnKernel, const Value &x, const Value &p1, const
         d1[i] = r.lo;
         d2[i] = r.up;
     });
-    if (outs.size() >= 1u) outs[0] = narrowDoubleToSingleIf(o0, anySingle, mr);
-    if (outs.size() >= 2u) outs[1] = narrowDoubleToSingleIf(o1, anySingle, mr);
-    if (outs.size() >= 3u) outs[2] = narrowDoubleToSingleIf(o2, anySingle, mr);
+    if (outs.size() >= 1u) outs[0] = numkit::coerce::narrowDoubleToSingleIf(o0, anySingle, mr);
+    if (outs.size() >= 2u) outs[1] = numkit::coerce::narrowDoubleToSingleIf(o1, anySingle, mr);
+    if (outs.size() >= 3u) outs[2] = numkit::coerce::narrowDoubleToSingleIf(o2, anySingle, mr);
 }
 
 template <typename Fn>
@@ -320,9 +320,9 @@ inline void emitDistCi1Param(Fn fnKernel, const Value &x, const Value &p1,
         d1[i] = r.lo;
         d2[i] = r.up;
     });
-    if (outs.size() >= 1u) outs[0] = narrowDoubleToSingleIf(o0, anySingle, mr);
-    if (outs.size() >= 2u) outs[1] = narrowDoubleToSingleIf(o1, anySingle, mr);
-    if (outs.size() >= 3u) outs[2] = narrowDoubleToSingleIf(o2, anySingle, mr);
+    if (outs.size() >= 1u) outs[0] = numkit::coerce::narrowDoubleToSingleIf(o0, anySingle, mr);
+    if (outs.size() >= 2u) outs[1] = numkit::coerce::narrowDoubleToSingleIf(o1, anySingle, mr);
+    if (outs.size() >= 3u) outs[2] = numkit::coerce::narrowDoubleToSingleIf(o2, anySingle, mr);
 }
 
 /// @brief Evaluate 1-D spline / pchip / makima interpolation for `fillmissing`.

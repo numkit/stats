@@ -164,8 +164,8 @@ Value covMatrixDispatch(const Value &matSrc, bool isVec, keel::i32 normFlag, Cov
             return (p == 1u) ? Value::complexScalar(m.data<keel::c64>()[0], mr) : m;
         }
         Value m = pairwiseCovOrCorrMat({coerce::viewDouble(matSrc, scratch), n, p}, normFlag, false, nullptr, mr);
-        if (p == 1u) return numkit::narrowDoubleToSingleIf(Value::scalar(m.data<keel::f64>()[0], mr), vt == ValueType::SINGLE, mr);
-        return numkit::narrowDoubleToSingleIf(keel::move(m), vt == ValueType::SINGLE, mr);
+        if (p == 1u) return numkit::coerce::narrowDoubleToSingleIf(Value::scalar(m.data<keel::f64>()[0], mr), vt == ValueType::SINGLE, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(keel::move(m), vt == ValueType::SINGLE, mr);
     }
 
     Value out = (p == 1u) ? Value::matrix(1u, 1u, vt, mr) : Value::matrix(p, p, vt, mr);
@@ -408,7 +408,7 @@ void corrcoef(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
                 keel::MutMatRef<keel::f64>({R64.dataMut<keel::f64>(), p * p}, p, p), scratch.allocator()));
         }
         computeCorrConfAndP(R64, nullptr, nObs, alpha, outs, mr);
-        outs[0] = numkit::narrowDoubleToSingleIf(keel::move(R64), wantSingle, mr);
+        outs[0] = numkit::coerce::narrowDoubleToSingleIf(keel::move(R64), wantSingle, mr);
         return;
     }
 
@@ -418,7 +418,7 @@ void corrcoef(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         Value R64 = Value::matrix(1u, 1u, ValueType::DOUBLE, mr);
         R64.dataMut<keel::f64>()[0] = (nValid <= 1u) ? keel::kNaN : 1.0;
         computeCorrConfAndP(R64, nullptr, keel::as<keel::f64>(nValid), alpha, outs, mr);
-        outs[0] = numkit::narrowDoubleToSingleIf(keel::move(R64), wantSingle, mr);
+        outs[0] = numkit::coerce::narrowDoubleToSingleIf(keel::move(R64), wantSingle, mr);
         return;
     }
     Value MCounts;
@@ -442,7 +442,7 @@ void corrcoef(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     computeCorrConfAndP(R64, (rows == CorrcoefRows::Pairwise && outs.size() >= 2u) ? &MCounts : nullptr,
                         (rows == CorrcoefRows::Complete) ? keel::as<keel::f64>(countCompleteRowsMat(mat, scratch.allocator())) : 0.0,
                         alpha, outs, mr);
-    outs[0] = numkit::narrowDoubleToSingleIf(keel::move(R64), wantSingle, mr);
+    outs[0] = numkit::coerce::narrowDoubleToSingleIf(keel::move(R64), wantSingle, mr);
 }
 
 Value corrcoef(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)

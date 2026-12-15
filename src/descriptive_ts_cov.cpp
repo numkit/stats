@@ -161,8 +161,8 @@ void corrcov(const Value &c, const Value &checkflag, keel::MutArrayRef<Value> ou
     Value Rv = Value::matrix(R, R, ValueType::DOUBLE, mr), Sv = Value::matrix(R, 1u, ValueType::DOUBLE, mr);
     if (!stem::stats::corrcov({cv, R, R}, {{Rv.dataMut<keel::f64>(), R * R}, R, R}, {Sv.dataMut<keel::f64>(), R}).is_ok())
         throw Error("corrcov: negative variance on diagonal", 0, 0, "corrcov", "", "numkit:corrcov:NegativeVar");
-    outs[0] = numkit::narrowDoubleToSingleIf(keel::move(Rv), wantSingle, mr);
-    if (outs.size() > 1u) outs[1] = numkit::narrowDoubleToSingleIf(keel::move(Sv), wantSingle, mr);
+    outs[0] = numkit::coerce::narrowDoubleToSingleIf(keel::move(Rv), wantSingle, mr);
+    if (outs.size() > 1u) outs[1] = numkit::coerce::narrowDoubleToSingleIf(keel::move(Sv), wantSingle, mr);
 }
 Value corrcov(const Value &c, const Value &checkflag, keel::Allocator *mr) { Value o; corrcov(c, checkflag, {&o, 1u}, mr); return o; }
 

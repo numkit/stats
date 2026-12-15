@@ -640,7 +640,7 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
                          : Value::matrixUninit(r, c, ValueType::DOUBLE, mr);
     if (outComplex) {
         keel::vmath::pack_complex(outRe.data(), outIm.data(), B.dataMut<keel::c64>(), nA);
-        B = numkit::narrowDoubleToSingleIf(keel::move(B), wantSingleOut, mr);
+        B = numkit::coerce::narrowDoubleToSingleIf(keel::move(B), wantSingleOut, mr);
     } else if (single) {
         keel::vmath::convert<keel::f64, keel::f32>(outRe.data(), B.dataMut<keel::f32>(), nA);
     } else {

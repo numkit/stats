@@ -62,7 +62,7 @@ Value realViewDouble(const Value &x, const char *fn, keel::Allocator *mr)
                     0, 0, fn, "", keel::format("numkit:{}:badType", fn));
     }
     if (x.type() == ValueType::DOUBLE) return x;
-    return numkit::toDoubleArray(x, mr);
+    return numkit::coerce::toDoubleValue(x, mr);
 }
 
 MovPlan parseMovExtras(keel::ArrayRef<Value> opts, keel::usize start, const char *fn,
@@ -280,7 +280,7 @@ Value movingRunDouble(const Value &xd, stem::stats::MovingOp op, keel::i64 kb, k
 Value finalizeMovingType(const Value &outDouble, ValueType origType, bool preserveInt,
                          bool preserveLogical, bool roundInts, keel::Allocator *mr)
 {
-    if (origType == ValueType::SINGLE) return numkit::narrowDoubleToSingle(outDouble, mr);
+    if (origType == ValueType::SINGLE) return numkit::coerce::narrowDoubleToSingle(outDouble, mr);
     if (preserveInt && isIntegerType(origType)) {
         if (roundInts) {
             Value rounded = Value::forDims(outDouble.dims(), ValueType::DOUBLE, mr);
@@ -351,7 +351,7 @@ Value movmeanReal(const Value &a, const Value & /*k*/, const MovPlan &plan,
     const ValueType ot = a.type();
     const Value xd = realViewDouble(a, "movmean", mr);
     Value out = movingRunDouble(xd, stem::stats::MovingOp::Mean, kb, kf, 0, plan, mr);
-    return (ot == ValueType::SINGLE) ? numkit::narrowDoubleToSingle(out, mr) : out;
+    return (ot == ValueType::SINGLE) ? numkit::coerce::narrowDoubleToSingle(out, mr) : out;
 }
 
 Value smoothGaussianRun(const Value &x, keel::i64 kb, keel::i64 kf, keel::f64 sigma,
@@ -469,7 +469,7 @@ Value movmean(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::
             keel::vmath::pack_complex(outRe.data<keel::f64>(), outIm.data<keel::f64>(),
                                       out.dataMut<keel::c64>(), out.numel());
         }
-        return numkit::narrowDoubleToSingleIf(keel::move(out), a.type() == ValueType::COMPLEX_SINGLE, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(keel::move(out), a.type() == ValueType::COMPLEX_SINGLE, mr);
     }
 
     return movmeanReal(a, k, plan, kb, kf, mr);
@@ -522,7 +522,7 @@ Value movvar(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::A
     decodeMovingWindow(k, "movvar", plan, kb, kf);
     const Value xd = realViewDouble(a, "movvar", mr);
     Value out = movingRunDouble(xd, stem::stats::MovingOp::Var, kb, kf, normFlag, plan, mr);
-    return (ot == ValueType::SINGLE) ? numkit::narrowDoubleToSingle(out, mr) : out;
+    return (ot == ValueType::SINGLE) ? numkit::coerce::narrowDoubleToSingle(out, mr) : out;
 }
 
 Value movstd(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -545,7 +545,7 @@ Value movstd(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::A
     if (out.numel() > 0u) {
         keel::vmath::sqrt(out.data<keel::f64>(), out.dataMut<keel::f64>(), out.numel());
     }
-    return (ot == ValueType::SINGLE) ? numkit::narrowDoubleToSingle(out, mr) : out;
+    return (ot == ValueType::SINGLE) ? numkit::coerce::narrowDoubleToSingle(out, mr) : out;
 }
 
 Value movmad(const Value &a, const Value &k, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -725,7 +725,7 @@ void smoothdata(const Value &a, keel::ArrayRef<Value> opts,
         } else {
             out = smoothLocalRegRun(xd, k, deg, d, mr);
         }
-        out = numkit::narrowDoubleToSingleIf(keel::move(out), ot == ValueType::SINGLE, mr);
+        out = numkit::coerce::narrowDoubleToSingleIf(keel::move(out), ot == ValueType::SINGLE, mr);
     }
 
     outs[0] = keel::move(out);
@@ -794,11 +794,11 @@ void hampel(const Value &x, const Value &k, const Value &nsigma,
 
     const bool single = (ot == ValueType::SINGLE);
     if (!outs.empty()) {
-        outs[0] = single ? numkit::narrowDoubleToSingle(y, mr) : keel::move(y);
+        outs[0] = single ? numkit::coerce::narrowDoubleToSingle(y, mr) : keel::move(y);
     }
     if (outs.size() >= 2u) outs[1] = keel::move(imask);
-    if (outs.size() >= 3u) outs[2] = single ? numkit::narrowDoubleToSingle(xmed, mr) : keel::move(xmed);
-    if (outs.size() >= 4u) outs[3] = single ? numkit::narrowDoubleToSingle(xsig, mr) : keel::move(xsig);
+    if (outs.size() >= 3u) outs[2] = single ? numkit::coerce::narrowDoubleToSingle(xmed, mr) : keel::move(xmed);
+    if (outs.size() >= 4u) outs[3] = single ? numkit::coerce::narrowDoubleToSingle(xsig, mr) : keel::move(xsig);
 }
 
 Value hampel(const Value &x, const Value &k, const Value &nsigma, keel::Allocator *mr)

@@ -45,7 +45,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
 {
     if (x.numel() == 0u)
         return Value::matrix(1u, 0u, ValueType::DOUBLE, mr);
-    return orientVector(numkit::toDoubleArray(x, mr), /*asColumn=*/false, mr);
+    return orientVector(numkit::coerce::toDoubleValue(x, mr), /*asColumn=*/false, mr);
 }
 
 template <typename Fn>
@@ -297,9 +297,9 @@ void topKImpl(const Value &x, const Value &kArg, keel::ArrayRef<Value> opts,
                                      keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), out.numel()),
                                      idst, idxOut.numel(), scratch.allocator());
         }
-        if (x.type() == ValueType::SINGLE) outs[0] = numkit::narrowDoubleToSingle(out, mr);
+        if (x.type() == ValueType::SINGLE) outs[0] = numkit::coerce::narrowDoubleToSingle(out, mr);
         else if (detail::isIntClass(x.type()) || x.type() == ValueType::LOGICAL)
-            outs[0] = convertSaturateRound(out, x.type(), mr);
+            outs[0] = coerce::convertSaturateRound(out, x.type(), mr);
         else outs[0] = keel::move(out);
     }
     if (wantIdx) outs[1] = keel::move(idxOut);
@@ -512,7 +512,7 @@ Value errorMetricCore(const Value &f, const Value &a, keel::i32 dim, const Error
             dst[idx] = isMape ? (val * 100.0) : keel::sqrt(val);
         });
     }
-    return numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
 }
 
 Value runErrorMetric(const Value &f, const Value &a, keel::ArrayRef<Value> opts, bool isMape,
@@ -671,7 +671,7 @@ Value iqr(const Value &x, const Value &dim, keel::Allocator *mr)
                  - keel::vmath::slice_quantile(buf2.data(), buf2.size(), 0.25);
         }, mr);
     }, mr);
-    return numkit::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
 }
 
 void maxk(const Value &x, const Value &k, keel::ArrayRef<Value> opts,
@@ -718,7 +718,7 @@ Value range(const Value &x, const Value &dim, keel::Allocator *mr)
             return sliceExtreme(s, n, true, true) - sliceExtreme(s, n, false, true);
         }, mr);
     }, mr);
-    return numkit::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
 }
 
 Value mad(const Value &x, const Value &flagArg, const Value &dim, keel::Allocator *mr)
@@ -735,7 +735,7 @@ Value mad(const Value &x, const Value &flagArg, const Value &dim, keel::Allocato
             return stem::stats::mad_1d(keel::ArrayRef<keel::f64>(s, n), flag == 1, mr);
         }, mr);
     }, mr);
-    return numkit::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
 }
 
 Value geomean(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -755,7 +755,7 @@ Value geomean(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
             return stem::stats::geomean_1d(keel::ArrayRef<keel::f64>(s, n), omitNan);
         }, mr);
     }, mr);
-    return numkit::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
 }
 
 Value harmmean(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -770,7 +770,7 @@ Value harmmean(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
             return stem::stats::harmmean_1d(keel::ArrayRef<keel::f64>(s, n), omitNan);
         }, mr);
     }, mr);
-    return numkit::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
 }
 
 Value moment(const Value &x, const Value &orderArg, const Value &dimArg, keel::Allocator *mr)
@@ -783,7 +783,7 @@ Value moment(const Value &x, const Value &orderArg, const Value &dimArg, keel::A
             return stem::stats::central_moment_1d(keel::ArrayRef<keel::f64>(s, n), order);
         }, mr);
     }, mr);
-    return numkit::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
 }
 
 Value trimmean(const Value &x, const Value &percentArg, const Value &flagArg, const Value &dimArg, keel::Allocator *mr)
@@ -818,7 +818,7 @@ Value trimmean(const Value &x, const Value &percentArg, const Value &flagArg, co
                 return stem::stats::trimmean_1d_mode(keel::ArrayRef<keel::f64>(s, n), pct, mode, mr);
             }, mr);
         }, mr);
-    return numkit::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(r), x.type() == ValueType::SINGLE, mr);
 }
 
 } // namespace numkit::stats
