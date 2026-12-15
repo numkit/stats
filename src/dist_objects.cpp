@@ -368,7 +368,7 @@ inline const DistSpec *lookupDistSpec(keel::StringRef name) noexcept
 inline const Value *distFieldPtr(const Value &v, keel::StringRef name) noexcept
 {
     if (v.isObject()) {
-        const ObjectState *st = v.objectStateConst();
+        const ObjectState *st = objects::stateConst(v);
         return st ? st->props.get(name) : nullptr;
     }
     if (v.isStruct()) {
@@ -605,13 +605,13 @@ Value truncate(const Value &pd, const Value &lower, const Value &upper, keel::Al
         throw Error("truncate: lower bound must be strictly less than upper bound",
                     0, 0, "truncate", "", "numkit:truncate:bounds");
     }
-    if (pd.isObject() && pd.objectStateConst()) {
+    if (pd.isObject() && objects::stateConst(pd)) {
         keel::Allocator *alloc = mr ? mr : keel::default_allocator();
-        auto st = pd.objectStateConst()->deepCopy(alloc);
+        auto st = objects::stateConst(pd)->deepCopy(alloc);
         st->props.put(keel::String::from("IsTruncated", alloc), Value::logicalScalar(true, alloc));
         st->props.put(keel::String::from("TruncLower", alloc), Value::scalar(lo, alloc));
         st->props.put(keel::String::from("TruncUpper", alloc), Value::scalar(hi, alloc));
-        return Value::object(pd.objectClassNameRef(), keel::move(st), false, alloc);
+        return objects::create(objects::classNameRef(pd), keel::move(st), false, alloc);
     }
     Value out = pd;
     out.setFieldAll("IsTruncated", Value::logicalScalar(true, mr));
@@ -678,7 +678,7 @@ Value makeProbDistObject(keel::StringRef className,
     st->props.put(keel::String::from("IsTruncated", alloc), Value::logicalScalar(false, alloc));
     st->props.put(keel::String::from("TruncLower", alloc), Value::scalar(-keel::Limits<keel::f64>::infinity(), alloc));
     st->props.put(keel::String::from("TruncUpper", alloc), Value::scalar(keel::Limits<keel::f64>::infinity(), alloc));
-    return Value::object(className, keel::move(st), false, alloc);
+    return objects::create(className, keel::move(st), false, alloc);
 }
 
 void registerProbDistClasses(PluginContext &ctx)
@@ -717,7 +717,7 @@ void registerProbDistClasses(PluginContext &ctx)
         BuiltinClass cls;
         cls.name = keel::String::from(clsName);
         cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &) -> bool {
-            const ObjectState *st = self.objectStateConst();
+            const ObjectState *st = objects::stateConst(self);
             if (!st) return false;
             if (const Value *v = st->props.get(name)) {
                 out = *v;

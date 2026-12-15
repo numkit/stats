@@ -8,6 +8,7 @@
 #include <numkit/value/arg_parser.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/fn_handle.hpp>
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -102,7 +103,7 @@ void nlinfit(const Value &x, const Value &y, const Value &modelfun, const Value 
     requireRealData(y, "nlinfit", "y", 2);
     Value fnVal = modelfun;
     if (argcheck::isTextScalar(modelfun) && !modelfun.asStringRef().empty())
-        fnVal = Value::funcHandle(modelfun.asStringRef(), mr);
+        fnVal = fn_handle::create(modelfun.asStringRef(), mr);
     if (!fnVal.isFuncHandle())
         throw Error("nlinfit: `fun` must be a function handle", 0, 0, "nlinfit", "", "numkit:nlinfit:notFuncHandle");
     requireRealData(beta0, "nlinfit", "beta0", 4);

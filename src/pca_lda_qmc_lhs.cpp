@@ -431,7 +431,7 @@ Value haltonset(const Value &dVal, keel::ArrayRef<Value> opts, keel::Allocator *
     st->props.put(keel::String("Skip", objAlloc), Value::scalar(keel::as<keel::f64>(skip), objAlloc));
     st->props.put(keel::String("Leap", objAlloc), Value::scalar(keel::as<keel::f64>(leap), objAlloc));
     st->props.put(keel::String("ScrambleMethod", objAlloc), Value::fromString("", objAlloc));
-    return Value::object("haltonset", keel::move(st), /*isHandle=*/false, objAlloc);
+    return objects::create("haltonset", keel::move(st), /*isHandle=*/false, objAlloc);
 }
 
 Value net(const Value &p, const Value &nVal, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -441,8 +441,8 @@ Value net(const Value &p, const Value &nVal, keel::ArrayRef<Value> opts, keel::A
     keel::i64 skip = 0;
     keel::i64 leap = 0;
     bool useRR2 = false;
-    if (p.isObject() && p.objectClassName() == "haltonset") {
-        const ObjectState *st = p.objectStateConst();
+    if (p.isObject() && objects::className(p) == "haltonset") {
+        const ObjectState *st = objects::stateConst(p);
         if (!st) throw Error("net: invalid haltonset object", 0, 0, "net", "", "numkit:net:struct");
         const Value *vd = st->props.get("Dimensions");
         const Value *vs = st->props.get("Skip");
@@ -483,8 +483,8 @@ Value scramble(const Value &p, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     const keel::String type = (!opts.empty() && opts[0].isText())
         ? opts[0].toString()
         : keel::String::from("RR2");
-    if (p.isObject() && p.objectClassName() == "haltonset") {
-        const ObjectState *src = p.objectStateConst();
+    if (p.isObject() && objects::className(p) == "haltonset") {
+        const ObjectState *src = objects::stateConst(p);
         if (!src) throw Error("scramble: invalid haltonset object", 0, 0, "scramble", "", "numkit:scramble:struct");
         keel::Allocator *objAlloc = mr ? mr : keel::default_allocator();
         auto st = keel::make_arc_in<ObjectState>(objAlloc, objAlloc);
@@ -493,7 +493,7 @@ Value scramble(const Value &p, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         if (const Value *vs = src->props.get("Skip")) st->props.put(keel::String("Skip", objAlloc), *vs);
         if (const Value *vl = src->props.get("Leap")) st->props.put(keel::String("Leap", objAlloc), *vl);
         st->props.put(keel::String("ScrambleMethod", objAlloc), Value::fromString(type, objAlloc));
-        return Value::object("haltonset", keel::move(st), /*isHandle=*/false, objAlloc);
+        return objects::create("haltonset", keel::move(st), /*isHandle=*/false, objAlloc);
     }
     if (!p.isStruct() || !p.hasField("kind")) {
         throw Error("scramble: input must be a quasi-random stream struct",
@@ -522,7 +522,7 @@ void registerHaltonsetClass(PluginContext &ctx)
         return haltonset(dVal, opts, a);
     };
     cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &) -> bool {
-        const ObjectState *st = self.objectStateConst();
+        const ObjectState *st = objects::stateConst(self);
         if (!st) return false;
         if (const Value *v = st->props.get(name)) {
             out = *v;
@@ -534,7 +534,7 @@ void registerHaltonsetClass(PluginContext &ctx)
                     keel::MutArrayRef<Value> outs, CallContext &c) {
         if (outs.empty()) return;
         keel::Allocator *a = c.engine ? c.engine->allocator() : keel::default_allocator();
-        const ObjectState *st = self.objectStateConst();
+        const ObjectState *st = objects::stateConst(self);
         const Value *vd = st ? st->props.get("Dimensions") : nullptr;
         const keel::f64 d = vd ? vd->toScalar() : 1.0;
         constexpr keel::f64 kVirtualRows = 9007199254740992.0; // 2^53
