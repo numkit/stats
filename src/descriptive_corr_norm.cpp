@@ -29,6 +29,7 @@
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/value_type.hpp>
 #include <numkit/value/vecdim.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -563,16 +564,16 @@ void canoncorr(const Value &X, const Value &Y, keel::MutArrayRef<Value> outs, ke
             if (!src.empty()) keel::copy_n(src.data(), k, m.doubleDataMut());
             return m;
         };
-        Value st = Value::structure(mr);
-        st.field("Wilks") = toRow(cstats.wilks);
-        st.field("df1") = toRow(cstats.df1);
-        st.field("df2") = toRow(cstats.df2);
-        st.field("F") = toRow(cstats.f_stat);
-        st.field("pF") = toRow(cstats.p_f);
-        st.field("chisq") = toRow(cstats.chisq);
-        st.field("pChisq") = toRow(cstats.p_chisq);
-        st.field("dfe") = toRow(cstats.dfe);
-        st.field("p") = toRow(cstats.p);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "Wilks") = toRow(cstats.wilks);
+        structs::fieldMut(st, "df1") = toRow(cstats.df1);
+        structs::fieldMut(st, "df2") = toRow(cstats.df2);
+        structs::fieldMut(st, "F") = toRow(cstats.f_stat);
+        structs::fieldMut(st, "pF") = toRow(cstats.p_f);
+        structs::fieldMut(st, "chisq") = toRow(cstats.chisq);
+        structs::fieldMut(st, "pChisq") = toRow(cstats.p_chisq);
+        structs::fieldMut(st, "dfe") = toRow(cstats.dfe);
+        structs::fieldMut(st, "p") = toRow(cstats.p);
         outs[5] = keel::move(st);
     }
 }

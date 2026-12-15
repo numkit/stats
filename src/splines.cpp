@@ -12,6 +12,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 #include <stem/interp.h>
 #include <stem/stats.h>
 
@@ -31,13 +32,13 @@ Value buildPp1D(keel::ArrayRef<keel::f64> breaks,
     if (cR * K > 0u && !coefsCM.empty()) {
         keel::mem_copy(cv.doubleDataMut(), coefsCM.data(), cR * K * sizeof(keel::f64));
     }
-    Value s = Value::structure(mr);
-    s.field("form") = Value::fromString("pp", mr);
-    s.field("breaks") = keel::move(bv);
-    s.field("coefs") = keel::move(cv);
-    s.field("pieces") = Value::scalar(keel::as<keel::f64>(L), mr);
-    s.field("order") = Value::scalar(keel::as<keel::f64>(K), mr);
-    s.field("dim") = Value::scalar(keel::as<keel::f64>(d), mr);
+    Value s = structs::create(mr);
+    structs::fieldMut(s, "form") = Value::fromString("pp", mr);
+    structs::fieldMut(s, "breaks") = keel::move(bv);
+    structs::fieldMut(s, "coefs") = keel::move(cv);
+    structs::fieldMut(s, "pieces") = Value::scalar(keel::as<keel::f64>(L), mr);
+    structs::fieldMut(s, "order") = Value::scalar(keel::as<keel::f64>(K), mr);
+    structs::fieldMut(s, "dim") = Value::scalar(keel::as<keel::f64>(d), mr);
     return s;
 }
 
@@ -68,13 +69,13 @@ Value buildPp2D(const Value &b1, const Value &b2,
     order.doubleDataMut()[0] = keel::as<keel::f64>(k1);
     order.doubleDataMut()[1] = keel::as<keel::f64>(k2);
 
-    Value s = Value::structure(mr);
-    s.field("form") = Value::fromString("pp", mr);
-    s.field("breaks") = keel::move(breaksCell);
-    s.field("coefs") = keel::move(cv);
-    s.field("pieces") = keel::move(pieces);
-    s.field("order") = keel::move(order);
-    s.field("dim") = Value::scalar(1.0, mr);
+    Value s = structs::create(mr);
+    structs::fieldMut(s, "form") = Value::fromString("pp", mr);
+    structs::fieldMut(s, "breaks") = keel::move(breaksCell);
+    structs::fieldMut(s, "coefs") = keel::move(cv);
+    structs::fieldMut(s, "pieces") = keel::move(pieces);
+    structs::fieldMut(s, "order") = keel::move(order);
+    structs::fieldMut(s, "dim") = Value::scalar(1.0, mr);
     return s;
 }
 

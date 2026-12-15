@@ -22,6 +22,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include "stats_internal.hpp"
 
@@ -341,21 +342,21 @@ void classify(const Value &sample, const Value &training, const Value &group,
                             : (dtype == stem::stats::DiscrimType::Quadratic) ? "quadratic"
                             : (dtype == stem::stats::DiscrimType::DiagQuadratic) ? "diagquadratic"
                             : isMahal ? "mahalanobis" : "linear";
-        Value coeffArr = Value::structArray(K, K, mr);
+        Value coeffArr = structs::createArray(K, K, mr);
         detail::eachIndex(K * K, scratch.allocator(), [&](keel::usize idx) {
             const keel::usize i = idx % K;
             const keel::usize j = idx / K;
-            coeffArr.setField(idx, "type", Value::fromString(typeStr, mr));
+            structs::setField(coeffArr, idx, "type", Value::fromString(typeStr, mr));
             if (i == j) {
-                coeffArr.setField(idx, "name1", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
-                coeffArr.setField(idx, "name2", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
-                coeffArr.setField(idx, "const", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
-                coeffArr.setField(idx, "linear", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
-                if (isQuad) coeffArr.setField(idx, "quadratic", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
+                structs::setField(coeffArr, idx, "name1", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
+                structs::setField(coeffArr, idx, "name2", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
+                structs::setField(coeffArr, idx, "const", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
+                structs::setField(coeffArr, idx, "linear", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
+                if (isQuad) structs::setField(coeffArr, idx, "quadratic", Value::matrix(0u, 0u, ValueType::DOUBLE, mr));
                 return;
             }
-            coeffArr.setField(idx, "name1", Value::scalar(res.class_labels[i], mr));
-            coeffArr.setField(idx, "name2", Value::scalar(res.class_labels[j], mr));
+            structs::setField(coeffArr, idx, "name1", Value::scalar(res.class_labels[i], mr));
+            structs::setField(coeffArr, idx, "name2", Value::scalar(res.class_labels[j], mr));
             Value linV = Value::matrix(d, 1u, ValueType::DOUBLE, mr);
             keel::f64 *ld = linV.doubleDataMut();
             const keel::f64 *mui = res.class_means.data() + i * d;
@@ -372,8 +373,8 @@ void classify(const Value &sample, const Value &training, const Value &group,
                 keel::f64 dot = 0.0;
                 detail::eachIndex(d, scratch.allocator(), [&](keel::usize r) { dot += (mui[r] + muj[r]) * ld[r]; });
                 const keel::f64 cVal = -0.5 * dot + (res.class_log_prior[i] - res.class_log_prior[j]);
-                coeffArr.setField(idx, "const", Value::scalar(cVal, mr));
-                coeffArr.setField(idx, "linear", keel::move(linV));
+                structs::setField(coeffArr, idx, "const", Value::scalar(cVal, mr));
+                structs::setField(coeffArr, idx, "linear", keel::move(linV));
             } else {
                 const keel::f64 *si = res.cov_inv.data() + i * d * d;
                 const keel::f64 *sj = res.cov_inv.data() + j * d * d;
@@ -393,9 +394,9 @@ void classify(const Value &sample, const Value &training, const Value &group,
                 });
                 const keel::f64 logTerm = isMahal ? 0.0
                     : (-0.5 * (res.log_det_cov[i] - res.log_det_cov[j]) + (res.class_log_prior[i] - res.class_log_prior[j]));
-                coeffArr.setField(idx, "const", Value::scalar(-0.5 * qform + logTerm, mr));
-                coeffArr.setField(idx, "linear", keel::move(linV));
-                coeffArr.setField(idx, "quadratic", keel::move(qV));
+                structs::setField(coeffArr, idx, "const", Value::scalar(-0.5 * qform + logTerm, mr));
+                structs::setField(coeffArr, idx, "linear", keel::move(linV));
+                structs::setField(coeffArr, idx, "quadratic", keel::move(qV));
             }
         });
         outs[4] = keel::move(coeffArr);
@@ -452,13 +453,13 @@ Value net(const Value &p, const Value &nVal, keel::ArrayRef<Value> opts, keel::A
         skip = vs ? keel::as<keel::i64>(vs->toScalar()) : 0;
         leap = vl ? keel::as<keel::i64>(vl->toScalar()) : 0;
         useRR2 = vr && vr->toString().equals_ignore_ascii_case("rr2");
-    } else if (p.isStruct() && p.hasField("kind")) {
-        if (p.field("kind").toString() != "halton")
+    } else if (p.isStruct() && structs::hasField(p, "kind")) {
+        if (structs::field(p, "kind").toString() != "halton")
             throw Error("net: only halton streams supported in this release", 0, 0, "net", "", "numkit:net:kind");
-        d = keel::as<keel::usize>(p.field("dim").toScalar());
-        skip = keel::as<keel::i64>(p.field("skip").toScalar());
-        leap = keel::as<keel::i64>(p.field("leap").toScalar());
-        useRR2 = p.hasField("scramble") && p.field("scramble").toString().equals_ignore_ascii_case("rr2");
+        d = keel::as<keel::usize>(structs::field(p, "dim").toScalar());
+        skip = keel::as<keel::i64>(structs::field(p, "skip").toScalar());
+        leap = keel::as<keel::i64>(structs::field(p, "leap").toScalar());
+        useRR2 = structs::hasField(p, "scramble") && structs::field(p, "scramble").toString().equals_ignore_ascii_case("rr2");
     } else {
         throw Error("net: input must be a quasi-random point set",
                     0, 0, "net", "", "numkit:net:struct");
@@ -495,12 +496,12 @@ Value scramble(const Value &p, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         st->props.put(keel::String("ScrambleMethod", objAlloc), Value::fromString(type, objAlloc));
         return objects::create("haltonset", keel::move(st), /*isHandle=*/false, objAlloc);
     }
-    if (!p.isStruct() || !p.hasField("kind")) {
+    if (!p.isStruct() || !structs::hasField(p, "kind")) {
         throw Error("scramble: input must be a quasi-random stream struct",
                     0, 0, "scramble", "", "numkit:scramble:struct");
     }
     Value out = p;
-    out.field("scramble") = Value::fromString(type, mr);
+    structs::fieldMut(out, "scramble") = Value::fromString(type, mr);
     return out;
 }
 

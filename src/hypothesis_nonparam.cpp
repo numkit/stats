@@ -9,6 +9,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/slice_iter.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -246,9 +247,9 @@ void signtest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     outs[0] = Value::scalar(r.p, mr);
     if (outs.size() > 1u) outs[1] = Value::logicalScalar(r.h != 0, mr);
     if (outs.size() > 2u) {
-        Value st = Value::structure(mr);
-        st.field("zval") = Value::scalar(r.zval, mr);
-        st.field("sign") = Value::scalar(keel::as<keel::f64>(r.sign), mr);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "zval") = Value::scalar(r.zval, mr);
+        structs::fieldMut(st, "sign") = Value::scalar(keel::as<keel::f64>(r.sign), mr);
         outs[2] = keel::move(st);
     }
 }
@@ -280,9 +281,9 @@ void signrank(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     outs[0] = Value::scalar(r.p, mr);
     if (outs.size() > 1u) outs[1] = Value::logicalScalar(r.h != 0, mr);
     if (outs.size() > 2u) {
-        Value st = Value::structure(mr);
-        if (!keel::is_nan(r.zval)) st.field("zval") = Value::scalar(r.zval, mr);
-        st.field("signedrank") = Value::scalar(r.stat, mr);
+        Value st = structs::create(mr);
+        if (!keel::is_nan(r.zval)) structs::fieldMut(st, "zval") = Value::scalar(r.zval, mr);
+        structs::fieldMut(st, "signedrank") = Value::scalar(r.stat, mr);
         outs[2] = keel::move(st);
     }
 }
@@ -312,9 +313,9 @@ void ranksum(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     outs[0] = Value::scalar(r.p, mr);
     if (outs.size() > 1u) outs[1] = Value::logicalScalar(r.h != 0, mr);
     if (outs.size() > 2u) {
-        Value st = Value::structure(mr);
-        if (!keel::is_nan(r.zval)) st.field("zval") = Value::scalar(r.zval, mr);
-        st.field("ranksum") = Value::scalar(r.stat, mr);
+        Value st = structs::create(mr);
+        if (!keel::is_nan(r.zval)) structs::fieldMut(st, "zval") = Value::scalar(r.zval, mr);
+        structs::fieldMut(st, "ranksum") = Value::scalar(r.stat, mr);
         outs[2] = keel::move(st);
     }
 }
@@ -346,9 +347,9 @@ void ansaribradley(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
         outs[0] = Value::scalar(keel::as<keel::f64>(r.h), mr);
         if (outs.size() > 1u) outs[1] = Value::scalar(r.p, mr);
         if (outs.size() > 2u) {
-            Value st = Value::structure(mr);
-            st.field("W") = Value::scalar(r.stat, mr);
-            st.field("Wstar") = Value::scalar(r.zval, mr);
+            Value st = structs::create(mr);
+            structs::fieldMut(st, "W") = Value::scalar(r.stat, mr);
+            structs::fieldMut(st, "Wstar") = Value::scalar(r.zval, mr);
             outs[2] = keel::move(st);
         }
         return;
@@ -385,9 +386,9 @@ void ansaribradley(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     outs[0] = keel::move(hOut);
     if (outs.size() > 1u) outs[1] = keel::move(pOut);
     if (outs.size() > 2u) {
-        Value st = Value::structure(mr);
-        st.field("W") = keel::move(wOut);
-        st.field("Wstar") = keel::move(wsOut);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "W") = keel::move(wOut);
+        structs::fieldMut(st, "Wstar") = keel::move(wsOut);
         outs[2] = keel::move(st);
     }
 }
@@ -418,11 +419,11 @@ void runstest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     outs[0] = Value::scalar(keel::as<keel::f64>(r.h), mr);
     if (outs.size() > 1u) outs[1] = Value::scalar(r.p, mr);
     if (outs.size() > 2u) {
-        Value st = Value::structure(mr);
-        st.field("nruns") = Value::scalar(keel::as<keel::f64>(r.nruns), mr);
-        st.field("n1") = Value::scalar(keel::as<keel::f64>(r.n1), mr);
-        st.field("n0") = Value::scalar(keel::as<keel::f64>(r.n0), mr);
-        if (!keel::is_nan(r.zval)) st.field("z") = Value::scalar(r.zval, mr);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "nruns") = Value::scalar(keel::as<keel::f64>(r.nruns), mr);
+        structs::fieldMut(st, "n1") = Value::scalar(keel::as<keel::f64>(r.n1), mr);
+        structs::fieldMut(st, "n0") = Value::scalar(keel::as<keel::f64>(r.n0), mr);
+        if (!keel::is_nan(r.zval)) structs::fieldMut(st, "z") = Value::scalar(r.zval, mr);
         outs[2] = keel::move(st);
     }
 }
@@ -483,16 +484,16 @@ void vartestn(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     const auto &r = res.value();
     outs[0] = Value::scalar(r.p, mr);
     if (outs.size() > 1u) {
-        Value st = Value::structure(mr);
+        Value st = structs::create(mr);
         if (method == VarTestNMethod::Bartlett) {
-            st.field("chisqstat") = Value::scalar(r.stat, mr);
-            st.field("df") = Value::scalar(r.df1, mr);
+            structs::fieldMut(st, "chisqstat") = Value::scalar(r.stat, mr);
+            structs::fieldMut(st, "df") = Value::scalar(r.df1, mr);
         } else {
-            st.field("fstat") = Value::scalar(r.stat, mr);
+            structs::fieldMut(st, "fstat") = Value::scalar(r.stat, mr);
             Value dfv = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
             dfv.doubleDataMut()[0] = r.df1;
             dfv.doubleDataMut()[1] = r.df2;
-            st.field("df") = keel::move(dfv);
+            structs::fieldMut(st, "df") = keel::move(dfv);
         }
         outs[1] = keel::move(st);
     }
@@ -579,12 +580,12 @@ void chi2gof(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value
     outs[0] = Value::scalar(keel::as<keel::f64>(h), mr);
     if (outs.size() > 1u) outs[1] = Value::scalar(p, mr);
     if (outs.size() > 2u) {
-        Value st = Value::structure(mr);
-        st.field("chi2stat") = Value::scalar(chi2stat, mr);
-        st.field("df") = Value::scalar(df, mr);
-        st.field("edges") = arrayToRow(edgesBuf.as_ref(), mr);
-        st.field("O") = arrayToRow(obsBuf.as_ref(), mr);
-        st.field("E") = arrayToRow(expBuf.as_ref(), mr);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "chi2stat") = Value::scalar(chi2stat, mr);
+        structs::fieldMut(st, "df") = Value::scalar(df, mr);
+        structs::fieldMut(st, "edges") = arrayToRow(edgesBuf.as_ref(), mr);
+        structs::fieldMut(st, "O") = arrayToRow(obsBuf.as_ref(), mr);
+        structs::fieldMut(st, "E") = arrayToRow(expBuf.as_ref(), mr);
         outs[2] = keel::move(st);
     }
 }
@@ -613,12 +614,12 @@ void fishertest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Va
     outs[0] = Value::logicalScalar(r.h != 0, mr);
     if (outs.size() > 1u) outs[1] = Value::scalar(r.p, mr);
     if (outs.size() > 2u) {
-        Value st = Value::structure(mr);
-        st.field("OddsRatio") = Value::scalar(r.odds_ratio, mr);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "OddsRatio") = Value::scalar(r.odds_ratio, mr);
         Value ci = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
         ci.doubleDataMut()[0] = r.ci_lo;
         ci.doubleDataMut()[1] = r.ci_hi;
-        st.field("ConfidenceInterval") = keel::move(ci);
+        structs::fieldMut(st, "ConfidenceInterval") = keel::move(ci);
         outs[2] = keel::move(st);
     }
 }

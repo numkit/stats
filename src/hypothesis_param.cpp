@@ -8,6 +8,7 @@
 #include <numkit/value/arg_parser.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -369,10 +370,10 @@ void ttest(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> 
     if (outs.size() > 1u) outs[1] = keel::move(pOut);
     if (outs.size() > 2u) outs[2] = keel::move(ciOut);
     if (outs.size() > 3u) {
-        Value st = Value::structure(mr);
-        st.field("tstat") = keel::move(tOut);
-        st.field("df") = keel::move(dfOut);
-        st.field("sd") = keel::move(sdOut);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "tstat") = keel::move(tOut);
+        structs::fieldMut(st, "df") = keel::move(dfOut);
+        structs::fieldMut(st, "sd") = keel::move(sdOut);
         outs[3] = keel::move(st);
     }
 }
@@ -424,10 +425,10 @@ void ttest2(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     if (outs.size() > 1u) outs[1] = keel::move(pOut);
     if (outs.size() > 2u) outs[2] = keel::move(ciOut);
     if (outs.size() > 3u) {
-        Value st = Value::structure(mr);
-        st.field("tstat") = keel::move(tOut);
-        st.field("df") = keel::move(dfOut);
-        st.field("sd") = keel::move(sdOut);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "tstat") = keel::move(tOut);
+        structs::fieldMut(st, "df") = keel::move(dfOut);
+        structs::fieldMut(st, "sd") = keel::move(sdOut);
         outs[3] = keel::move(st);
     }
 }
@@ -524,9 +525,9 @@ void vartest(const Value &x, const Value &v, keel::ArrayRef<Value> opts,
     if (outs.size() > 1u) outs[1] = keel::move(pOut);
     if (outs.size() > 2u) outs[2] = keel::move(ciOut);
     if (outs.size() > 3u) {
-        Value st = Value::structure(mr);
-        st.field("chisqstat") = keel::move(chiOut);
-        st.field("df") = keel::move(dfOut);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "chisqstat") = keel::move(chiOut);
+        structs::fieldMut(st, "df") = keel::move(dfOut);
         outs[3] = keel::move(st);
     }
 }
@@ -576,10 +577,10 @@ void vartest2(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     if (outs.size() > 1u) outs[1] = keel::move(pOut);
     if (outs.size() > 2u) outs[2] = keel::move(ciOut);
     if (outs.size() > 3u) {
-        Value st = Value::structure(mr);
-        st.field("fstat") = keel::move(fOut);
-        st.field("df1") = keel::move(df1Out);
-        st.field("df2") = keel::move(df2Out);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "fstat") = keel::move(fOut);
+        structs::fieldMut(st, "df1") = keel::move(df1Out);
+        structs::fieldMut(st, "df2") = keel::move(df2Out);
         outs[3] = keel::move(st);
     }
 }

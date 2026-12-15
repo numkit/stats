@@ -12,6 +12,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 #include <stem/interp.h>
 #include <stem/stats.h>
 
@@ -37,15 +38,15 @@ struct PPView {
 
 [[nodiscard]] PPView readPP(const Value &pp, const char *fn)
 {
-    if (!pp.isStruct() || !pp.hasField("form") || pp.field("form").toString() != "pp") {
+    if (!pp.isStruct() || !structs::hasField(pp, "form") || structs::field(pp, "form").toString() != "pp") {
         throw Error("only pp form supported", 0, 0, fn, "", "numkit:fn:form");
     }
     PPView v;
-    v.breaks = pp.field("breaks");
-    v.coefs = pp.field("coefs");
-    v.L = keel::as<keel::usize>(pp.field("pieces").toScalar());
-    v.K = keel::as<keel::usize>(pp.field("order").toScalar());
-    v.d = keel::as<keel::usize>(pp.field("dim").toScalar());
+    v.breaks = structs::field(pp, "breaks");
+    v.coefs = structs::field(pp, "coefs");
+    v.L = keel::as<keel::usize>(structs::field(pp, "pieces").toScalar());
+    v.K = keel::as<keel::usize>(structs::field(pp, "order").toScalar());
+    v.d = keel::as<keel::usize>(structs::field(pp, "dim").toScalar());
     return v;
 }
 
@@ -83,16 +84,16 @@ struct PPView {
     }
     const char c0 = p.as_ref()[0];
     switch (c0) {
-    case 'f': return copyFieldValue(f.field("form"), mr);
-    case 'b': return copyFieldValue(f.field("breaks"), mr);
-    case 'c': return copyFieldValue(f.field("coefs"), mr);
+    case 'f': return copyFieldValue(structs::field(f, "form"), mr);
+    case 'b': return copyFieldValue(structs::field(f, "breaks"), mr);
+    case 'c': return copyFieldValue(structs::field(f, "coefs"), mr);
     case 'p':
-    case 'l': return copyFieldValue(f.field("pieces"), mr);
+    case 'l': return copyFieldValue(structs::field(f, "pieces"), mr);
     case 'o':
-    case 'k': return copyFieldValue(f.field("order"), mr);
-    case 'd': return copyFieldValue(f.field("dim"), mr);
+    case 'k': return copyFieldValue(structs::field(f, "order"), mr);
+    case 'd': return copyFieldValue(structs::field(f, "dim"), mr);
     case 'i': {
-        const Value &br = f.field("breaks");
+        const Value &br = structs::field(f, "breaks");
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         if (br.isCell()) {
             const keel::usize d = br.numel();
@@ -136,17 +137,17 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel::Al
 {
     const Value *ppPtr = &f;
     const Value *xqPtr = &x;
-    if (!(f.isStruct() && f.hasField("form")) && (x.isStruct() && x.hasField("form"))) {
+    if (!(f.isStruct() && structs::hasField(f, "form")) && (x.isStruct() && structs::hasField(x, "form"))) {
         ppPtr = &x;
         xqPtr = &f;
     }
-    if (!ppPtr->isStruct() || !ppPtr->hasField("form") || ppPtr->field("form").toString() != "pp") {
+    if (!ppPtr->isStruct() || !structs::hasField(*ppPtr, "form") || structs::field(*ppPtr, "form").toString() != "pp") {
         throw Error("fnval: only pp form supported in this release",
                     0, 0, "fnval", "", "numkit:fnval:form");
     }
     const bool leftLimit = parseLeftLimit(opts);
-    const Value &breaks = ppPtr->field("breaks");
-    const Value &coefs = ppPtr->field("coefs");
+    const Value &breaks = structs::field(*ppPtr, "breaks");
+    const Value &coefs = structs::field(*ppPtr, "coefs");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
 
     if (breaks.isCell()) {
@@ -156,8 +157,8 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel::Al
         }
         const Value &b1 = cells::at(breaks, 0);
         const Value &b2 = cells::at(breaks, 1);
-        const Value &piecesV = ppPtr->field("pieces");
-        const Value &orderV = ppPtr->field("order");
+        const Value &piecesV = structs::field(*ppPtr, "pieces");
+        const Value &orderV = structs::field(*ppPtr, "order");
         const keel::ArrayRef<keel::f64> pv = piecesV.viewDouble(scratch);
         const keel::ArrayRef<keel::f64> ov = orderV.viewDouble(scratch);
         const keel::usize l1 = keel::as<keel::usize>(pv[0]);
@@ -210,9 +211,9 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel::Al
         return out;
     }
 
-    const keel::usize l = keel::as<keel::usize>(ppPtr->field("pieces").toScalar());
-    const keel::usize k = keel::as<keel::usize>(ppPtr->field("order").toScalar());
-    const keel::usize d = keel::as<keel::usize>(ppPtr->field("dim").toScalar());
+    const keel::usize l = keel::as<keel::usize>(structs::field(*ppPtr, "pieces").toScalar());
+    const keel::usize k = keel::as<keel::usize>(structs::field(*ppPtr, "order").toScalar());
+    const keel::usize d = keel::as<keel::usize>(structs::field(*ppPtr, "dim").toScalar());
     const keel::usize cR = coefs.dims().rows();
     if (cR != d * l || coefs.dims().cols() != k || breaks.numel() != l + 1u) {
         throw Error("fnval: pp struct fields are inconsistent",
@@ -236,11 +237,11 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel::Al
 
 Value fnder(const Value &f, const Value &dorder, keel::Allocator *mr)
 {
-    if (!f.isStruct() || !f.hasField("form") || f.field("form").toString() != "pp") {
+    if (!f.isStruct() || !structs::hasField(f, "form") || structs::field(f, "form").toString() != "pp") {
         throw Error("fnder/fnint: only pp form supported",
                     0, 0, "fnder", "", "numkit:fn:form");
     }
-    const Value &breaks = f.field("breaks");
+    const Value &breaks = structs::field(f, "breaks");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
 
     if (breaks.isCell()) {
@@ -265,8 +266,8 @@ Value fnder(const Value &f, const Value &dorder, keel::Allocator *mr)
         if (d1 < 0 || d2 < 0) {
             throw Error("fnder: order must be >= 0", 0, 0, "fnder", "", "numkit:fnder:order");
         }
-        const keel::ArrayRef<keel::f64> pv = f.field("pieces").viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> ov = f.field("order").viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> pv = structs::field(f, "pieces").viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> ov = structs::field(f, "order").viewDouble(scratch);
         const keel::usize l1 = keel::as<keel::usize>(pv[0]);
         const keel::usize l2 = keel::as<keel::usize>(pv[1]);
         const keel::usize k1 = keel::as<keel::usize>(ov[0]);
@@ -275,7 +276,7 @@ Value fnder(const Value &f, const Value &dorder, keel::Allocator *mr)
         const keel::usize nk2 = stem::interp::pp_deriv_order(k2, d2);
         keel::Array<keel::f64> outCoefs(l1 * nk1 * l2 * nk2, 0.0, scratch.allocator());
         keel::discard(stem::interp::pp_deriv_2d(
-            f.field("coefs").viewDouble(scratch), l1, k1, l2, k2, d1, d2, outCoefs.as_mut_ref()));
+            structs::field(f, "coefs").viewDouble(scratch), l1, k1, l2, k2, d1, d2, outCoefs.as_mut_ref()));
         return detail::buildPp2D(cells::at(breaks, 0), cells::at(breaks, 1),
                                  outCoefs.as_ref(), l1, nk1, l2, nk2, mr);
     }
@@ -331,7 +332,7 @@ Value fnint(const Value &f, const Value &val, keel::Allocator *mr)
 void fnbrk(const Value &f, const Value &part, keel::ArrayRef<Value> opts,
            keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    if (!f.isStruct() || !f.hasField("form")) {
+    if (!f.isStruct() || !structs::hasField(f, "form")) {
         throw Error("fnbrk: input must be a spline struct",
                     0, 0, "fnbrk", "", "numkit:fnbrk:struct");
     }
@@ -348,7 +349,7 @@ void fnbrk(const Value &f, const Value &part, keel::ArrayRef<Value> opts,
     }
 
     if (!part.isText()) {
-        if (!part.isNumeric() || !opts.empty() || f.field("breaks").isCell()) {
+        if (!part.isNumeric() || !opts.empty() || structs::field(f, "breaks").isCell()) {
             throw Error("fnbrk: unsupported piece/interval selection",
                         0, 0, "fnbrk", "", "numkit:fnbrk:part");
         }

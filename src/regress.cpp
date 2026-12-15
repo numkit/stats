@@ -186,24 +186,24 @@ void robustfit(const Value &x, const Value &y, const Value &wfunVal, const Value
     const auto &rf = fitRes.value();
     outs[0] = bufToCol(rf.beta.as_ref(), mr);
     if (outs.size() > 1u) {
-        Value st = Value::structure(mr);
-        st.field("ols_s") = Value::scalar(rf.ols_s, mr);
-        st.field("robust_s") = Value::scalar(rf.robust_s, mr);
-        st.field("mad_s") = Value::scalar(rf.mad_s, mr);
-        st.field("s") = Value::scalar(rf.s, mr);
-        st.field("resid") = bufToCol(rf.resid.as_ref(), mr);
-        st.field("rstud") = bufToCol(rf.rstud.as_ref(), mr);
-        st.field("se") = bufToCol(rf.se.as_ref(), mr);
-        st.field("covb") = bufToMat(rf.covb.as_ref(), p, p, mr);
-        st.field("coeffcorr") = bufToMat(rf.coeffcorr.as_ref(), p, p, mr);
-        st.field("t") = bufToCol(rf.t.as_ref(), mr);
-        st.field("p") = bufToCol(rf.p.as_ref(), mr);
-        st.field("w") = bufToCol(rf.w.as_ref(), mr);
-        st.field("Qy") = bufToCol(rf.qy.as_ref(), mr);
-        st.field("R") = bufToMat(rf.r_mat.as_ref(), p, p, mr);
-        st.field("dfe") = Value::scalar(rf.dfe, mr);
-        st.field("h") = bufToCol(rf.h.as_ref(), mr);
-        st.field("Rtol") = Value::scalar(rf.rtol, mr);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "ols_s") = Value::scalar(rf.ols_s, mr);
+        structs::fieldMut(st, "robust_s") = Value::scalar(rf.robust_s, mr);
+        structs::fieldMut(st, "mad_s") = Value::scalar(rf.mad_s, mr);
+        structs::fieldMut(st, "s") = Value::scalar(rf.s, mr);
+        structs::fieldMut(st, "resid") = bufToCol(rf.resid.as_ref(), mr);
+        structs::fieldMut(st, "rstud") = bufToCol(rf.rstud.as_ref(), mr);
+        structs::fieldMut(st, "se") = bufToCol(rf.se.as_ref(), mr);
+        structs::fieldMut(st, "covb") = bufToMat(rf.covb.as_ref(), p, p, mr);
+        structs::fieldMut(st, "coeffcorr") = bufToMat(rf.coeffcorr.as_ref(), p, p, mr);
+        structs::fieldMut(st, "t") = bufToCol(rf.t.as_ref(), mr);
+        structs::fieldMut(st, "p") = bufToCol(rf.p.as_ref(), mr);
+        structs::fieldMut(st, "w") = bufToCol(rf.w.as_ref(), mr);
+        structs::fieldMut(st, "Qy") = bufToCol(rf.qy.as_ref(), mr);
+        structs::fieldMut(st, "R") = bufToMat(rf.r_mat.as_ref(), p, p, mr);
+        structs::fieldMut(st, "dfe") = Value::scalar(rf.dfe, mr);
+        structs::fieldMut(st, "h") = bufToCol(rf.h.as_ref(), mr);
+        structs::fieldMut(st, "Rtol") = Value::scalar(rf.rtol, mr);
         outs[1] = keel::move(st);
     }
 }
@@ -409,45 +409,45 @@ Value fitlm(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     if (!res) throw Error(keel::format("fitlm: {}", keel::error_message(res.error())), 0, 0, "fitlm", "", "numkit:fitlm:singular");
     const auto &f = res.value();
 
-    Value coefs = Value::structure(mr);
-    coefs.field("Estimate") = bufToCol(f.beta.as_ref(), mr);
-    coefs.field("SE") = bufToCol(f.se.as_ref(), mr);
-    coefs.field("tStat") = bufToCol(f.tstat.as_ref(), mr);
-    coefs.field("pValue") = bufToCol(f.pval.as_ref(), mr);
-    Value rsq = Value::structure(mr);
-    rsq.field("Ordinary") = Value::scalar(f.r2_ord, mr);
-    rsq.field("Adjusted") = Value::scalar(f.r2_adj, mr);
-    Value resStruct = Value::structure(mr);
-    resStruct.field("Raw") = bufToCol(f.resid.as_ref(), mr);
+    Value coefs = structs::create(mr);
+    structs::fieldMut(coefs, "Estimate") = bufToCol(f.beta.as_ref(), mr);
+    structs::fieldMut(coefs, "SE") = bufToCol(f.se.as_ref(), mr);
+    structs::fieldMut(coefs, "tStat") = bufToCol(f.tstat.as_ref(), mr);
+    structs::fieldMut(coefs, "pValue") = bufToCol(f.pval.as_ref(), mr);
+    Value rsq = structs::create(mr);
+    structs::fieldMut(rsq, "Ordinary") = Value::scalar(f.r2_ord, mr);
+    structs::fieldMut(rsq, "Adjusted") = Value::scalar(f.r2_adj, mr);
+    Value resStruct = structs::create(mr);
+    structs::fieldMut(resStruct, "Raw") = bufToCol(f.resid.as_ref(), mr);
     Value pNamesCell = cells::create(1u, p, mr);
     keel::Array<keel::usize> pIdx(p, scratch.allocator());
     keel::iota(pIdx.as_mut_ref(), keel::usize{0});
     keel::for_each(pIdx.as_ref(), [&](keel::usize j) { cells::atMut(pNamesCell, j) = Value::fromString(predNames[j], mr); });
 
-    Value mdl = Value::structure(mr);
-    mdl.field("Coefficients") = keel::move(coefs);
-    mdl.field("Rsquared") = keel::move(rsq);
-    mdl.field("Fitted") = bufToCol(f.fitted.as_ref(), mr);
-    mdl.field("Residuals") = keel::move(resStruct);
-    mdl.field("MSE") = Value::scalar(f.mse, mr);
-    mdl.field("RMSE") = Value::scalar(keel::sqrt(keel::max(0.0, f.mse)), mr);
-    mdl.field("DFE") = Value::scalar(f.dfe, mr);
-    mdl.field("NumObservations") = Value::scalar(keel::as<keel::f64>(n), mr);
-    mdl.field("PredictorNames") = keel::move(pNamesCell);
+    Value mdl = structs::create(mr);
+    structs::fieldMut(mdl, "Coefficients") = keel::move(coefs);
+    structs::fieldMut(mdl, "Rsquared") = keel::move(rsq);
+    structs::fieldMut(mdl, "Fitted") = bufToCol(f.fitted.as_ref(), mr);
+    structs::fieldMut(mdl, "Residuals") = keel::move(resStruct);
+    structs::fieldMut(mdl, "MSE") = Value::scalar(f.mse, mr);
+    structs::fieldMut(mdl, "RMSE") = Value::scalar(keel::sqrt(keel::max(0.0, f.mse)), mr);
+    structs::fieldMut(mdl, "DFE") = Value::scalar(f.dfe, mr);
+    structs::fieldMut(mdl, "NumObservations") = Value::scalar(keel::as<keel::f64>(n), mr);
+    structs::fieldMut(mdl, "PredictorNames") = keel::move(pNamesCell);
     return mdl;
 }
 
 Value predict(const Value &mdl, const Value &xnew, const Value & /*opt3*/, const Value & /*opt4*/,
               const Value & /*opt5*/, const Value & /*opt6*/, keel::Allocator *mr)
 {
-    if (!mdl.isStruct() || !mdl.hasField("Coefficients"))
+    if (!mdl.isStruct() || !structs::hasField(mdl, "Coefficients"))
         throw Error("predict: first argument must be a fitted model", 0, 0, "predict", "", "numkit:predict:invalidModel");
-    const Value &coefs = mdl.field("Coefficients");
-    if (!coefs.isStruct() || !coefs.hasField("Estimate") || !coefs.field("Estimate").isNumeric())
+    const Value &coefs = structs::field(mdl, "Coefficients");
+    if (!coefs.isStruct() || !structs::hasField(coefs, "Estimate") || !structs::field(coefs, "Estimate").isNumeric())
         throw Error("predict: invalid model Coefficients", 0, 0, "predict", "", "numkit:predict:invalidModel");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto bv = coefs.field("Estimate").viewDouble(scratch);
+    const auto bv = structs::field(coefs, "Estimate").viewDouble(scratch);
     const keel::usize k = bv.size(), p = (k > 0u) ? (k - 1u) : 0u;
     const keel::f64 b0 = (k > 0u) ? bv[0] : 0.0;
 
@@ -455,7 +455,7 @@ Value predict(const Value &mdl, const Value &xnew, const Value & /*opt3*/, const
         const keel::usize m = tp->nrows;
         Value ypred = Value::matrix(m, 1u, ValueType::DOUBLE, mr);
         keel::fill_n(ypred.doubleDataMut(), m, b0);
-        const Value *pNames = mdl.hasField("PredictorNames") ? &mdl.field("PredictorNames") : nullptr;
+        const Value *pNames = structs::hasField(mdl, "PredictorNames") ? &structs::field(mdl, "PredictorNames") : nullptr;
         keel::Array<keel::usize> jIdx(p, scratch.allocator()), rIdx(m, scratch.allocator());
         keel::iota(jIdx.as_mut_ref(), keel::usize{0});
         keel::iota(rIdx.as_mut_ref(), keel::usize{0});

@@ -18,6 +18,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/struct_ops.hpp>
 #include <stem/stats.h>
 
 namespace numkit::stats {
@@ -175,8 +176,8 @@ Value copulaEvalCommon(bool isPdf, const Value &family, const Value &u, const Va
 void parseMvncdfOptionsStruct(const Value &opts, keel::usize &maxFunEvals, keel::f64 &tolFun)
 {
     if (!opts.isStruct()) return;
-    const auto &fields = opts.structFields();
-    keel::for_each(opts.fieldNamesInOrder(), [&](const auto &fname) {
+    const auto &fields = structs::fields(opts);
+    keel::for_each(structs::fieldNamesInOrder(opts), [&](const auto &fname) {
         keel::String k = keel::String::from(fname.as_ref());
         k.to_ascii_lower_in_place();
         const Value *fv = fields.get(fname);

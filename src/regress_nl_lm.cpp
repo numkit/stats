@@ -9,6 +9,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/fn_handle.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -123,11 +124,11 @@ void nlinfit(const Value &x, const Value &y, const Value &modelfun, const Value 
     Value optsStruct;
     auto readStatset = [&](const Value &st) {
         if (!st.isStruct()) return;
-        if (const Value *v = st.tryFieldIgnoreCase("MaxIter"); v && !v->isEmpty())
+        if (const Value *v = structs::tryFieldIgnoreCase(st, "MaxIter"); v && !v->isEmpty())
             maxIter = argcheck::expectedInteger(argcheck::expectedReal(*v, 5, "MaxIter", "nlinfit"), 5, "MaxIter", "nlinfit");
-        if (const Value *v = st.tryFieldIgnoreCase("TolFun"); v && !v->isEmpty())
+        if (const Value *v = structs::tryFieldIgnoreCase(st, "TolFun"); v && !v->isEmpty())
             tolFun = argcheck::expectedReal(*v, 5, "TolFun", "nlinfit");
-        if (const Value *v = st.tryFieldIgnoreCase("TolX"); v && !v->isEmpty())
+        if (const Value *v = structs::tryFieldIgnoreCase(st, "TolX"); v && !v->isEmpty())
             tolX = argcheck::expectedReal(*v, 5, "TolX", "nlinfit");
     };
     if (!opts.empty() && (opts[0].isEmpty() || opts[0].isStruct())) {

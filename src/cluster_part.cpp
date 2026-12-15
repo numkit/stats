@@ -19,6 +19,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include "stats_internal.hpp"
 
@@ -196,18 +197,18 @@ Value evalclusters(const Value &x, const Value &clust, const Value &criterion,
         }
     });
 
-    Value eva = Value::structure(mr);
-    eva.field("NumObservations") = Value::scalar(keel::as<keel::f64>(n), mr);
-    eva.field("InspectedK") = keel::move(inspectedK);
-    eva.field("CriterionValues") = keel::move(critVals);
-    eva.field("OptimalK") = Value::scalar(
+    Value eva = structs::create(mr);
+    structs::fieldMut(eva, "NumObservations") = Value::scalar(keel::as<keel::f64>(n), mr);
+    structs::fieldMut(eva, "InspectedK") = keel::move(inspectedK);
+    structs::fieldMut(eva, "CriterionValues") = keel::move(critVals);
+    structs::fieldMut(eva, "OptimalK") = Value::scalar(
         found ? keel::as<keel::f64>(klist[bestIdx]) : keel::Limits<keel::f64>::quiet_nan(), mr);
-    eva.field("OptimalIndex") = Value::scalar(
+    structs::fieldMut(eva, "OptimalIndex") = Value::scalar(
         found ? keel::as<keel::f64>(bestIdx + 1u) : keel::Limits<keel::f64>::quiet_nan(), mr);
-    eva.field("OptimalY") = found ? solutions[bestIdx] : Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
-    eva.field("CriterionName") = Value::fromString(
+    structs::fieldMut(eva, "OptimalY") = found ? solutions[bestIdx] : Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+    structs::fieldMut(eva, "CriterionName") = Value::fromString(
         isCH ? "CalinskiHarabasz" : (isDB ? "DaviesBouldin" : "Silhouette"), mr);
-    eva.field("ClusteringFunction") = Value::fromString(clustName, mr);
+    structs::fieldMut(eva, "ClusteringFunction") = Value::fromString(clustName, mr);
     return eva;
 }
 
@@ -348,13 +349,13 @@ void kmedoids(const Value &x, const Value &kVal, keel::ArrayRef<Value> opts,
     }
     if (outs.size() > 4u) outs[4] = numkit::fromIndices0Based(Dims(ku, 1u), bestMed.as_ref(), mr);
     if (outs.size() > 5u) {
-        Value info = Value::structure(mr);
-        info.field("algorithm") = Value::fromString(algorithm, mr);
-        info.field("start") = Value::fromString(
+        Value info = structs::create(mr);
+        structs::fieldMut(info, "algorithm") = Value::fromString(algorithm, mr);
+        structs::fieldMut(info, "start") = Value::fromString(
             explicitStart ? "explicit" : (startVal.isText() ? startVal.asStringRef() : "plus"), mr);
-        info.field("distance") = Value::fromString(metricName, mr);
-        info.field("iterations") = Value::scalar(keel::as<keel::f64>(bestIters), mr);
-        info.field("bestReplicate") = Value::scalar(keel::as<keel::f64>(bestRep), mr);
+        structs::fieldMut(info, "distance") = Value::fromString(metricName, mr);
+        structs::fieldMut(info, "iterations") = Value::scalar(keel::as<keel::f64>(bestIters), mr);
+        structs::fieldMut(info, "bestReplicate") = Value::scalar(keel::as<keel::f64>(bestRep), mr);
         outs[5] = keel::move(info);
     }
 }

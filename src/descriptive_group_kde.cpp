@@ -22,6 +22,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -71,14 +72,14 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
     const bool isSingle = (v.type() == ValueType::SINGLE || v.type() == ValueType::COMPLEX_SINGLE);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto st = stem::stats::datastats_1d(v.viewDouble(scratch), scratch.allocator());
-    Value s = Value::structure(mr);
-    s.field("num") = Value::scalar(keel::as<keel::f64>(st.count), mr);
-    s.field("max") = datastatsMetricValue(st.max_val, isSingle, mr);
-    s.field("min") = datastatsMetricValue(st.min_val, isSingle, mr);
-    s.field("mean") = datastatsMetricValue(st.mean_val, isSingle, mr);
-    s.field("median") = datastatsMetricValue(st.median_val, isSingle, mr);
-    s.field("range") = datastatsMetricValue(st.range_val, isSingle, mr);
-    s.field("std") = datastatsMetricValue(st.std_val, isSingle, mr);
+    Value s = structs::create(mr);
+    structs::fieldMut(s, "num") = Value::scalar(keel::as<keel::f64>(st.count), mr);
+    structs::fieldMut(s, "max") = datastatsMetricValue(st.max_val, isSingle, mr);
+    structs::fieldMut(s, "min") = datastatsMetricValue(st.min_val, isSingle, mr);
+    structs::fieldMut(s, "mean") = datastatsMetricValue(st.mean_val, isSingle, mr);
+    structs::fieldMut(s, "median") = datastatsMetricValue(st.median_val, isSingle, mr);
+    structs::fieldMut(s, "range") = datastatsMetricValue(st.range_val, isSingle, mr);
+    structs::fieldMut(s, "std") = datastatsMetricValue(st.std_val, isSingle, mr);
     return s;
 }
 

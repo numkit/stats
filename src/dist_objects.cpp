@@ -16,6 +16,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 #include <stem/stats.h>
 
 #include "stats_internal.hpp"
@@ -373,7 +374,7 @@ inline const Value *distFieldPtr(const Value &v, keel::StringRef name) noexcept
         return st ? st->props.get(name) : nullptr;
     }
     if (v.isStruct()) {
-        return v.hasField(name) ? &v.field(name) : nullptr;
+        return structs::hasField(v, name) ? &structs::field(v, name) : nullptr;
     }
     return nullptr;
 }
@@ -579,18 +580,18 @@ Value makedist(const Value &distname, keel::ArrayRef<Value> opts, keel::Allocato
         }
     }
 
-    Value pd = Value::structure(mr);
-    pd.setFieldAll("DistributionName", Value::fromString(rawName.as_ref(), mr));
-    pd.setFieldAll("__nparams", Value::scalar(keel::as<keel::f64>(spec->nparams), mr));
-    pd.setFieldAll("p1", Value::scalar(p1, mr));
-    pd.setFieldAll("p2", Value::scalar(p2, mr));
-    pd.setFieldAll("p3", Value::scalar(p3, mr));
-    pd.setFieldAll(spec->n1, Value::scalar(p1, mr));
-    if (spec->nparams >= 2) pd.setFieldAll(spec->n2, Value::scalar(p2, mr));
-    if (spec->nparams >= 3) pd.setFieldAll(spec->n3, Value::scalar(p3, mr));
-    pd.setFieldAll("IsTruncated", Value::logicalScalar(false, mr));
-    pd.setFieldAll("TruncLower", Value::scalar(-keel::Limits<keel::f64>::infinity(), mr));
-    pd.setFieldAll("TruncUpper", Value::scalar(keel::Limits<keel::f64>::infinity(), mr));
+    Value pd = structs::create(mr);
+    structs::setFieldAll(pd, "DistributionName", Value::fromString(rawName.as_ref(), mr));
+    structs::setFieldAll(pd, "__nparams", Value::scalar(keel::as<keel::f64>(spec->nparams), mr));
+    structs::setFieldAll(pd, "p1", Value::scalar(p1, mr));
+    structs::setFieldAll(pd, "p2", Value::scalar(p2, mr));
+    structs::setFieldAll(pd, "p3", Value::scalar(p3, mr));
+    structs::setFieldAll(pd, spec->n1, Value::scalar(p1, mr));
+    if (spec->nparams >= 2) structs::setFieldAll(pd, spec->n2, Value::scalar(p2, mr));
+    if (spec->nparams >= 3) structs::setFieldAll(pd, spec->n3, Value::scalar(p3, mr));
+    structs::setFieldAll(pd, "IsTruncated", Value::logicalScalar(false, mr));
+    structs::setFieldAll(pd, "TruncLower", Value::scalar(-keel::Limits<keel::f64>::infinity(), mr));
+    structs::setFieldAll(pd, "TruncUpper", Value::scalar(keel::Limits<keel::f64>::infinity(), mr));
     return pd;
 }
 
@@ -615,9 +616,9 @@ Value truncate(const Value &pd, const Value &lower, const Value &upper, keel::Al
         return objects::create(objects::classNameRef(pd), keel::move(st), false, alloc);
     }
     Value out = pd;
-    out.setFieldAll("IsTruncated", Value::logicalScalar(true, mr));
-    out.setFieldAll("TruncLower", Value::scalar(lo, mr));
-    out.setFieldAll("TruncUpper", Value::scalar(hi, mr));
+    structs::setFieldAll(out, "IsTruncated", Value::logicalScalar(true, mr));
+    structs::setFieldAll(out, "TruncLower", Value::scalar(lo, mr));
+    structs::setFieldAll(out, "TruncUpper", Value::scalar(hi, mr));
     return out;
 }
 

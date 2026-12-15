@@ -19,6 +19,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include "stats_internal.hpp"
 
@@ -54,21 +55,21 @@ Value buildCvPartitionStruct(keel::StringRef typeLower, keel::usize nObs,
     keel::Array<keel::f64> tsDbl(numTestSets, 0.0, sa);
     keel::transform(testSizes, [](keel::usize s) { return keel::as<keel::f64>(s); }, tsDbl);
 
-    Value c = Value::structure(mr);
-    c.field("Type") = Value::fromString(typeLower, mr);
-    c.field("NumObservations") = Value::scalar(keel::as<keel::f64>(nObs), mr);
-    c.field("NumTestSets") = Value::scalar(keel::as<keel::f64>(numTestSets), mr);
-    c.field("TrainSize") = numkit::fromBufferDouble(Dims(1u, numTestSets), trDbl.as_ref(), mr);
-    c.field("TestSize") = numkit::fromBufferDouble(Dims(1u, numTestSets), tsDbl.as_ref(), mr);
-    c.field("ImplFoldId_") = numkit::fromBufferDouble(Dims(nObs, 1u), foldDbl.as_ref(), mr);
-    c.field("IsStratified_") = Value::logicalScalar(stratified, mr);
+    Value c = structs::create(mr);
+    structs::fieldMut(c, "Type") = Value::fromString(typeLower, mr);
+    structs::fieldMut(c, "NumObservations") = Value::scalar(keel::as<keel::f64>(nObs), mr);
+    structs::fieldMut(c, "NumTestSets") = Value::scalar(keel::as<keel::f64>(numTestSets), mr);
+    structs::fieldMut(c, "TrainSize") = numkit::fromBufferDouble(Dims(1u, numTestSets), trDbl.as_ref(), mr);
+    structs::fieldMut(c, "TestSize") = numkit::fromBufferDouble(Dims(1u, numTestSets), tsDbl.as_ref(), mr);
+    structs::fieldMut(c, "ImplFoldId_") = numkit::fromBufferDouble(Dims(nObs, 1u), foldDbl.as_ref(), mr);
+    structs::fieldMut(c, "IsStratified_") = Value::logicalScalar(stratified, mr);
     return c;
 }
 
 Value cvPartitionMaskImpl(const Value &c, bool isTest, const Value &kVal,
                           keel::StringRef fnName, keel::Allocator *mr)
 {
-    if (!c.isStruct() || !c.hasField("ImplFoldId_") || !c.hasField("Type")) {
+    if (!c.isStruct() || !structs::hasField(c, "ImplFoldId_") || !structs::hasField(c, "Type")) {
         throw Error(keel::format("{}: first argument must be a cvpartition object", fnName),
                     0, 0, fnName, "", keel::format("numkit:{}:invalidPartition", fnName));
     }
@@ -77,15 +78,15 @@ Value cvPartitionMaskImpl(const Value &c, bool isTest, const Value &kVal,
         : argcheck::expectedInteger(
               argcheck::expectedReal(kVal, 2, "i", fnName), 2, "i", fnName);
 
-    const Value &foldVal = c.field("ImplFoldId_");
+    const Value &foldVal = structs::field(c, "ImplFoldId_");
     const keel::usize nObs = foldVal.numel();
-    const keel::usize numTestSets = keel::as<keel::usize>(c.field("NumTestSets").toScalar());
+    const keel::usize numTestSets = keel::as<keel::usize>(structs::field(c, "NumTestSets").toScalar());
     if (foldIdx < 1 || keel::as<keel::usize>(foldIdx) > numTestSets) {
         throw Error(keel::format("{}: fold index {} out of range [1, {}]", fnName, foldIdx, numTestSets),
                     0, 0, fnName, "", keel::format("numkit:{}:badFoldIndex", fnName));
     }
 
-    const keel::String type = c.field("Type").toString();
+    const keel::String type = structs::field(c, "Type").toString();
     const stem::stats::CvPartitionKind kind = parseCvKind(
         type.as_ref(), fnName, keel::format("numkit:{}:invalidPartition", fnName));
 
@@ -317,17 +318,17 @@ Value test(const Value &c, const Value &k, keel::Allocator *mr)
 
 Value repartition(const Value &c, sys::RngContext *rng, keel::Allocator *mr)
 {
-    if (!c.isStruct() || !c.hasField("ImplFoldId_") || !c.hasField("Type")) {
+    if (!c.isStruct() || !structs::hasField(c, "ImplFoldId_") || !structs::hasField(c, "Type")) {
         throw Error("repartition: argument must be a cvpartition object",
                     0, 0, "repartition", "", "numkit:repartition:invalidPartition");
     }
-    const keel::String type = c.field("Type").toString();
+    const keel::String type = structs::field(c, "Type").toString();
     const stem::stats::CvPartitionKind kind = parseCvKind(
         type.as_ref(), "repartition", "numkit:repartition:invalidPartition");
-    const Value &oldFold = c.field("ImplFoldId_");
+    const Value &oldFold = structs::field(c, "ImplFoldId_");
     const keel::usize nObs = oldFold.numel();
-    const keel::usize numTestSets = keel::as<keel::usize>(c.field("NumTestSets").toScalar());
-    const bool stratified = c.hasField("IsStratified_") && c.field("IsStratified_").toBool();
+    const keel::usize numTestSets = keel::as<keel::usize>(structs::field(c, "NumTestSets").toScalar());
+    const bool stratified = structs::hasField(c, "IsStratified_") && structs::field(c, "IsStratified_").toBool();
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Allocator *sa = scratch.allocator();
@@ -345,8 +346,8 @@ Value repartition(const Value &c, sys::RngContext *rng, keel::Allocator *mr)
     keel::transform(newIds.as_ref(), [](keel::i32 id) {
         return keel::as<keel::f64>(id);
     }, foldDbl);
-    out.field("ImplFoldId_") = numkit::fromBufferDouble(Dims(nObs, 1u), foldDbl.as_ref(), mr);
-    out.field("IsStratified_") = Value::logicalScalar(stratified, mr);
+    structs::fieldMut(out, "ImplFoldId_") = numkit::fromBufferDouble(Dims(nObs, 1u), foldDbl.as_ref(), mr);
+    structs::fieldMut(out, "IsStratified_") = Value::logicalScalar(stratified, mr);
     return out;
 }
 

@@ -15,6 +15,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -22,8 +23,8 @@ namespace {
 void readOptionalScalar(const Value &st, keel::StringRef fieldA, keel::StringRef fieldB,
                         keel::f64 &dst)
 {
-    const Value *v = st.tryFieldIgnoreCase(fieldA);
-    if (!v && !fieldB.empty()) v = st.tryFieldIgnoreCase(fieldB);
+    const Value *v = structs::tryFieldIgnoreCase(st, fieldA);
+    if (!v && !fieldB.empty()) v = structs::tryFieldIgnoreCase(st, fieldB);
     if (v && !v->isEmpty() && v->isNumeric()) {
         const keel::f64 d = v->toScalar();
         if (!keel::is_nan(d)) dst = d;
@@ -33,8 +34,8 @@ void readOptionalScalar(const Value &st, keel::StringRef fieldA, keel::StringRef
 void readOptionalInt(const Value &st, keel::StringRef fieldA, keel::StringRef fieldB,
                      keel::i32 &dst)
 {
-    const Value *v = st.tryFieldIgnoreCase(fieldA);
-    if (!v && !fieldB.empty()) v = st.tryFieldIgnoreCase(fieldB);
+    const Value *v = structs::tryFieldIgnoreCase(st, fieldA);
+    if (!v && !fieldB.empty()) v = structs::tryFieldIgnoreCase(st, fieldB);
     if (v && !v->isEmpty() && v->isNumeric()) {
         const keel::f64 d = v->toScalar();
         if (!keel::is_nan(d)) dst = keel::as<keel::i32>(d);

@@ -11,6 +11,7 @@
 #include <numkit/value/subscripts.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -325,13 +326,13 @@ void anova1(const Value &y, const Value &group, const Value & /*displayopt*/, co
         outs[1] = keel::move(tbl);
     }
     if (outs.size() > 2u) {
-        Value st = Value::structure(mr);
-        st.field("gnames") = buildGnamesCell(gnames.as_ref(), groupLabels, mr);
-        st.field("n") = arrayToRow(counts.as_ref(), mr);
-        st.field("source") = Value::fromString("anova1", mr);
-        st.field("means") = arrayToRow(means.as_ref(), mr);
-        st.field("df") = Value::scalar(res.df_within, mr);
-        st.field("s") = Value::scalar(sPooled, mr);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "gnames") = buildGnamesCell(gnames.as_ref(), groupLabels, mr);
+        structs::fieldMut(st, "n") = arrayToRow(counts.as_ref(), mr);
+        structs::fieldMut(st, "source") = Value::fromString("anova1", mr);
+        structs::fieldMut(st, "means") = arrayToRow(means.as_ref(), mr);
+        structs::fieldMut(st, "df") = Value::scalar(res.df_within, mr);
+        structs::fieldMut(st, "s") = Value::scalar(sPooled, mr);
         outs[2] = keel::move(st);
     }
 }
@@ -348,8 +349,8 @@ Value anova1(const Value &y, const Value &group, const Value &displayopt, const 
 void multcompare(const Value &stats, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     argcheck::checkNargout(outs.size(), 4, "multcompare");
-    if (!stats.isStruct() || !stats.hasField("means") || !stats.hasField("n") ||
-        !stats.hasField("s") || !stats.hasField("df"))
+    if (!stats.isStruct() || !structs::hasField(stats, "means") || !structs::hasField(stats, "n") ||
+        !structs::hasField(stats, "s") || !structs::hasField(stats, "df"))
         throw Error("multcompare: stats must contain means, n, s, and df",
                     0, 0, "multcompare", "", "numkit:multcompare:badStats");
 
@@ -358,10 +359,10 @@ void multcompare(const Value &stats, keel::ArrayRef<Value> opts, keel::MutArrayR
     parseMultcompareOptsRec(opts, 0u, alpha, ctype);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto means = stats.field("means").viewDouble(scratch);
-    const auto counts = stats.field("n").viewDouble(scratch);
-    const keel::f64 s = stats.field("s").toScalar();
-    const keel::f64 df = stats.field("df").toScalar();
+    const auto means = structs::field(stats, "means").viewDouble(scratch);
+    const auto counts = structs::field(stats, "n").viewDouble(scratch);
+    const keel::f64 s = structs::field(stats, "s").toScalar();
+    const keel::f64 df = structs::field(stats, "df").toScalar();
     const keel::usize k = means.size();
     const keel::usize npairs = (k >= 2u) ? (k * (k - 1u)) / 2u : 0u;
 
@@ -394,8 +395,8 @@ void multcompare(const Value &stats, keel::ArrayRef<Value> opts, keel::MutArrayR
         outs[2] = emptyDouble(mr);
     }
     if (outs.size() > 3u) {
-        if (stats.hasField("gnames") && stats.field("gnames").isCell() && stats.field("gnames").numel() == k) {
-            const Value &gn = stats.field("gnames");
+        if (structs::hasField(stats, "gnames") && structs::field(stats, "gnames").isCell() && structs::field(stats, "gnames").numel() == k) {
+            const Value &gn = structs::field(stats, "gnames");
             outs[3] = cells::fromGrid(k, 1u, mr, [&](keel::usize r, keel::usize) {
                 return Value::fromString(cells::at(gn, r).toString(), mr);
             });
@@ -475,16 +476,16 @@ void anova2(const Value &y, const Value &repsVal, const Value & /*displayopt*/,
     }
     if (outs.size() > 2u) {
         const keel::usize r = M / R;
-        Value st = Value::structure(mr);
-        st.field("source") = Value::fromString("anova2", mr);
-        st.field("sigmasq") = Value::scalar(res.df_err > 0.0 ? res.ss_err / res.df_err : nan, mr);
-        st.field("colmeans") = arrayToRow(colMeans.as_ref(), mr);
-        st.field("coln") = Value::scalar(keel::as<keel::f64>(r * R), mr);
-        st.field("rowmeans") = arrayToRow(rowMeans.as_ref(), mr);
-        st.field("rown") = Value::scalar(keel::as<keel::f64>(C * R), mr);
-        st.field("inter") = Value::logicalScalar(R > 1u, mr);
-        st.field("pval") = Value::scalar(res.p_inter, mr);
-        st.field("df") = Value::scalar(res.df_err, mr);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "source") = Value::fromString("anova2", mr);
+        structs::fieldMut(st, "sigmasq") = Value::scalar(res.df_err > 0.0 ? res.ss_err / res.df_err : nan, mr);
+        structs::fieldMut(st, "colmeans") = arrayToRow(colMeans.as_ref(), mr);
+        structs::fieldMut(st, "coln") = Value::scalar(keel::as<keel::f64>(r * R), mr);
+        structs::fieldMut(st, "rowmeans") = arrayToRow(rowMeans.as_ref(), mr);
+        structs::fieldMut(st, "rown") = Value::scalar(keel::as<keel::f64>(C * R), mr);
+        structs::fieldMut(st, "inter") = Value::logicalScalar(R > 1u, mr);
+        structs::fieldMut(st, "pval") = Value::scalar(res.p_inter, mr);
+        structs::fieldMut(st, "df") = Value::scalar(res.df_err, mr);
         outs[2] = keel::move(st);
     }
 }
@@ -567,12 +568,12 @@ void kruskalwallis(const Value &y, const Value &group, const Value & /*displayop
             nVec.doubleDataMut()[i] = keel::as<keel::f64>(counts[i]);
             mrVec.doubleDataMut()[i] = meanRanks[i];
         });
-        Value st = Value::structure(mr);
-        st.field("gnames") = buildGnamesCell(keel::ArrayRef<keel::f64>(gnames.data(), K), groupLabels, mr);
-        st.field("n") = keel::move(nVec);
-        st.field("source") = Value::fromString("kruskalwallis", mr);
-        st.field("meanranks") = keel::move(mrVec);
-        st.field("sumt") = Value::scalar(sumt, mr);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "gnames") = buildGnamesCell(keel::ArrayRef<keel::f64>(gnames.data(), K), groupLabels, mr);
+        structs::fieldMut(st, "n") = keel::move(nVec);
+        structs::fieldMut(st, "source") = Value::fromString("kruskalwallis", mr);
+        structs::fieldMut(st, "meanranks") = keel::move(mrVec);
+        structs::fieldMut(st, "sumt") = Value::scalar(sumt, mr);
         outs[2] = keel::move(st);
     }
 }
@@ -619,11 +620,11 @@ void friedman(const Value &x, const Value &repsVal, const Value & /*displayopt*/
         outs[1] = keel::move(tbl);
     }
     if (outs.size() > 2u) {
-        Value st = Value::structure(mr);
-        st.field("source") = Value::fromString("friedman", mr);
-        st.field("n") = Value::scalar(r.n_blocks, mr);
-        st.field("meanranks") = arrayToRow(meanRanks.as_ref(), mr);
-        st.field("sigma") = Value::scalar(r.sigma, mr);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "source") = Value::fromString("friedman", mr);
+        structs::fieldMut(st, "n") = Value::scalar(r.n_blocks, mr);
+        structs::fieldMut(st, "meanranks") = arrayToRow(meanRanks.as_ref(), mr);
+        structs::fieldMut(st, "sigma") = Value::scalar(r.sigma, mr);
         outs[2] = keel::move(st);
     }
 }

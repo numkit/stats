@@ -9,6 +9,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -266,14 +267,14 @@ void runLassoCommon(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
         Value dfVal = Value::matrix(1u, L, ValueType::DOUBLE, mr);
         keel::transform(dfBuf.as_ref(), [](keel::usize d) { return keel::as<keel::f64>(d); },
                         keel::MutArrayRef<keel::f64>(dfVal.doubleDataMut(), L));
-        Value info = Value::structure(mr);
-        info.field("Intercept") = bufToMat(intercBuf.as_ref(), 1u, L, mr);
-        info.field("Lambda") = bufToMat(lv, 1u, L, mr);
-        info.field("Alpha") = Value::scalar(alpha, mr);
-        info.field("DF") = keel::move(dfVal);
-        info.field(lossFieldName) = bufToMat(lossBuf.as_ref(), 1u, L, mr);
-        info.field("PredictorNames") = cells::create(0u, 0u, mr);
-        info.field("UseCovariance") = Value::logicalScalar(useCov, mr);
+        Value info = structs::create(mr);
+        structs::fieldMut(info, "Intercept") = bufToMat(intercBuf.as_ref(), 1u, L, mr);
+        structs::fieldMut(info, "Lambda") = bufToMat(lv, 1u, L, mr);
+        structs::fieldMut(info, "Alpha") = Value::scalar(alpha, mr);
+        structs::fieldMut(info, "DF") = keel::move(dfVal);
+        structs::fieldMut(info, lossFieldName) = bufToMat(lossBuf.as_ref(), 1u, L, mr);
+        structs::fieldMut(info, "PredictorNames") = cells::create(0u, 0u, mr);
+        structs::fieldMut(info, "UseCovariance") = Value::logicalScalar(useCov, mr);
         outs[1] = keel::move(info);
     }
 }
@@ -372,22 +373,22 @@ void glmfit(const Value &x, const Value &y, const Value &distr, keel::ArrayRef<V
     outs[0] = bv;
     if (outs.size() > 1u) outs[1] = Value::scalar(fit.deviance, mr);
     if (outs.size() > 2u) {
-        Value st = Value::structure(mr);
-        st.field("beta") = bv;
-        st.field("dfe") = Value::scalar(fit.dfe, mr);
-        st.field("sfit") = Value::scalar(fit.sfit, mr);
-        st.field("s") = Value::scalar(fit.s, mr);
-        st.field("estdisp") = Value::logicalScalar(fit.estdisp, mr);
-        st.field("covb") = fitRes.is_ok() ? bufToMat(fit.covb.as_ref(), p, p, mr) : Value::matrix(p, p, ValueType::DOUBLE, mr);
-        st.field("se") = fitRes.is_ok() ? bufToCol(fit.se.as_ref(), mr) : Value::matrix(p, 1u, ValueType::DOUBLE, mr);
-        st.field("coeffcorr") = fitRes.is_ok() ? bufToMat(fit.coeffcorr.as_ref(), p, p, mr) : Value::matrix(p, p, ValueType::DOUBLE, mr);
-        st.field("t") = fitRes.is_ok() ? bufToCol(fit.t_stat.as_ref(), mr) : Value::matrix(p, 1u, ValueType::DOUBLE, mr);
-        st.field("p") = fitRes.is_ok() ? bufToCol(fit.p_val.as_ref(), mr) : Value::matrix(p, 1u, ValueType::DOUBLE, mr);
-        st.field("resid") = fitRes.is_ok() ? bufToCol(fit.resid.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
-        st.field("residp") = fitRes.is_ok() ? bufToCol(fit.residp.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
-        st.field("residd") = fitRes.is_ok() ? bufToCol(fit.residd.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
-        st.field("resida") = fitRes.is_ok() ? bufToCol(fit.resida.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
-        st.field("wts") = fitRes.is_ok() ? bufToCol(fit.wts.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
+        Value st = structs::create(mr);
+        structs::fieldMut(st, "beta") = bv;
+        structs::fieldMut(st, "dfe") = Value::scalar(fit.dfe, mr);
+        structs::fieldMut(st, "sfit") = Value::scalar(fit.sfit, mr);
+        structs::fieldMut(st, "s") = Value::scalar(fit.s, mr);
+        structs::fieldMut(st, "estdisp") = Value::logicalScalar(fit.estdisp, mr);
+        structs::fieldMut(st, "covb") = fitRes.is_ok() ? bufToMat(fit.covb.as_ref(), p, p, mr) : Value::matrix(p, p, ValueType::DOUBLE, mr);
+        structs::fieldMut(st, "se") = fitRes.is_ok() ? bufToCol(fit.se.as_ref(), mr) : Value::matrix(p, 1u, ValueType::DOUBLE, mr);
+        structs::fieldMut(st, "coeffcorr") = fitRes.is_ok() ? bufToMat(fit.coeffcorr.as_ref(), p, p, mr) : Value::matrix(p, p, ValueType::DOUBLE, mr);
+        structs::fieldMut(st, "t") = fitRes.is_ok() ? bufToCol(fit.t_stat.as_ref(), mr) : Value::matrix(p, 1u, ValueType::DOUBLE, mr);
+        structs::fieldMut(st, "p") = fitRes.is_ok() ? bufToCol(fit.p_val.as_ref(), mr) : Value::matrix(p, 1u, ValueType::DOUBLE, mr);
+        structs::fieldMut(st, "resid") = fitRes.is_ok() ? bufToCol(fit.resid.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
+        structs::fieldMut(st, "residp") = fitRes.is_ok() ? bufToCol(fit.residp.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
+        structs::fieldMut(st, "residd") = fitRes.is_ok() ? bufToCol(fit.residd.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
+        structs::fieldMut(st, "resida") = fitRes.is_ok() ? bufToCol(fit.resida.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
+        structs::fieldMut(st, "wts") = fitRes.is_ok() ? bufToCol(fit.wts.as_ref(), mr) : Value::matrix(n, 1u, ValueType::DOUBLE, mr);
         outs[2] = keel::move(st);
     }
 }
@@ -412,8 +413,8 @@ void glmval(const Value &b, const Value &x, const Value &link, keel::ArrayRef<Va
         lk = parseGlmLinkName(link, "glmval", "unrecognizedLink");
     } else if (link.isStruct() || (link.isCell() && link.numel() >= 3u)) {
         if (link.isStruct()) {
-            if (link.hasField("Inverse")) invHandle = link.field("Inverse");
-            else if (link.hasField("inverse")) invHandle = link.field("inverse");
+            if (structs::hasField(link, "Inverse")) invHandle = structs::field(link, "Inverse");
+            else if (structs::hasField(link, "inverse")) invHandle = structs::field(link, "inverse");
             else throw Error("glmval: custom link struct needs 'Inverse'", 0, 0, "glmval", "", "numkit:glmval:badLink");
         } else invHandle = cells::at(link, 2u);
         if (invHandle.isFuncHandle() && ctx != nullptr) useCustom = true;
@@ -473,21 +474,21 @@ void glmval(const Value &b, const Value &x, const Value &link, keel::ArrayRef<Va
     keel::MatRef<keel::f64> covMat;
     if (wantBounds) {
         covBuf.resize(wantCoef * wantCoef, 0.0);
-        if (statsVal.hasField("covb") && statsVal.field("covb").numel() == wantCoef * wantCoef) {
-            keel::copy_n(statsVal.field("covb").viewDouble(scratch).data(), wantCoef * wantCoef, covBuf.data());
-        } else if (statsVal.hasField("se") && statsVal.field("se").numel() == wantCoef) {
-            const auto se = statsVal.field("se").viewDouble(scratch);
-            const bool hasCorr = statsVal.hasField("coeffcorr") && statsVal.field("coeffcorr").numel() == wantCoef * wantCoef;
+        if (structs::hasField(statsVal, "covb") && structs::field(statsVal, "covb").numel() == wantCoef * wantCoef) {
+            keel::copy_n(structs::field(statsVal, "covb").viewDouble(scratch).data(), wantCoef * wantCoef, covBuf.data());
+        } else if (structs::hasField(statsVal, "se") && structs::field(statsVal, "se").numel() == wantCoef) {
+            const auto se = structs::field(statsVal, "se").viewDouble(scratch);
+            const bool hasCorr = structs::hasField(statsVal, "coeffcorr") && structs::field(statsVal, "coeffcorr").numel() == wantCoef * wantCoef;
             const keel::MatRef<keel::f64> corrMat = hasCorr
-                ? keel::MatRef<keel::f64>(statsVal.field("coeffcorr").viewDouble(scratch), wantCoef, wantCoef)
+                ? keel::MatRef<keel::f64>(structs::field(statsVal, "coeffcorr").viewDouble(scratch), wantCoef, wantCoef)
                 : keel::MatRef<keel::f64>{};
             keel::MutMatRef<keel::f64> covMut(covBuf.as_mut_ref(), wantCoef, wantCoef);
             if (!stem::stats::glm_covb_from_se(se, corrMat, covMut).is_ok())
                 throw Error("glmval: STATS needs 'covb' or ('se' and 'coeffcorr')", 0, 0, "glmval", "", "numkit:glmval:needSTATS");
         } else throw Error("glmval: STATS needs 'covb' or ('se' and 'coeffcorr')", 0, 0, "glmval", "", "numkit:glmval:needSTATS");
         covMat = keel::MatRef<keel::f64>(covBuf.as_ref(), wantCoef, wantCoef);
-        gOpts.dfe = statsVal.hasField("dfe") ? statsVal.field("dfe").toScalar() : keel::Limits<keel::f64>::infinity();
-        gOpts.estdisp = statsVal.hasField("estdisp") ? (statsVal.field("estdisp").toScalar() != 0.0) : keel::is_finite(gOpts.dfe);
+        gOpts.dfe = structs::hasField(statsVal, "dfe") ? structs::field(statsVal, "dfe").toScalar() : keel::Limits<keel::f64>::infinity();
+        gOpts.estdisp = structs::hasField(statsVal, "estdisp") ? (structs::field(statsVal, "estdisp").toScalar() != 0.0) : keel::is_finite(gOpts.dfe);
     }
 
     const keel::usize yCols = (scalarBeta && !wantBounds) ? wantCoef : 1u;
