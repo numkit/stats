@@ -15,6 +15,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
 #include <stem/stats.h>
 
 #include "stats_internal.hpp"
@@ -664,11 +665,11 @@ Value makeProbDistObject(keel::StringRef className,
     auto st = keel::make_arc_in<ObjectState>(alloc, alloc);
     st->props.put(keel::String::from("DistributionName", alloc), Value::fromString(distName, alloc));
     st->props.put(keel::String::from("ParameterValues", alloc), paramValues);
-    Value namesCell = Value::cell(1u, paramNames.size(), alloc);
+    Value namesCell = cells::create(1u, paramNames.size(), alloc);
     keel::ArenaTemp scratch = keel::get_scratch(alloc);
     const auto pv = paramValues.viewDouble(scratch);
     eachIndex(paramNames.size(), alloc, [&](keel::usize i) {
-        namesCell.cellAt(i) = Value::fromString(paramNames[i], alloc);
+        cells::atMut(namesCell, i) = Value::fromString(paramNames[i], alloc);
         if (i < pv.size()) {
             st->props.put(keel::String::from(paramNames[i], alloc), Value::scalar(pv[i], alloc));
         }

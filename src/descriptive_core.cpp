@@ -30,6 +30,7 @@
 #include <numkit/value/vecdim.hpp>
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/tensor_ops.hpp>
+#include <numkit/value/cell_ops.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -630,11 +631,11 @@ Value modeCell3(const Value &x, keel::i32 dim, bool flatten, keel::Allocator *mr
         return col;
     };
     if (flatten || x.isScalar() || x.dims().isVector())
-        return cellFromGrid(1u, 1u, mr, [&](keel::usize, keel::usize) { return makeCol(data, 1u, x.numel()); });
+        return cells::fromGrid(1u, 1u, mr, [&](keel::usize, keel::usize) { return makeCol(data, 1u, x.numel()); });
     const keel::usize R = x.dims().rows(), Cn = x.dims().cols();
     if ((dim == 0 ? 1 : dim) == 1)
-        return cellFromGrid(1u, Cn, mr, [&](keel::usize, keel::usize c) { return makeCol(data + c * R, 1u, R); });
-    return cellFromGrid(R, 1u, mr, [&](keel::usize r, keel::usize) { return makeCol(data + r, R, Cn); });
+        return cells::fromGrid(1u, Cn, mr, [&](keel::usize, keel::usize c) { return makeCol(data + c * R, 1u, R); });
+    return cells::fromGrid(R, 1u, mr, [&](keel::usize r, keel::usize) { return makeCol(data + r, R, Cn); });
 }
 
 Value momentReduce(const Value &x, const Value &flagArg, const Value &dimArg,

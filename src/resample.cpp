@@ -21,6 +21,8 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 #include "stats_internal.hpp"
 
@@ -139,16 +141,16 @@ Value randsample(const Value &nVal, const Value &kVal, keel::ArrayRef<Value> opt
     keel::iota(pos, keel::usize{0});
 
     if (nVal.isCell()) {
-        Value out = Value::cell(outD.rows(), outD.cols(), mr);
+        Value out = cells::create(outD.rows(), outD.cols(), mr);
         keel::for_each(pos, [&](keel::usize i) {
-            out.cellAt(i) = nVal.cellAt(keel::as<keel::usize>(idx[i]));
+            cells::atMut(out, i) = cells::at(nVal, keel::as<keel::usize>(idx[i]));
         });
         return out;
     }
     if (nVal.isString()) {
-        Value out = Value::stringArray(outD.rows(), outD.cols(), mr);
+        Value out = strings::array(outD.rows(), outD.cols(), mr);
         keel::for_each(pos, [&](keel::usize i) {
-            out.stringElemSet(i, nVal.stringElemRef(keel::as<keel::usize>(idx[i])));
+            strings::elemSet(out, i, strings::elemRef(nVal, keel::as<keel::usize>(idx[i])));
         });
         return out;
     }
@@ -261,13 +263,13 @@ void datasample(const Value &data, const Value &kVal, keel::ArrayRef<Value> opts
         keel::Array<keel::usize> pos(nOut, 0u, sa);
         keel::iota(pos, keel::usize{0});
         if (data.isCell()) {
-            const keel::MutArrayRef<Value> dstCells = out.cellDataVec().as_mut_ref();
+            const keel::MutArrayRef<Value> dstCells = cells::itemsMut(out).as_mut_ref();
             keel::for_each(pos, [&](keel::usize i) {
-                dstCells[i] = data.cellAt(outLin[i]);
+                dstCells[i] = cells::at(data, outLin[i]);
             });
         } else {
             keel::for_each(pos, [&](keel::usize i) {
-                out.stringElemSet(i, data.stringElemRef(outLin[i]));
+                strings::elemSet(out, i, strings::elemRef(data, outLin[i]));
             });
         }
         outs[0] = keel::move(out);
@@ -368,8 +370,8 @@ Value bootci(const Value &nbootVal, const Value &bootfun,
             throw Error("bootci: cell argument must contain {bootfun, data, ...}",
                         0, 0, "bootci", "", "numkit:bootci:tooFewArgs");
         }
-        fnPtr = &bootfun.cellAt(0u);
-        d1Ptr = &bootfun.cellAt(1u);
+        fnPtr = &cells::at(bootfun, 0u);
+        d1Ptr = &cells::at(bootfun, 1u);
     } else {
         if (opts.empty()) {
             throw Error("bootci: requires data input", 0, 0, "bootci", "", "numkit:bootci:tooFewArgs");

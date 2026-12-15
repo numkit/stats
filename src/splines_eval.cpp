@@ -11,6 +11,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
 #include <stem/interp.h>
 #include <stem/stats.h>
 
@@ -55,9 +56,9 @@ struct PPView {
         return Value::fromString(sv.as_ref(), mr);
     }
     if (v.isCell()) {
-        Value out = Value::cell(v.dims().rows(), v.dims().cols(), mr);
+        Value out = cells::create(v.dims().rows(), v.dims().cols(), mr);
         detail::eachIndex(v.numel(), mr, [&](keel::usize i) {
-            out.cellAt(i) = copyFieldValue(v.cellAt(i), mr);
+            cells::atMut(out, i) = copyFieldValue(cells::at(v, i), mr);
         });
         return out;
     }
@@ -98,7 +99,7 @@ struct PPView {
             Value iv = Value::matrix(d, 2u, ValueType::DOUBLE, mr);
             keel::f64 *dst = iv.doubleDataMut();
             detail::eachIndex(d, scratch.allocator(), [&](keel::usize i) {
-                const keel::ArrayRef<keel::f64> bi = br.cellAt(i).viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> bi = cells::at(br, i).viewDouble(scratch);
                 dst[i] = bi[0];
                 dst[i + d] = bi[bi.size() - 1u];
             });
@@ -153,8 +154,8 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel::Al
             throw Error("fnval: only 1D and 2D gridded pp supported",
                         0, 0, "fnval", "", "numkit:fnval:struct");
         }
-        const Value &b1 = breaks.cellAt(0);
-        const Value &b2 = breaks.cellAt(1);
+        const Value &b1 = cells::at(breaks, 0);
+        const Value &b2 = cells::at(breaks, 1);
         const Value &piecesV = ppPtr->field("pieces");
         const Value &orderV = ppPtr->field("order");
         const keel::ArrayRef<keel::f64> pv = piecesV.viewDouble(scratch);
@@ -176,8 +177,8 @@ Value fnval(const Value &f, const Value &x, keel::ArrayRef<Value> opts, keel::Al
                 throw Error("fnval: 2D grid query must contain 2 coordinate vectors",
                             0, 0, "fnval", "", "numkit:fnval:arg");
             }
-            const keel::ArrayRef<keel::f64> q1 = xqPtr->cellAt(0).viewDouble(scratch);
-            const keel::ArrayRef<keel::f64> q2 = xqPtr->cellAt(1).viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> q1 = cells::at(*xqPtr, 0).viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> q2 = cells::at(*xqPtr, 1).viewDouble(scratch);
             Value out = Value::matrix(q1.size(), q2.size(), ValueType::DOUBLE, mr);
             if (!stem::interp::ppval_2d_grid(
                     b1v, b2v, cv, k1, k2, q1, q2, leftLimit, leftLimit,
@@ -275,7 +276,7 @@ Value fnder(const Value &f, const Value &dorder, keel::Allocator *mr)
         keel::Array<keel::f64> outCoefs(l1 * nk1 * l2 * nk2, 0.0, scratch.allocator());
         keel::discard(stem::interp::pp_deriv_2d(
             f.field("coefs").viewDouble(scratch), l1, k1, l2, k2, d1, d2, outCoefs.as_mut_ref()));
-        return detail::buildPp2D(breaks.cellAt(0), breaks.cellAt(1),
+        return detail::buildPp2D(cells::at(breaks, 0), cells::at(breaks, 1),
                                  outCoefs.as_ref(), l1, nk1, l2, nk2, mr);
     }
 

@@ -17,6 +17,8 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 #include "stats_internal.hpp"
 
@@ -115,7 +117,7 @@ Value combnk(const Value &v, const Value &kVal, keel::Allocator *mr)
     const keel::usize ku = keel::as<keel::usize>(k);
     const keel::usize nu = v.numel();
     if (ku > nu) {
-        if (v.isCell()) return Value::cell(0u, ku, mr);
+        if (v.isCell()) return cells::create(0u, ku, mr);
         if (v.isChar()) return Value::forDims(Dims(0u, ku), ValueType::CHAR, mr);
         return Value::matrix(0u, ku, ValueType::DOUBLE, mr);
     }
@@ -126,7 +128,7 @@ Value combnk(const Value &v, const Value &kVal, keel::Allocator *mr)
     }
     const keel::usize cu = keel::as<keel::usize>(cSigned);
     if (cu == 0u || ku == 0u) {
-        if (v.isCell()) return Value::cell(cu, ku, mr);
+        if (v.isCell()) return cells::create(cu, ku, mr);
         if (v.isChar()) return Value::forDims(Dims(cu, ku), ValueType::CHAR, mr);
         return Value::matrix(cu, ku, ValueType::DOUBLE, mr);
     }
@@ -158,12 +160,12 @@ Value combnk(const Value &v, const Value &kVal, keel::Allocator *mr)
         return out;
     }
     if (v.isCell()) {
-        Value out = Value::cell(cu, ku, mr);
-        keel::MutArrayRef<Value> dst = out.cellDataVec().as_mut_ref();
+        Value out = cells::create(cu, ku, mr);
+        keel::MutArrayRef<Value> dst = cells::itemsMut(out).as_mut_ref();
         keel::for_each(cIdx.as_ref(), [&](keel::usize c) {
             keel::for_each(rIdx.as_ref(), [&](keel::usize r) {
                 const keel::usize srcIdx = keel::as<keel::usize>(idxMat[r + c * cu]);
-                dst[r + c * cu] = v.cellAt(srcIdx);
+                dst[r + c * cu] = cells::at(v, srcIdx);
             });
         });
         return out;
@@ -237,11 +239,11 @@ Value cvpartition(const Value &nOrGroup, const Value &method, const Value &kOrP,
             }, keys);
         } else if (nOrGroup.isString()) {
             keel::for_each(pos, [&](keel::usize i) {
-                keys[i] = keel::String::from(nOrGroup.stringElemRef(i));
+                keys[i] = keel::String::from(strings::elemRef(nOrGroup, i));
             });
         } else if (nOrGroup.isCell()) {
             keel::for_each(pos, [&](keel::usize i) {
-                keys[i] = nOrGroup.cellAt(i).toString();
+                keys[i] = cells::at(nOrGroup, i).toString();
             });
         } else {
             keel::for_each(pos, [&](keel::usize i) {

@@ -11,6 +11,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/cell_ops.hpp>
 #include <stem/interp.h>
 #include <stem/stats.h>
 
@@ -49,9 +50,9 @@ Value buildPp2D(const Value &b1, const Value &b2,
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     Value b1v = fromRow<keel::f64>(b1.viewDouble(scratch), mr);
     Value b2v = fromRow<keel::f64>(b2.viewDouble(scratch), mr);
-    Value breaksCell = Value::cell(1u, 2u, mr);
-    breaksCell.cellAt(0) = keel::move(b1v);
-    breaksCell.cellAt(1) = keel::move(b2v);
+    Value breaksCell = cells::create(1u, 2u, mr);
+    cells::atMut(breaksCell, 0) = keel::move(b1v);
+    cells::atMut(breaksCell, 1) = keel::move(b2v);
 
     const keel::usize dims4[4] = {L1, k1, L2, k2};
     Value cv = Value::forDims(Dims(dims4, 4), ValueType::DOUBLE, mr);
@@ -259,8 +260,8 @@ Value csapi(const Value &x, const Value &y, const Value &xx, keel::Allocator *mr
             throw Error("csapi: x and y must be vectors of the same length >= 2",
                         0, 0, "csapi", "", "numkit:csapi:size");
         }
-        const Value &g1 = x.cellAt(0);
-        const Value &g2 = x.cellAt(1);
+        const Value &g1 = cells::at(x, 0);
+        const Value &g2 = cells::at(x, 1);
         const keel::usize n1 = g1.numel();
         const keel::usize n2 = g2.numel();
         if (n1 < 2u || n2 < 2u || y.dims().rows() != n1 || y.dims().cols() != n2) {

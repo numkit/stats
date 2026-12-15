@@ -21,6 +21,7 @@
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/subscripts.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/string_ops.hpp>
 #include <stem/stats.h>
 
 #include "stats_internal.hpp"
@@ -119,7 +120,7 @@ void extractMissingMask(const Value &a, const Value *missingLocs,
         keel::Array<keel::usize> ids(n, sc.allocator());
         keel::iota(ids.begin(), ids.end(), keel::usize{0u});
         keel::for_each(ids.as_ref(), [&](keel::usize k) {
-            mask[k] = a.stringIsMissing(k) ? keel::u8{1} : keel::u8{0};
+            mask[k] = strings::isMissing(a, k) ? keel::u8{1} : keel::u8{0};
         });
     } else if (a.type() == ValueType::COMPLEX) {
         keel::vmath::is_nan_mask(a.complexData(), mask.data(), n);
@@ -193,8 +194,8 @@ void fillmissingString(const Value &a, keel::i32 methodCode, const Value *constR
             keel::Array<keel::usize> qIds(nv, scratch.allocator());
             keel::iota(qIds.begin(), qIds.end(), keel::usize{0u});
             keel::for_each(qIds.as_ref(), [&](keel::usize q) {
-                isMiss[q] = src.stringIsMissing(q) ? keel::u8{1} : keel::u8{0};
-                if (!isMiss[q]) vals[q] = src.stringElem(q, scratch.allocator());
+                isMiss[q] = strings::isMissing(src, q) ? keel::u8{1} : keel::u8{0};
+                if (!isMiss[q]) vals[q] = strings::elem(src, q, scratch.allocator());
             });
             return;
         }
@@ -221,10 +222,10 @@ void fillmissingString(const Value &a, keel::i32 methodCode, const Value *constR
     keel::Array<keel::u8> missMap(nA, keel::u8{0}, scratch.allocator());
     extractMissingMask(a, missingLocations, missMap.as_mut_ref());
 
-    Value B = Value::stringArray(r, c, mr);
+    Value B = strings::array(r, c, mr);
     keel::Array<keel::usize> linIds(nA, scratch.allocator());
     keel::iota(linIds.begin(), linIds.end(), keel::usize{0u});
-    keel::for_each(linIds.as_ref(), [&](keel::usize idx) { B.copyStringSlot(idx, a, idx); });
+    keel::for_each(linIds.as_ref(), [&](keel::usize idx) { strings::copySlot(B, idx, a, idx); });
 
     Value filledMap = wantFilled ? Value::matrix(r, c, ValueType::LOGICAL, mr) : Value();
     keel::u8 *filledPtr = wantFilled ? filledMap.logicalDataMut() : nullptr;
@@ -241,16 +242,16 @@ void fillmissingString(const Value &a, keel::i32 methodCode, const Value *constR
         const keel::usize cIdx = (constVals.size() > 1u) ? k : 0u;
         const keel::usize eIdx = (endVals.size() > 1u) ? k : 0u;
         if (fillKind[lin] == 1u) {
-            if (constMiss[cIdx]) B.stringSetMissing(lin);
-            else B.stringElemSet(lin, constVals[cIdx].as_ref());
+            if (constMiss[cIdx]) strings::setMissing(B, lin);
+            else strings::elemSet(B, lin, constVals[cIdx].as_ref());
         } else if (fillKind[lin] == 2u) {
-            if (endMiss[eIdx]) B.stringSetMissing(lin);
-            else B.stringElemSet(lin, endVals[eIdx].as_ref());
+            if (endMiss[eIdx]) strings::setMissing(B, lin);
+            else strings::elemSet(B, lin, endVals[eIdx].as_ref());
         } else if (srcLin[lin] >= 0 && keel::as<keel::usize>(srcLin[lin]) != lin) {
-            B.copyStringSlot(lin, a, keel::as<keel::usize>(srcLin[lin]));
+            strings::copySlot(B, lin, a, keel::as<keel::usize>(srcLin[lin]));
         }
         if (filledPtr) {
-            filledPtr[lin] = (missMap[lin] && !B.stringIsMissing(lin)) ? keel::u8{1} : keel::u8{0};
+            filledPtr[lin] = (missMap[lin] && !strings::isMissing(B, lin)) ? keel::u8{1} : keel::u8{0};
         }
     });
 
@@ -744,7 +745,7 @@ void rmmissing(const Value &a, keel::ArrayRef<Value> opts,
         }, keepMask.as_mut_ref());
         B = logicalIndex(a, keepMask.data(), n, mr);
         if (r == 1u && B.isEmpty()) {
-            B = (t == ValueType::STRING) ? Value::stringArray(1u, 0u, mr) : Value::matrix(1u, 0u, t, mr);
+            B = (t == ValueType::STRING) ? strings::array(1u, 0u, mr) : Value::matrix(1u, 0u, t, mr);
         }
         const bool colOrient = (r != 1u);
         ind = colOrient ? Value::matrix(n, 1u, ValueType::LOGICAL, mr)

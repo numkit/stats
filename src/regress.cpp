@@ -9,6 +9,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/table_payload.hpp>
+#include <numkit/value/cell_ops.hpp>
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -418,10 +419,10 @@ Value fitlm(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     rsq.field("Adjusted") = Value::scalar(f.r2_adj, mr);
     Value resStruct = Value::structure(mr);
     resStruct.field("Raw") = bufToCol(f.resid.as_ref(), mr);
-    Value pNamesCell = Value::cell(1u, p, mr);
+    Value pNamesCell = cells::create(1u, p, mr);
     keel::Array<keel::usize> pIdx(p, scratch.allocator());
     keel::iota(pIdx.as_mut_ref(), keel::usize{0});
-    keel::for_each(pIdx.as_ref(), [&](keel::usize j) { pNamesCell.cellAt(j) = Value::fromString(predNames[j], mr); });
+    keel::for_each(pIdx.as_ref(), [&](keel::usize j) { cells::atMut(pNamesCell, j) = Value::fromString(predNames[j], mr); });
 
     Value mdl = Value::structure(mr);
     mdl.field("Coefficients") = keel::move(coefs);
@@ -460,7 +461,7 @@ Value predict(const Value &mdl, const Value &xnew, const Value & /*opt3*/, const
         keel::iota(rIdx.as_mut_ref(), keel::usize{0});
         keel::for_each(jIdx.as_ref(), [&](keel::usize j) {
             keel::i32 colIdx = -1;
-            if (pNames != nullptr && pNames->isCell() && j < pNames->numel()) colIdx = tp->findVar(pNames->cellAt(j).toString());
+            if (pNames != nullptr && pNames->isCell() && j < pNames->numel()) colIdx = tp->findVar(cells::at(*pNames, j).toString());
             if (colIdx < 0 && j < tp->width()) colIdx = keel::as<keel::i32>(j);
             if (colIdx >= 0 && keel::as<keel::usize>(colIdx) < tp->width()) {
                 const auto col = tp->cols[keel::as<keel::usize>(colIdx)].viewDouble(scratch);

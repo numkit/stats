@@ -22,6 +22,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/cell_ops.hpp>
 
 #include "stats_internal.hpp"
 
@@ -489,8 +490,8 @@ void knnsearch(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     const keel::usize kEff = keel::min(nx, ku);
 
     if (includeTies) {
-        Value idxCells = Value::cell(ny, 1u, mr);
-        Value dCells = Value::cell(ny, 1u, mr);
+        Value idxCells = cells::create(ny, 1u, mr);
+        Value dCells = cells::create(ny, 1u, mr);
         if (nx > 0u && ny > 0u && kEff > 0u) {
             Value dOpts[2] = { metricVal, Value::scalar(p, mr) };
             Value full = pdist2(x, y, keel::ArrayRef<Value>(dOpts, 2u), mr);
@@ -511,12 +512,12 @@ void knnsearch(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
                     const keel::usize m = keel::as<keel::usize>(
                         keel::find_if(order.begin() + kEff, order.end(),
                                       [&](keel::usize ix) { return colD[ix] > dThresh; }) - order.begin());
-                    idxCells.cellAt(q) = numkit::fromIndices0Based(Dims(1u, m), keel::ArrayRef<const keel::usize>(order.data(), m), mr);
+                    cells::atMut(idxCells, q) = numkit::fromIndices0Based(Dims(1u, m), keel::ArrayRef<const keel::usize>(order.data(), m), mr);
                     Value dRow = Value::matrix(1u, m, ValueType::DOUBLE, mr);
                     keel::transform(keel::ArrayRef<keel::usize>(order.data(), m),
                                     [&](keel::usize ix) { return colD[ix]; },
                                     keel::MutArrayRef<keel::f64>(dRow.doubleDataMut(), m));
-                    dCells.cellAt(q) = keel::move(dRow);
+                    cells::atMut(dCells, q) = keel::move(dRow);
                 });
         }
         outs[0] = keel::move(idxCells);
@@ -599,8 +600,8 @@ void rangesearch(const Value &x, const Value &y, const Value &rVal,
 
     const keel::usize nx = x.dims().rows();
     const keel::usize ny = y.dims().rows();
-    Value idxCells = Value::cell(ny, 1u, mr);
-    Value dCells = Value::cell(ny, 1u, mr);
+    Value idxCells = cells::create(ny, 1u, mr);
+    Value dCells = cells::create(ny, 1u, mr);
 
     if (nx > 0u && ny > 0u) {
         Value dOpts[2] = { metricVal, Value::scalar(p, mr) };
@@ -627,14 +628,14 @@ void rangesearch(const Value &x, const Value &y, const Value &rVal,
                     return a < b;
                 });
                 const keel::usize m = hits.size();
-                idxCells.cellAt(q) = numkit::fromIndices0Based(Dims(1u, m), hits.as_ref(), mr);
+                cells::atMut(idxCells, q) = numkit::fromIndices0Based(Dims(1u, m), hits.as_ref(), mr);
                 Value rowD = Value::matrix(1u, m, ValueType::DOUBLE, mr);
                 if (m > 0u) {
                     keel::transform(hits.as_ref(),
                                     [&](keel::usize i) { return colD[i]; },
                                     keel::MutArrayRef<keel::f64>(rowD.doubleDataMut(), m));
                 }
-                dCells.cellAt(q) = keel::move(rowD);
+                cells::atMut(dCells, q) = keel::move(rowD);
             });
     }
 

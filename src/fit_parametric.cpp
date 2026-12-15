@@ -17,6 +17,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/cell_ops.hpp>
 #include <stem/stats.h>
 
 namespace numkit::stats {
@@ -729,9 +730,9 @@ Value fitdist(const Value &x, const Value &distname, const Value &censoring,
             "tLocationScale", "Weibull"
         };
         constexpr keel::usize nDists = sizeof(kDistNames) / sizeof(kDistNames[0]);
-        Value cell = Value::cell(nDists, 1u, mr);
+        Value cell = cells::create(nDists, 1u, mr);
         detail::eachIndex(nDists, nullptr, [&](keel::usize i) {
-            cell.cellAt(i) = Value::fromString(kDistNames[i], mr);
+            cells::atMut(cell, i) = Value::fromString(kDistNames[i], mr);
         });
         return cell;
     }
@@ -793,13 +794,13 @@ Value fitdist(const Value &x, const Value &distname, const Value &censoring,
         const bool hasF = !freqVal.isUnset() && !freqVal.isEmpty();
         const auto cv = hasC ? censVal.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
         const auto fv = hasF ? freqVal.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-        Value outCell = Value::cell(1u, maxG, mr);
+        Value outCell = cells::create(1u, maxG, mr);
         detail::eachIndex(maxG, scratch.allocator(), [&](keel::usize gIdx) {
             const keel::f64 target = keel::as<keel::f64>(gIdx + 1u);
             Value xSub = gatherColMask(xv, gv, target, mr);
             Value cSub = hasC ? gatherColMask(cv, gv, target, mr) : Value();
             Value fSub = hasF ? gatherColMask(fv, gv, target, mr) : Value();
-            outCell.cellAt(gIdx) = fitdistSingle(xSub, raw, low, cSub, fSub, optVal, scratch, mr);
+            cells::atMut(outCell, gIdx) = fitdistSingle(xSub, raw, low, cSub, fSub, optVal, scratch, mr);
         });
         return outCell;
     }

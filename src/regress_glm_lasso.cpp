@@ -8,6 +8,7 @@
 #include <numkit/value/arg_parser.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/cell_ops.hpp>
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -271,7 +272,7 @@ void runLassoCommon(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
         info.field("Alpha") = Value::scalar(alpha, mr);
         info.field("DF") = keel::move(dfVal);
         info.field(lossFieldName) = bufToMat(lossBuf.as_ref(), 1u, L, mr);
-        info.field("PredictorNames") = Value::cell(0u, 0u, mr);
+        info.field("PredictorNames") = cells::create(0u, 0u, mr);
         info.field("UseCovariance") = Value::logicalScalar(useCov, mr);
         outs[1] = keel::move(info);
     }
@@ -414,7 +415,7 @@ void glmval(const Value &b, const Value &x, const Value &link, keel::ArrayRef<Va
             if (link.hasField("Inverse")) invHandle = link.field("Inverse");
             else if (link.hasField("inverse")) invHandle = link.field("inverse");
             else throw Error("glmval: custom link struct needs 'Inverse'", 0, 0, "glmval", "", "numkit:glmval:badLink");
-        } else invHandle = link.cellAt(2u);
+        } else invHandle = cells::at(link, 2u);
         if (invHandle.isFuncHandle() && ctx != nullptr) useCustom = true;
         else if (invHandle.isText()) lk = parseGlmLinkName(invHandle, "glmval", "unrecognizedLink");
         else throw Error("glmval: bad custom link 'Inverse'", 0, 0, "glmval", "", "numkit:glmval:badLink");

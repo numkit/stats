@@ -9,6 +9,8 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/subscripts.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -81,12 +83,12 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
 void setRow6(Value &tbl, keel::usize rows, keel::usize r, Value c0, Value c1, Value c2,
              Value c3, Value c4, Value c5)
 {
-    tbl.cellAt(r + 0u * rows) = keel::move(c0);
-    tbl.cellAt(r + 1u * rows) = keel::move(c1);
-    tbl.cellAt(r + 2u * rows) = keel::move(c2);
-    tbl.cellAt(r + 3u * rows) = keel::move(c3);
-    tbl.cellAt(r + 4u * rows) = keel::move(c4);
-    tbl.cellAt(r + 5u * rows) = keel::move(c5);
+    cells::atMut(tbl, r + 0u * rows) = keel::move(c0);
+    cells::atMut(tbl, r + 1u * rows) = keel::move(c1);
+    cells::atMut(tbl, r + 2u * rows) = keel::move(c2);
+    cells::atMut(tbl, r + 3u * rows) = keel::move(c3);
+    cells::atMut(tbl, r + 4u * rows) = keel::move(c4);
+    cells::atMut(tbl, r + 5u * rows) = keel::move(c5);
 }
 
 [[nodiscard]] bool isTextGrouping(const Value &g) noexcept
@@ -102,7 +104,7 @@ void extractTextLabels(const Value &g, const char *fnName, keel::Allocator *scra
     out.clear();
     if (g.isCell()) {
         out.reserve(g.numel());
-        forEachCell(g, [&](keel::usize, const Value &e) {
+        cells::forEach(g, [&](keel::usize, const Value &e) {
             if (!e.isText())
                 throw Error(keel::format("{}: group cell elements must be text", fnName),
                             0, 0, fnName, "", keel::format("numkit:{}:badGroupCell", fnName));
@@ -113,7 +115,7 @@ void extractTextLabels(const Value &g, const char *fnName, keel::Allocator *scra
     if (g.isString()) {
         out.reserve(g.numel());
         eachIndex(g.numel(), scratchAlloc, [&](keel::usize i) {
-            out.push_back(g.stringElem(i).clone());
+            out.push_back(strings::elem(g, i).clone());
         });
         return;
     }
@@ -131,8 +133,8 @@ void extractTextLabels(const Value &g, const char *fnName, keel::Allocator *scra
                                     keel::Allocator *mr)
 {
     const keel::usize K = gCodes.size();
-    if (K == 0u) return Value::cell(0u, 1u, mr);
-    return cellFromGrid(K, 1u, mr, [&](keel::usize r, keel::usize) {
+    if (K == 0u) return cells::create(0u, 1u, mr);
+    return cells::fromGrid(K, 1u, mr, [&](keel::usize r, keel::usize) {
         const keel::usize gi = keel::as<keel::usize>(gCodes[r]);
         if (!groupLabels.empty() && gi >= 1u && gi <= groupLabels.size()) {
             return Value::fromString(groupLabels[gi - 1u], mr);
@@ -305,7 +307,7 @@ void anova1(const Value &y, const Value &group, const Value & /*displayopt*/, co
     outs[0] = Value::scalar(res.p, mr);
     if (outs.size() > 1u) {
         const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
-        Value tbl = Value::cell(4u, 6u, mr);
+        Value tbl = cells::create(4u, 6u, mr);
         setRow6(tbl, 4u, 0u, Value::fromString("Source", mr), Value::fromString("SS", mr),
                 Value::fromString("df", mr), Value::fromString("MS", mr),
                 Value::fromString("F", mr), Value::fromString("Prob>F", mr));
@@ -394,11 +396,11 @@ void multcompare(const Value &stats, keel::ArrayRef<Value> opts, keel::MutArrayR
     if (outs.size() > 3u) {
         if (stats.hasField("gnames") && stats.field("gnames").isCell() && stats.field("gnames").numel() == k) {
             const Value &gn = stats.field("gnames");
-            outs[3] = cellFromGrid(k, 1u, mr, [&](keel::usize r, keel::usize) {
-                return Value::fromString(gn.cellAt(r).toString(), mr);
+            outs[3] = cells::fromGrid(k, 1u, mr, [&](keel::usize r, keel::usize) {
+                return Value::fromString(cells::at(gn, r).toString(), mr);
             });
         } else {
-            outs[3] = cellFromGrid(k, 1u, mr, [&](keel::usize r, keel::usize) {
+            outs[3] = cells::fromGrid(k, 1u, mr, [&](keel::usize r, keel::usize) {
                 return Value::fromString(formatNumLabel(keel::as<keel::f64>(r + 1u)), mr);
             });
         }
@@ -445,7 +447,7 @@ void anova2(const Value &y, const Value &repsVal, const Value & /*displayopt*/,
     const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     if (outs.size() > 1u) {
         const keel::usize tblRows = (R > 1u) ? 6u : 5u;
-        Value tbl = Value::cell(tblRows, 6u, mr);
+        Value tbl = cells::create(tblRows, 6u, mr);
         setRow6(tbl, tblRows, 0u, Value::fromString("Source", mr), Value::fromString("SS", mr),
                 Value::fromString("df", mr), Value::fromString("MS", mr),
                 Value::fromString("F", mr), Value::fromString("Prob>F", mr));
@@ -545,7 +547,7 @@ void kruskalwallis(const Value &y, const Value &group, const Value & /*displayop
         const keel::f64 msBetween = (df > 0.0) ? (ssBetween / df) : nan;
         const keel::f64 msWithin = (dfWithin > 0.0) ? (ssWithin / dfWithin) : nan;
 
-        Value tbl = Value::cell(4u, 6u, mr);
+        Value tbl = cells::create(4u, 6u, mr);
         setRow6(tbl, 4u, 0u, Value::fromString("Source", mr), Value::fromString("SS", mr),
                 Value::fromString("df", mr), Value::fromString("MS", mr),
                 Value::fromString("Chi-sq", mr), Value::fromString("Prob>Chi-sq", mr));
@@ -602,7 +604,7 @@ void friedman(const Value &x, const Value &repsVal, const Value & /*displayopt*/
     const keel::f64 nan = keel::Limits<keel::f64>::quiet_nan();
     outs[0] = Value::scalar(r.p, mr);
     if (outs.size() > 1u) {
-        Value tbl = Value::cell(4u, 6u, mr);
+        Value tbl = cells::create(4u, 6u, mr);
         setRow6(tbl, 4u, 0u, Value::fromString("Source", mr), Value::fromString("SS", mr),
                 Value::fromString("df", mr), Value::fromString("MS", mr),
                 Value::fromString("Chi-sq", mr), Value::fromString("Prob>Chi-sq", mr));
