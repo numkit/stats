@@ -22,6 +22,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_type.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -205,7 +206,7 @@ Value assembleXYMat(const Value &x, const Value &y, const char *fn, keel::Alloca
             keel::copy_n(y.viewComplexSingle(scratch).data(), n, out.complexSingleDataMut() + n);
             return out;
         }
-        Value out = Value::complexMatrix(n, 2u, mr);
+        Value out = createComplexMatrix(n, 2u, mr);
         keel::copy_n(x.viewComplex(scratch).data(), n, out.complexDataMut());
         keel::copy_n(y.viewComplex(scratch).data(), n, out.complexDataMut() + n);
         return out;

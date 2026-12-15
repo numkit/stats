@@ -28,6 +28,8 @@
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/value_type.hpp>
 #include <numkit/value/vecdim.hpp>
+#include <numkit/value/datatypes.hpp>
+#include <numkit/value/tensor_ops.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -334,7 +336,7 @@ void varStdImpl(const Value &x, const Value &w, const Value &dimArg, const Value
         if (wv.size() != needLen)
             throw Error(keel::format("{}: weight vector length must match input dimensions", fn), 0, 0, fn, "", keel::format("numkit:{}:invalidSizeWgts", fn));
 
-        const Value xRun = isFlatVec ? x.reshapeDims(Dims(1u, x.numel()), mr) : x;
+        const Value xRun = isFlatVec ? reshapeDims(x, Dims(1u, x.numel()), mr) : x;
         const keel::i32 dRun = isFlatVec ? 2 : d;
         const Dims outDims = isFlatVec ? Dims(1u, 1u) : reducedDimsND(xRun, dRun, scratch.allocator());
         if (xRun.type() == ValueType::COMPLEX_SINGLE) {
@@ -396,7 +398,7 @@ void varStdImpl(const Value &x, const Value &w, const Value &dimArg, const Value
         return;
     }
     if (ds.flattenAll) {
-        Value flat = x.isEmpty() ? Value::matrix(1u, 0u, x.type(), mr) : x.reshapeDims(Dims(1u, x.numel()), mr);
+        Value flat = x.isEmpty() ? Value::matrix(1u, 0u, x.type(), mr) : reshapeDims(x, Dims(1u, x.numel()), mr);
         coreVarOrStdPair(flat, normFlag, 2, sqrtIt, omitNan, outMeanPtr, outs[0], mr);
         applySparseIf(outs[0]);
         if (outMeanPtr) applySparseIf(*outMeanPtr);
@@ -447,7 +449,7 @@ void varStdImpl(const Value &x, const Value &w, const Value &dimArg, const Value
         return medianRealSlice(s, n);
     }, mr);
     if (x.type() == ValueType::SINGLE) return numkit::narrowDoubleToSingle(r, mr);
-    if (isIntClass(x.type())) return Value::convertSaturateRound(r, x.type(), mr);
+    if (isIntClass(x.type())) return convertSaturateRound(r, x.type(), mr);
     return r;
 }
 
@@ -482,8 +484,8 @@ Value expandQuantileVecdim(Value collapsedOut, const Value &x, keel::ArrayRef<ke
     eachIndex(keel::as<keel::usize>(nd), scratch.allocator(), [&](keel::usize i) {
         invOrder[keel::as<keel::usize>(order[i] - 1)] = keel::as<keel::i32>(i) + 1;
     });
-    Value r = collapsedOut.reshapeDims(Dims(permShape.data(), nd), mr);
-    return r.permute(keel::ArrayRef<keel::i32>(invOrder.data(), invOrder.size()), mr);
+    Value r = reshapeDims(collapsedOut, Dims(permShape.data(), nd), mr);
+    return permute(r, keel::ArrayRef<keel::i32>(invOrder.data(), invOrder.size()), mr);
 }
 
 Value quantileOrPrctile(const Value &x, const Value &p, keel::ArrayRef<Value> opts,
@@ -593,7 +595,7 @@ keel::Tuple<Value, Value> modeCore(const Value &x, keel::i32 dim, keel::Allocato
         const keel::f64 mfill = (x.type() == ValueType::DOUBLE || x.type() == ValueType::SINGLE) ? keel::kNaN : 0.0;
         Value m = emptyReductionFill(x, dim, mfill, false, mr);
         if (x.type() == ValueType::SINGLE) m = numkit::narrowDoubleToSingle(m, mr);
-        else if (x.type() != ValueType::DOUBLE) m = Value::convertSaturateRound(m, x.type(), mr);
+        else if (x.type() != ValueType::DOUBLE) m = convertSaturateRound(m, x.type(), mr);
         return {keel::move(m), emptyReductionFill(x, dim, 0.0, false, mr)};
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -608,7 +610,7 @@ keel::Tuple<Value, Value> modeCore(const Value &x, keel::i32 dim, keel::Allocato
         });
     Value mOut = keel::move(mDbl);
     if (x.type() == ValueType::SINGLE) mOut = numkit::narrowDoubleToSingle(mOut, mr);
-    else if (x.type() != ValueType::DOUBLE) mOut = Value::convertSaturateRound(mOut, x.type(), mr);
+    else if (x.type() != ValueType::DOUBLE) mOut = convertSaturateRound(mOut, x.type(), mr);
     return {keel::move(mOut), keel::move(freq)};
 }
 
@@ -628,11 +630,11 @@ Value modeCell3(const Value &x, keel::i32 dim, bool flatten, keel::Allocator *mr
         return col;
     };
     if (flatten || x.isScalar() || x.dims().isVector())
-        return Value::cellFromGrid(1u, 1u, mr, [&](keel::usize, keel::usize) { return makeCol(data, 1u, x.numel()); });
+        return cellFromGrid(1u, 1u, mr, [&](keel::usize, keel::usize) { return makeCol(data, 1u, x.numel()); });
     const keel::usize R = x.dims().rows(), Cn = x.dims().cols();
     if ((dim == 0 ? 1 : dim) == 1)
-        return Value::cellFromGrid(1u, Cn, mr, [&](keel::usize, keel::usize c) { return makeCol(data + c * R, 1u, R); });
-    return Value::cellFromGrid(R, 1u, mr, [&](keel::usize r, keel::usize) { return makeCol(data + r, R, Cn); });
+        return cellFromGrid(1u, Cn, mr, [&](keel::usize, keel::usize c) { return makeCol(data + c * R, 1u, R); });
+    return cellFromGrid(R, 1u, mr, [&](keel::usize r, keel::usize) { return makeCol(data + r, R, Cn); });
 }
 
 Value momentReduce(const Value &x, const Value &flagArg, const Value &dimArg,
@@ -660,7 +662,7 @@ Value momentReduce(const Value &x, const Value &flagArg, const Value &dimArg,
         Value c = vecdim::collapseDims(x, ds.vecdimSet, mr);
         r = vecdim::expandReduced(runAlong(c, keel::as<keel::i32>(c.dims().ndim())), x, ds.vecdimSet, mr);
     } else if (ds.flattenAll) {
-        Value flat = x.reshapeDims(Dims(1u, x.numel()), mr);
+        Value flat = reshapeDims(x, Dims(1u, x.numel()), mr);
         r = runAlong(flat, 2);
     } else {
         r = runAlong(x, numkit::resolveDim(x, ds.dim, fn));
@@ -738,7 +740,7 @@ void mode(const Value &x, const Value &dimArg, keel::MutArrayRef<Value> outs, ke
         if (x.numel() > 0u) keel::copy_n(x.viewDouble(scratch).data(), x.numel(), flat.doubleDataMut());
         auto [v, cnt] = modeCore(flat, 2, mr);
         if (x.type() == ValueType::SINGLE) v = numkit::narrowDoubleToSingle(v, mr);
-        else if (x.type() != ValueType::DOUBLE) v = Value::convertSaturateRound(v, x.type(), mr);
+        else if (x.type() != ValueType::DOUBLE) v = convertSaturateRound(v, x.type(), mr);
         outs[0] = keel::move(v);
         if (outs.size() > 1u) outs[1] = keel::move(cnt);
         if (outs.size() > 2u) outs[2] = modeCell3(x, 0, true, mr);

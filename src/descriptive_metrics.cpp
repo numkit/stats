@@ -27,6 +27,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/vecdim.hpp>
+#include <numkit/value/tensor_ops.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -44,7 +45,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
 {
     if (x.numel() == 0u)
         return Value::matrix(1u, 0u, ValueType::DOUBLE, mr);
-    return numkit::toDoubleArray(x, mr).orientVector(/*asColumn=*/false, mr);
+    return orientVector(numkit::toDoubleArray(x, mr), /*asColumn=*/false, mr);
 }
 
 template <typename Fn>
@@ -298,7 +299,7 @@ void topKImpl(const Value &x, const Value &kArg, keel::ArrayRef<Value> opts,
         }
         if (x.type() == ValueType::SINGLE) outs[0] = numkit::narrowDoubleToSingle(out, mr);
         else if (detail::isIntClass(x.type()) || x.type() == ValueType::LOGICAL)
-            outs[0] = Value::convertSaturateRound(out, x.type(), mr);
+            outs[0] = convertSaturateRound(out, x.type(), mr);
         else outs[0] = keel::move(out);
     }
     if (wantIdx) outs[1] = keel::move(idxOut);
@@ -642,7 +643,7 @@ void bounds(const Value &x, const Value &dimArg, const Value &nanflag,
             if (outs.size() > 1u) outs[1] = Value::matrix(0u, 0u, outVt, mr);
             return;
         }
-        boundsOne(x.reshapeDims(Dims(1u, x.numel()), mr), 2, omitNan, outs, mr);
+        boundsOne(reshapeDims(x, Dims(1u, x.numel()), mr), 2, omitNan, outs, mr);
         return;
     }
     boundsOne(x, dim, omitNan, outs, mr);

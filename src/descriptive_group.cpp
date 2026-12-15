@@ -21,6 +21,8 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/datatypes.hpp>
+#include <numkit/value/subscripts.hpp>
 
 namespace numkit::stats {
 namespace {
@@ -126,7 +128,7 @@ void extractGroupIndex(const Value &s,
 
     if (s.isCell()) {
         g.reserve(s.numel());
-        s.forEachCell([&](keel::usize, const Value &e) {
+        forEachCell(s, [&](keel::usize, const Value &e) {
             if (e.isEmpty()) {
                 g.push_back(keel::kNaN);
                 return;
@@ -148,7 +150,7 @@ void extractGroupIndex(const Value &s,
         });
         if (glOut) {
             *glOut = names.empty() ? Value::cell(0u, 1u, mr)
-                : Value::cellFromGrid(names.size(), 1u, mr, [&](keel::usize r, keel::usize) {
+                : cellFromGrid(names.size(), 1u, mr, [&](keel::usize r, keel::usize) {
                       return Value::fromString(names[r], mr);
                   });
         }
@@ -160,7 +162,7 @@ void extractGroupIndex(const Value &s,
             const keel::usize R = s.dims().rows();
             g.reserve(R);
             eachIndex(R, scratchAlloc, [&](keel::usize r) {
-                keel::String str = trimRightSpaces(s.charRow(r), scratchAlloc);
+                keel::String str = trimRightSpaces(charRow(s, r), scratchAlloc);
                 if (str.empty()) g.push_back(keel::kNaN);
                 else g.push_back(appendUniqueName(keel::move(str)));
             });
@@ -249,7 +251,7 @@ struct GrpStatSpec {
 [[nodiscard]] bool isScalarCellText(const Value &c)
 {
     bool ok = true;
-    c.forEachCell([&](keel::usize, const Value &el) {
+    forEachCell(c, [&](keel::usize, const Value &el) {
         if (!el.isText() || (!el.isChar() && el.numel() > 1u)) ok = false;
     });
     return ok;
@@ -261,13 +263,13 @@ struct GrpStatSpec {
     if (isScalarCellText(c) && N > 1u && c.numel() == N) {
         // Cell of 1x1 text strings matching N rows is a single cellstr grouping variable.
         bool allScalar = true;
-        c.forEachCell([&](keel::usize, const Value &el) {
+        forEachCell(c, [&](keel::usize, const Value &el) {
             if (el.isChar() && el.dims().rows() > 1u) allScalar = false;
         });
         if (allScalar) return false;
     }
     bool allMatch = true;
-    c.forEachCell([&](keel::usize, const Value &el) {
+    forEachCell(c, [&](keel::usize, const Value &el) {
         if (obsLength(el) != N) allMatch = false;
     });
     return allMatch;
@@ -284,7 +286,7 @@ Value tabulate(const Value &x, keel::Allocator *mr)
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (x.isCell()) {
-        x.forEachCell([](keel::usize, const Value &el) {
+        forEachCell(x, [](keel::usize, const Value &el) {
             if (!el.isText())
                 throw Error("tabulate: cell input must be a cell array of character vectors",
                             0, 0, "tabulate", "", "numkit:tabulate:InvalidInput");
@@ -295,7 +297,7 @@ Value tabulate(const Value &x, keel::Allocator *mr)
         keel::Array<keel::String> items(scratch.allocator());
         if (x.isCell()) {
             items.reserve(x.numel());
-            x.forEachCell([&](keel::usize, const Value &el) { items.push_back(el.toString()); });
+            forEachCell(x, [&](keel::usize, const Value &el) { items.push_back(el.toString()); });
         } else if (x.isString()) {
             items.reserve(x.numel());
             eachIndex(x.numel(), scratch.allocator(), [&](keel::usize i) {
@@ -306,7 +308,7 @@ Value tabulate(const Value &x, keel::Allocator *mr)
             const keel::usize R = x.dims().rows();
             items.reserve(R);
             eachIndex(R, scratch.allocator(), [&](keel::usize r) {
-                items.push_back(trimRightSpaces(x.charRow(r), scratch.allocator()));
+                items.push_back(trimRightSpaces(charRow(x, r), scratch.allocator()));
             });
         }
         if (items.empty()) return Value::cell(0u, 3u, mr);
@@ -318,7 +320,7 @@ Value tabulate(const Value &x, keel::Allocator *mr)
             else { ++cnt[keel::as<keel::usize>(it - uniq.begin())]; }
         });
         const keel::usize N = items.size();
-        return Value::cellFromGrid(uniq.size(), 3u, mr, [&](keel::usize r, keel::usize c) {
+        return cellFromGrid(uniq.size(), 3u, mr, [&](keel::usize r, keel::usize c) {
             if (c == 0u) return Value::fromString(uniq[r], mr);
             if (c == 1u) return Value::scalar(keel::as<keel::f64>(cnt[r]), mr);
             return Value::scalar(keel::as<keel::f64>(cnt[r]) * 100.0 / keel::as<keel::f64>(N), mr);
@@ -386,7 +388,7 @@ void grp2idx(const Value &s, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
     outs[0] = keel::move(G);
     if (outs.size() > 1u) {
         outs[1] = names.empty() ? Value::cell(0u, 1u, mr)
-            : Value::cellFromGrid(names.size(), 1u, mr, [&](keel::usize r, keel::usize) {
+            : cellFromGrid(names.size(), 1u, mr, [&](keel::usize r, keel::usize) {
                   return Value::fromString(names[r], mr);
               });
         if (outs.size() > 2u) outs[2] = keel::move(glVal);
@@ -435,7 +437,7 @@ void crosstab(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     auto emitLabels = [&]() {
         if (outs.size() <= 3u) return;
         outs[3] = (maxK == 0u) ? Value::cell(0u, M, mr)
-            : Value::cellFromGrid(maxK, M, mr, [&](keel::usize r, keel::usize col) {
+            : cellFromGrid(maxK, M, mr, [&](keel::usize r, keel::usize col) {
                   const auto &nm = namesList[col];
                   return (r < nm.size()) ? Value::fromString(nm[r], mr) : Value();
               });
@@ -591,7 +593,7 @@ void grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts,
     if (!opts.empty()) {
         const Value &fnArg = opts[0];
         if (fnArg.isCell()) {
-            fnArg.forEachCell([&](keel::usize, const Value &el) { pushSpec(el); });
+            forEachCell(fnArg, [&](keel::usize, const Value &el) { pushSpec(el); });
         } else {
             pushSpec(fnArg);
         }
@@ -715,7 +717,7 @@ void grpstats(const Value &x, const Value &group, keel::ArrayRef<Value> opts,
         }
         if (sp.code == -1) {
             outs[f] = (Ng == 0u) ? Value::cell(0u, G, mr)
-                : Value::cellFromGrid(Ng, G, mr, [&](keel::usize gi, keel::usize j) {
+                : cellFromGrid(Ng, G, mr, [&](keel::usize gi, keel::usize j) {
                       return Value::fromString(jointNames[gi][j], mr);
                   });
             return;

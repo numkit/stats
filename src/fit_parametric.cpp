@@ -16,6 +16,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <stem/stats.h>
 
 namespace numkit::stats {
@@ -41,7 +42,7 @@ constexpr keel::f64 kDefaultAlpha = 0.05;
 [[nodiscard]] Value makeRow2(keel::f64 p1, keel::f64 p2, keel::Allocator *mr)
 {
     const keel::f64 vals[2] = {p1, p2};
-    return Value::fromRow<keel::f64>(keel::ArrayRef<keel::f64>(vals, 2u), mr);
+    return fromRow<keel::f64>(keel::ArrayRef<keel::f64>(vals, 2u), mr);
 }
 
 [[nodiscard]] Value makeCi2x2(const stem::stats::Fit2Result &r, keel::Allocator *mr)
@@ -120,7 +121,7 @@ Value gatherColMask(keel::ArrayRef<keel::f64> src, keel::ArrayRef<keel::f64> grp
     detail::eachIndex(src.size(), scratch.allocator(), [&](keel::usize i) {
         if (grp[i] == target) tmp.push_back(src[i]);
     });
-    return Value::fromCol<keel::f64>(tmp.as_ref(), mr);
+    return fromCol<keel::f64>(tmp.as_ref(), mr);
 }
 
 } // namespace
@@ -553,7 +554,7 @@ void gevfit(const Value &x, const Value &alpha, const Value &options,
     const auto r = res.value_or(stem::stats::Fit3Result{});
     if (!outs.empty()) {
         const keel::f64 vals[3] = {r.p1, r.p2, r.p3};
-        outs[0] = Value::fromRow<keel::f64>(keel::ArrayRef<keel::f64>(vals, 3u), mr);
+        outs[0] = fromRow<keel::f64>(keel::ArrayRef<keel::f64>(vals, 3u), mr);
     }
     if (outs.size() >= 2u) {
         Value pci = Value::matrix(2u, 3u, ValueType::DOUBLE, mr);

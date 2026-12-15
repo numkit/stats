@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <numkit/value/subscripts.hpp>
 
 namespace {
 
@@ -20,7 +21,7 @@ public:
     numkit::Value eval(const std::string &c) { return engine.eval(c); }
     double num(const std::string &c)
     {
-        return eval(c).elemAsDouble(0);
+        return numkit::elemAsDouble(eval(c), 0);
     }
     std::string idOf(const std::string &c)
     {

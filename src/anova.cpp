@@ -7,6 +7,8 @@
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/datatypes.hpp>
+#include <numkit/value/subscripts.hpp>
 
 #include <keel/algo.h>
 #include <keel/arena.h>
@@ -100,7 +102,7 @@ void extractTextLabels(const Value &g, const char *fnName, keel::Allocator *scra
     out.clear();
     if (g.isCell()) {
         out.reserve(g.numel());
-        g.forEachCell([&](keel::usize, const Value &e) {
+        forEachCell(g, [&](keel::usize, const Value &e) {
             if (!e.isText())
                 throw Error(keel::format("{}: group cell elements must be text", fnName),
                             0, 0, fnName, "", keel::format("numkit:{}:badGroupCell", fnName));
@@ -119,7 +121,7 @@ void extractTextLabels(const Value &g, const char *fnName, keel::Allocator *scra
         const keel::usize R = g.dims().rows();
         out.reserve(R);
         eachIndex(R, scratchAlloc, [&](keel::usize r) {
-            out.push_back(trimRightSpaces(g.charRow(r), scratchAlloc));
+            out.push_back(trimRightSpaces(charRow(g, r), scratchAlloc));
         });
     }
 }
@@ -130,7 +132,7 @@ void extractTextLabels(const Value &g, const char *fnName, keel::Allocator *scra
 {
     const keel::usize K = gCodes.size();
     if (K == 0u) return Value::cell(0u, 1u, mr);
-    return Value::cellFromGrid(K, 1u, mr, [&](keel::usize r, keel::usize) {
+    return cellFromGrid(K, 1u, mr, [&](keel::usize r, keel::usize) {
         const keel::usize gi = keel::as<keel::usize>(gCodes[r]);
         if (!groupLabels.empty() && gi >= 1u && gi <= groupLabels.size()) {
             return Value::fromString(groupLabels[gi - 1u], mr);
@@ -392,11 +394,11 @@ void multcompare(const Value &stats, keel::ArrayRef<Value> opts, keel::MutArrayR
     if (outs.size() > 3u) {
         if (stats.hasField("gnames") && stats.field("gnames").isCell() && stats.field("gnames").numel() == k) {
             const Value &gn = stats.field("gnames");
-            outs[3] = Value::cellFromGrid(k, 1u, mr, [&](keel::usize r, keel::usize) {
+            outs[3] = cellFromGrid(k, 1u, mr, [&](keel::usize r, keel::usize) {
                 return Value::fromString(gn.cellAt(r).toString(), mr);
             });
         } else {
-            outs[3] = Value::cellFromGrid(k, 1u, mr, [&](keel::usize r, keel::usize) {
+            outs[3] = cellFromGrid(k, 1u, mr, [&](keel::usize r, keel::usize) {
                 return Value::fromString(formatNumLabel(keel::as<keel::f64>(r + 1u)), mr);
             });
         }

@@ -80,7 +80,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
     const keel::usize p2 = sameXY ? p1 : keel::as<keel::usize>(yPtr->dims().dim(1));
     const auto xv = x.viewComplex(scratch), yv = sameXY ? xv : yPtr->viewComplex(scratch);
     const bool weighted = !wts.empty();
-    Value out = Value::complexMatrix(p1, p2, mr);
+    Value out = createComplexMatrix(p1, p2, mr);
     keel::c64 *cd = out.complexDataMut();
     auto isCpxNaN = [](keel::c64 c) noexcept { return keel::is_nan(c.real()) || keel::is_nan(c.imag()); };
 

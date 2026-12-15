@@ -9,6 +9,7 @@
 #include <numkit/sys/lite_context.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 
 using namespace numkit;
 
@@ -16,17 +17,17 @@ namespace {
 
 Value vec1xN(keel::ArrayRef<keel::f64> xs)
 {
-    return Value::fromBuffer(Dims{1u, xs.size()}, xs, ValueType::DOUBLE);
+    return fromBuffer(Dims{1u, xs.size()}, xs, ValueType::DOUBLE);
 }
 
 Value vecNx1(keel::ArrayRef<keel::f64> xs)
 {
-    return Value::fromBuffer(Dims{xs.size(), 1u}, xs, ValueType::DOUBLE);
+    return fromBuffer(Dims{xs.size(), 1u}, xs, ValueType::DOUBLE);
 }
 
 Value matColMajor(keel::usize rows, keel::usize cols, keel::ArrayRef<keel::f64> xs)
 {
-    return Value::fromBuffer(Dims{rows, cols}, xs, ValueType::DOUBLE);
+    return fromBuffer(Dims{rows, cols}, xs, ValueType::DOUBLE);
 }
 
 } // namespace

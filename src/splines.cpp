@@ -10,6 +10,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <stem/interp.h>
 #include <stem/stats.h>
 
@@ -24,7 +25,7 @@ Value buildPp1D(keel::ArrayRef<keel::f64> breaks,
                 keel::Allocator *mr)
 {
     const keel::usize cR = d * L;
-    Value bv = Value::fromRow<keel::f64>(breaks, mr);
+    Value bv = fromRow<keel::f64>(breaks, mr);
     Value cv = Value::matrix(cR, K, ValueType::DOUBLE, mr);
     if (cR * K > 0u && !coefsCM.empty()) {
         keel::mem_copy(cv.doubleDataMut(), coefsCM.data(), cR * K * sizeof(keel::f64));
@@ -46,8 +47,8 @@ Value buildPp2D(const Value &b1, const Value &b2,
                 keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    Value b1v = Value::fromRow<keel::f64>(b1.viewDouble(scratch), mr);
-    Value b2v = Value::fromRow<keel::f64>(b2.viewDouble(scratch), mr);
+    Value b1v = fromRow<keel::f64>(b1.viewDouble(scratch), mr);
+    Value b2v = fromRow<keel::f64>(b2.viewDouble(scratch), mr);
     Value breaksCell = Value::cell(1u, 2u, mr);
     breaksCell.cellAt(0) = keel::move(b1v);
     breaksCell.cellAt(1) = keel::move(b2v);
@@ -127,7 +128,7 @@ void augknt(const Value &knots, const Value &k, const Value &mults,
                     0, 0, "augknt", "", "numkit:augknt:mults");
     }
 
-    outs[0] = Value::fromRow<keel::f64>(res->knots.as_ref(), mr);
+    outs[0] = fromRow<keel::f64>(res->knots.as_ref(), mr);
     if (outs.size() > 1u) {
         outs[1] = Value::scalar(keel::as<keel::f64>(res->addl), mr);
     }
@@ -168,7 +169,7 @@ Value brk2knt(const Value &breaks, const Value &mults, keel::Allocator *mr)
     if (!knotsRes.is_ok()) {
         return Value::matrix(1u, 0u, ValueType::DOUBLE, mr);
     }
-    return Value::fromRow<keel::f64>(knotsRes->as_ref(), mr);
+    return fromRow<keel::f64>(knotsRes->as_ref(), mr);
 }
 
 void knt2brk(const Value &knots, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
@@ -182,7 +183,7 @@ void knt2brk(const Value &knots, keel::MutArrayRef<Value> outs, keel::Allocator 
         const keel::ArrayRef<keel::f64> kv = knots.viewDouble(scratch);
         const stem::interp::KnotBreaks kb = stem::interp::knt2brk(kv, scratch.allocator());
         const keel::usize k = kb.breaks.size();
-        bv = Value::fromRow<keel::f64>(kb.breaks.as_ref(), mr);
+        bv = fromRow<keel::f64>(kb.breaks.as_ref(), mr);
         mv = Value::matrix(1u, k, ValueType::DOUBLE, mr);
         if (k > 0u) {
             stem::stats::usize_to_doubles(

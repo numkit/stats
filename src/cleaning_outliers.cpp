@@ -16,6 +16,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/subscripts.hpp>
 #include <stem/stats.h>
 
 namespace numkit::stats {
@@ -606,7 +607,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
         keel::Array<keel::u8> keepMask(n, scratch.allocator());
         keel::transform(m, [](keel::u8 v) -> keel::u8 { return v ? keel::u8{0} : keel::u8{1}; },
                         keepMask.as_mut_ref());
-        B = a.logicalIndex(keepMask.data(), n, mr);
+        B = logicalIndex(a, keepMask.data(), n, mr);
         if (r == 1u && B.isEmpty()) {
             B = Value::matrix(1u, 0u, a.type(), mr);
         }
@@ -624,7 +625,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
         keel::Array<keel::usize> keepIds(scratch.allocator());
         keel::usize kept = 0u;
         keel::discard(buildKeptMask(cnt.as_ref(), minNum, rm, keepIds, kept, scratch.allocator()));
-        B = a.indexRows(keepIds.data(), kept, mr);
+        B = indexRows(a, keepIds.data(), kept, mr);
         ind = Value::matrix(r, 1u, ValueType::LOGICAL, mr);
         keel::mem_copy(ind.logicalDataMut(), rm.data(), r);
     } else {
@@ -637,7 +638,7 @@ void rmoutliers(const Value &a, keel::ArrayRef<Value> opts,
         keel::Array<keel::usize> keepIds(scratch.allocator());
         keel::usize kept = 0u;
         keel::discard(buildKeptMask(cnt.as_ref(), minNum, rm, keepIds, kept, scratch.allocator()));
-        B = a.indexCols(keepIds.data(), kept, mr);
+        B = indexCols(a, keepIds.data(), kept, mr);
         ind = Value::matrix(1u, c, ValueType::LOGICAL, mr);
         keel::mem_copy(ind.logicalDataMut(), rm.data(), c);
     }

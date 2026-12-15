@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <string>
+#include <numkit/value/subscripts.hpp>
 
 namespace {
 
@@ -20,11 +21,11 @@ public:
     numkit::Value eval(const std::string &c) { return engine.eval(c); }
     double num(const std::string &c)
     {
-        return eval(c).elemAsDouble(0);
+        return numkit::elemAsDouble(eval(c), 0);
     }
     double at(const std::string &c, keel::usize i)
     {
-        return eval(c).elemAsDouble(i);
+        return numkit::elemAsDouble(eval(c), i);
     }
     std::string cls(const std::string &c)
     {

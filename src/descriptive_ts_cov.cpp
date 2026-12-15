@@ -260,7 +260,7 @@ Value nearcorr(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr)
                                 wScale.empty() ? keel::MatRef<keel::f64>{} : keel::MatRef<keel::f64>(wScale.as_ref(), N, N),
                                 tol, keel::as<keel::i64>(maxIterD),
                                 keel::MutMatRef<keel::f64>(res.as_mut_ref(), N, N), scratch.allocator()));
-    return Value::fromBuffer(Dims{N, N}, res.as_ref(), wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
+    return fromBuffer(Dims{N, N}, res.as_ref(), wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
 }
 
 } // namespace numkit::stats

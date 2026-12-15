@@ -18,6 +18,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <stem/stats.h>
 
 namespace numkit::stats {
@@ -286,9 +287,9 @@ Value finalizeMovingType(const Value &outDouble, ValueType origType, bool preser
             keel::mem_copy(rounded.doubleDataMut(), outDouble.doubleData(),
                            outDouble.numel() * sizeof(keel::f64));
             stem::stats::round_f64_inplace(rounded.asMutArrayRef<keel::f64>());
-            return Value::fromBuffer(rounded.dims(), rounded.asArrayRef<keel::f64>(), origType, mr);
+            return fromBuffer(rounded.dims(), rounded.asArrayRef<keel::f64>(), origType, mr);
         }
-        return Value::fromBuffer(outDouble.dims(), outDouble.asArrayRef<keel::f64>(), origType, mr);
+        return fromBuffer(outDouble.dims(), outDouble.asArrayRef<keel::f64>(), origType, mr);
     }
     if (preserveLogical && origType == ValueType::LOGICAL) {
         Value lout = Value::forDims(outDouble.dims(), ValueType::LOGICAL, mr);

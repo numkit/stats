@@ -15,6 +15,7 @@
 
 #include <keel/core.h>
 #include <numkit/value/error.hpp>
+#include <numkit/value/subscripts.hpp>
 #include <keel/math.h>
 #include "dual_engine_fixture.hpp"
 
@@ -195,10 +196,10 @@ TEST_P(StatsTest, Median3DDim3)
     EXPECT_EQ(rows(*m), 2u);
     EXPECT_EQ(cols(*m), 2u);
     // Each (r,c) takes the median of [A(r,c,1), A(r,c,2), A(r,c,3)] = middle one.
-    EXPECT_DOUBLE_EQ((*m)(0, 0), 5.0);  // [1, 5, 9]
-    EXPECT_DOUBLE_EQ((*m)(1, 0), 7.0);  // [3, 7, 11]
-    EXPECT_DOUBLE_EQ((*m)(0, 1), 6.0);  // [2, 6, 10]
-    EXPECT_DOUBLE_EQ((*m)(1, 1), 8.0);  // [4, 8, 12]
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*m), 0, 0), 5.0);  // [1, 5, 9]
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*m), 1, 0), 7.0);  // [3, 7, 11]
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*m), 0, 1), 6.0);  // [2, 6, 10]
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*m), 1, 1), 8.0);  // [4, 8, 12]
 }
 
 // ============================================================
@@ -269,10 +270,10 @@ TEST_P(StatsTest, QuantileVectorPMatrixDim2)
     EXPECT_EQ(cols(*q), 2u);
     // MATLAB (i-0.5)/n method. row [1,2,3]: q(0.25)=1.25, q(0.75)=2.75;
     // row [10,20,30] scales by 10: 12.5, 27.5.
-    EXPECT_NEAR((*q)(0, 0), 1.25, 1e-12);
-    EXPECT_NEAR((*q)(0, 1), 2.75, 1e-12);
-    EXPECT_NEAR((*q)(1, 0), 12.5, 1e-12);
-    EXPECT_NEAR((*q)(1, 1), 27.5, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*q), 0, 0), 1.25, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*q), 0, 1), 2.75, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*q), 1, 0), 12.5, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*q), 1, 1), 27.5, 1e-12);
 }
 
 TEST_P(StatsTest, QuantileBadProb)
@@ -365,11 +366,11 @@ TEST_P(StatsTest, Var3DDim1)
     EXPECT_EQ(rows(*v), 1u);
     EXPECT_EQ(cols(*v), 2u);
     // page 1 cols: [1,2,3] var=1, [4,5,6] var=1
-    EXPECT_NEAR((*v)(0, 0, 0), 1.0, 1e-12);
-    EXPECT_NEAR((*v)(0, 1, 0), 1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*v), 0, 0, 0), 1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*v), 0, 1, 0), 1.0, 1e-12);
     // page 2 cols: [10,20,30] var=100, [40,50,60] var=100
-    EXPECT_NEAR((*v)(0, 0, 1), 100.0, 1e-12);
-    EXPECT_NEAR((*v)(0, 1, 1), 100.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*v), 0, 0, 1), 100.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*v), 0, 1, 1), 100.0, 1e-12);
 }
 
 TEST_P(StatsTest, Var3DDim3)
@@ -383,10 +384,10 @@ TEST_P(StatsTest, Var3DDim3)
     EXPECT_EQ(rows(*v), 2u);
     EXPECT_EQ(cols(*v), 2u);
     // (0,0): [1,5,9] var = 16
-    EXPECT_NEAR((*v)(0, 0), 16.0, 1e-12);
-    EXPECT_NEAR((*v)(1, 0), 16.0, 1e-12);
-    EXPECT_NEAR((*v)(0, 1), 16.0, 1e-12);
-    EXPECT_NEAR((*v)(1, 1), 16.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*v), 0, 0), 16.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*v), 1, 0), 16.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*v), 0, 1), 16.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*v), 1, 1), 16.0, 1e-12);
 }
 
 TEST_P(StatsTest, Std3DDim2)
@@ -399,11 +400,11 @@ TEST_P(StatsTest, Std3DDim2)
     EXPECT_EQ(rows(*s), 2u);
     EXPECT_EQ(cols(*s), 1u);
     // page 1 rows: [1,2,3] std=1, [4,5,6] std=1
-    EXPECT_NEAR((*s)(0, 0, 0), 1.0, 1e-12);
-    EXPECT_NEAR((*s)(1, 0, 0), 1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*s), 0, 0, 0), 1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*s), 1, 0, 0), 1.0, 1e-12);
     // page 2 rows: [10,20,30] std=10, [40,50,60] std=10
-    EXPECT_NEAR((*s)(0, 0, 1), 10.0, 1e-12);
-    EXPECT_NEAR((*s)(1, 0, 1), 10.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*s), 0, 0, 1), 10.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*s), 1, 0, 1), 10.0, 1e-12);
 }
 
 // ── Phase P5 SIMD two-pass var/std coverage ─────────────────
@@ -492,7 +493,7 @@ TEST_P(StatsTest, Var3DDim1LargeRowsPerColumnPerPage)
     const double ref = 64.0 * 65.0 / 12.0;
     for (keel::usize p = 0; p < 2; ++p)
         for (keel::usize c = 0; c < 3; ++c)
-            EXPECT_NEAR((*v)(0, c, p), ref, 1e-9 * keel::abs(ref))
+            EXPECT_NEAR(numkit::doubleElem((*v), 0, c, p), ref, 1e-9 * keel::abs(ref))
                 << "at p=" << p << " c=" << c;
 }
 
@@ -655,10 +656,10 @@ TEST_P(StatsTest, CovTwoVectors)
     auto *C = getVarPtr("C");
     EXPECT_EQ(rows(*C), 2u);
     EXPECT_EQ(cols(*C), 2u);
-    EXPECT_NEAR((*C)(0, 0),  2.5, 1e-12);
-    EXPECT_NEAR((*C)(0, 1),  5.0, 1e-12);
-    EXPECT_NEAR((*C)(1, 0),  5.0, 1e-12);
-    EXPECT_NEAR((*C)(1, 1), 10.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*C), 0, 0),  2.5, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*C), 0, 1),  5.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*C), 1, 0),  5.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*C), 1, 1), 10.0, 1e-12);
 }
 
 TEST_P(StatsTest, CovMatrixDiagonalEqualsColumnVariance)
@@ -669,11 +670,11 @@ TEST_P(StatsTest, CovMatrixDiagonalEqualsColumnVariance)
     auto *C = getVarPtr("C");
     EXPECT_EQ(rows(*C), 2u);
     EXPECT_EQ(cols(*C), 2u);
-    EXPECT_NEAR((*C)(0, 0),   2.5, 1e-12);   // var of [1..5]
-    EXPECT_NEAR((*C)(1, 1), 250.0, 1e-12);   // var of [10..50]
+    EXPECT_NEAR(numkit::doubleElem((*C), 0, 0),   2.5, 1e-12);   // var of [1..5]
+    EXPECT_NEAR(numkit::doubleElem((*C), 1, 1), 250.0, 1e-12);   // var of [10..50]
     // Off-diagonal: cov([1..5], [10..50]) = 25.
-    EXPECT_NEAR((*C)(0, 1),  25.0, 1e-12);
-    EXPECT_NEAR((*C)(1, 0),  25.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*C), 0, 1),  25.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*C), 1, 0),  25.0, 1e-12);
 }
 
 TEST_P(StatsTest, CovIsSymmetric)
@@ -735,10 +736,10 @@ TEST_P(StatsTest, CorrcoefPerfectLinearIsOne)
     // y = 2x → R = [1 1; 1 1].
     eval("R = corrcoef([1 2 3 4 5], [2 4 6 8 10]);");
     auto *R = getVarPtr("R");
-    EXPECT_NEAR((*R)(0, 0), 1.0, 1e-12);
-    EXPECT_NEAR((*R)(0, 1), 1.0, 1e-12);
-    EXPECT_NEAR((*R)(1, 0), 1.0, 1e-12);
-    EXPECT_NEAR((*R)(1, 1), 1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*R), 0, 0), 1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*R), 0, 1), 1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*R), 1, 0), 1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*R), 1, 1), 1.0, 1e-12);
 }
 
 TEST_P(StatsTest, CorrcoefNegativeLinear)
@@ -746,8 +747,8 @@ TEST_P(StatsTest, CorrcoefNegativeLinear)
     // y = -x + c → R = [1 -1; -1 1].
     eval("R = corrcoef([1 2 3 4 5], [10 8 6 4 2]);");
     auto *R = getVarPtr("R");
-    EXPECT_NEAR((*R)(0, 1), -1.0, 1e-12);
-    EXPECT_NEAR((*R)(1, 0), -1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*R), 0, 1), -1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*R), 1, 0), -1.0, 1e-12);
 }
 
 TEST_P(StatsTest, CorrcoefMatrixDiagonalIsOne)
@@ -755,9 +756,9 @@ TEST_P(StatsTest, CorrcoefMatrixDiagonalIsOne)
     eval("M = [1 10; 2 20; 3 30; 4 40; 5 50];"
          "R = corrcoef(M);");
     auto *R = getVarPtr("R");
-    EXPECT_NEAR((*R)(0, 0), 1.0, 1e-12);
-    EXPECT_NEAR((*R)(1, 1), 1.0, 1e-12);
-    EXPECT_NEAR((*R)(0, 1), 1.0, 1e-12);  // perfect collinearity
+    EXPECT_NEAR(numkit::doubleElem((*R), 0, 0), 1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*R), 1, 1), 1.0, 1e-12);
+    EXPECT_NEAR(numkit::doubleElem((*R), 0, 1), 1.0, 1e-12);  // perfect collinearity
 }
 
 // [R, P] = corrcoef(...): P holds two-sided p-values (was missing). vs MATLAB.
@@ -909,10 +910,10 @@ TEST_P(ReductionDimTest, Sum3DDim3)
     auto *v = getVarPtr("v");
     EXPECT_EQ(rows(*v), 2u);
     EXPECT_EQ(cols(*v), 2u);
-    EXPECT_DOUBLE_EQ((*v)(0, 0), 15.0);  // 1+5+9
-    EXPECT_DOUBLE_EQ((*v)(1, 0), 21.0);  // 3+7+11
-    EXPECT_DOUBLE_EQ((*v)(0, 1), 18.0);
-    EXPECT_DOUBLE_EQ((*v)(1, 1), 24.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*v), 0, 0), 15.0);  // 1+5+9
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*v), 1, 0), 21.0);  // 3+7+11
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*v), 0, 1), 18.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*v), 1, 1), 24.0);
 }
 
 TEST_P(ReductionDimTest, SumNoDimAutoDetectMatchesDim1)
@@ -1015,10 +1016,10 @@ TEST_P(ReductionDimTest, CumsumMatrixDim1)
     auto *c = getVarPtr("c");
     EXPECT_EQ(rows(*c), 3u);
     EXPECT_EQ(cols(*c), 3u);
-    EXPECT_DOUBLE_EQ((*c)(0, 0), 1.0);
-    EXPECT_DOUBLE_EQ((*c)(1, 0), 5.0);
-    EXPECT_DOUBLE_EQ((*c)(2, 0), 12.0);
-    EXPECT_DOUBLE_EQ((*c)(2, 2), 18.0);  // 3+6+9
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 0), 5.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 2, 0), 12.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 2, 2), 18.0);  // 3+6+9
 }
 
 TEST_P(ReductionDimTest, CumsumMatrixDim2)
@@ -1027,12 +1028,12 @@ TEST_P(ReductionDimTest, CumsumMatrixDim2)
     auto *c = getVarPtr("c");
     EXPECT_EQ(rows(*c), 2u);
     EXPECT_EQ(cols(*c), 3u);
-    EXPECT_DOUBLE_EQ((*c)(0, 0), 1.0);
-    EXPECT_DOUBLE_EQ((*c)(0, 1), 3.0);
-    EXPECT_DOUBLE_EQ((*c)(0, 2), 6.0);
-    EXPECT_DOUBLE_EQ((*c)(1, 0), 4.0);
-    EXPECT_DOUBLE_EQ((*c)(1, 1), 9.0);
-    EXPECT_DOUBLE_EQ((*c)(1, 2), 15.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 1), 3.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 2), 6.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 0), 4.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 1), 9.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 2), 15.0);
 }
 
 TEST_P(ReductionDimTest, Cumsum3DDim3)
@@ -1046,14 +1047,14 @@ TEST_P(ReductionDimTest, Cumsum3DDim3)
     EXPECT_EQ(rows(*c), 2u);
     EXPECT_EQ(cols(*c), 2u);
     // Page 1 == input page 1
-    EXPECT_DOUBLE_EQ((*c)(0, 0, 0), 1.0);
-    EXPECT_DOUBLE_EQ((*c)(1, 1, 0), 4.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 1, 0), 4.0);
     // Page 2 = page1 + page2
-    EXPECT_DOUBLE_EQ((*c)(0, 0, 1), 6.0);   // 1+5
-    EXPECT_DOUBLE_EQ((*c)(1, 1, 1), 12.0);  // 4+8
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 0, 1), 6.0);   // 1+5
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 1, 1), 12.0);  // 4+8
     // Page 3 cumulative
-    EXPECT_DOUBLE_EQ((*c)(0, 0, 2), 15.0);  // 1+5+9
-    EXPECT_DOUBLE_EQ((*c)(1, 1, 2), 24.0);  // 4+8+12
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 0, 2), 15.0);  // 1+5+9
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 1, 2), 24.0);  // 4+8+12
 }
 
 // ── ND reductions (Phase 3b) ────────────────────────────────────
@@ -2486,10 +2487,10 @@ TEST_P(NanReductionTest, Nansum3DDim3)
     // (1,0): [NaN, 7, 11]   → 18
     // (0,1): [2, 6, NaN]    → 8
     // (1,1): [4, NaN, 12]   → 16
-    EXPECT_DOUBLE_EQ((*v)(0, 0), 10.0);
-    EXPECT_DOUBLE_EQ((*v)(1, 0), 18.0);
-    EXPECT_DOUBLE_EQ((*v)(0, 1), 8.0);
-    EXPECT_DOUBLE_EQ((*v)(1, 1), 16.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*v), 0, 0), 10.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*v), 1, 0), 18.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*v), 0, 1), 8.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*v), 1, 1), 16.0);
 }
 
 TEST_P(NanReductionTest, NanmeanReturnsNaNForAllNaNSlice)
@@ -2647,12 +2648,12 @@ TEST_P(CumLogicalTest, CumprodMatrixDim2)
     auto *c = getVarPtr("c");
     EXPECT_EQ(rows(*c), 2u);
     EXPECT_EQ(cols(*c), 3u);
-    EXPECT_DOUBLE_EQ((*c)(0, 0), 1.0);
-    EXPECT_DOUBLE_EQ((*c)(0, 1), 2.0);   // 1*2
-    EXPECT_DOUBLE_EQ((*c)(0, 2), 6.0);   // 1*2*3
-    EXPECT_DOUBLE_EQ((*c)(1, 0), 4.0);
-    EXPECT_DOUBLE_EQ((*c)(1, 1), 20.0);  // 4*5
-    EXPECT_DOUBLE_EQ((*c)(1, 2), 120.0); // 4*5*6
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 1), 2.0);   // 1*2
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 2), 6.0);   // 1*2*3
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 0), 4.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 1), 20.0);  // 4*5
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 2), 120.0); // 4*5*6
 }
 
 // ── cummax / cummin ─────────────────────────────────────────
@@ -2703,11 +2704,11 @@ TEST_P(CumLogicalTest, CummaxMatrixDim1)
     EXPECT_EQ(rows(*c), 3u);
     EXPECT_EQ(cols(*c), 3u);
     // col 0: [1,5,5], col 1: [9,9,9], col 2: [2,8,8]
-    EXPECT_DOUBLE_EQ((*c)(0, 0), 1.0);
-    EXPECT_DOUBLE_EQ((*c)(1, 0), 5.0);
-    EXPECT_DOUBLE_EQ((*c)(2, 0), 5.0);
-    EXPECT_DOUBLE_EQ((*c)(2, 1), 9.0);
-    EXPECT_DOUBLE_EQ((*c)(2, 2), 8.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 0), 5.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 2, 0), 5.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 2, 1), 9.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 2, 2), 8.0);
 }
 
 TEST_P(CumLogicalTest, Cumprod3DDim3)
@@ -2721,10 +2722,10 @@ TEST_P(CumLogicalTest, Cumprod3DDim3)
     EXPECT_EQ(rows(*c), 2u);
     EXPECT_EQ(cols(*c), 2u);
     // Page 3 = page1 * page2 * page3
-    EXPECT_DOUBLE_EQ((*c)(0, 0, 2), 6.0);   // 1*2*3
-    EXPECT_DOUBLE_EQ((*c)(1, 0, 2), 18.0);  // 3*2*3
-    EXPECT_DOUBLE_EQ((*c)(0, 1, 2), 12.0);  // 2*2*3
-    EXPECT_DOUBLE_EQ((*c)(1, 1, 2), 24.0);  // 4*2*3
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 0, 2), 6.0);   // 1*2*3
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 0, 2), 18.0);  // 3*2*3
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 0, 1, 2), 12.0);  // 2*2*3
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*c), 1, 1, 2), 24.0);  // 4*2*3
 }
 
 // ── any / all ───────────────────────────────────────────────
@@ -2936,7 +2937,7 @@ TEST_P(CumLogicalTest, CumsumMatrixDim1LargeRowsPerColumn)
             const double r1 = static_cast<double>(r + 1);
             const double expected = r1 * (r1 + 1.0) / 2.0
                                   + 100.0 * static_cast<double>(c) * r1;
-            EXPECT_DOUBLE_EQ((*C)(r, c), expected) << "at r=" << r << " c=" << c;
+            EXPECT_DOUBLE_EQ(numkit::doubleElem((*C), r, c), expected) << "at r=" << r << " c=" << c;
         }
 }
 
@@ -2947,7 +2948,7 @@ TEST_P(CumLogicalTest, CummaxMatrixDim1LargeRowsPerColumn)
     auto *C = getVarPtr("C");
     for (keel::usize r = 0; r < 64; ++r)
         for (keel::usize c = 0; c < 3; ++c)
-            EXPECT_DOUBLE_EQ((*C)(r, c), static_cast<double>(r + 1))
+            EXPECT_DOUBLE_EQ(numkit::doubleElem((*C), r, c), static_cast<double>(r + 1))
                 << "at r=" << r << " c=" << c;
 }
 
@@ -2967,7 +2968,7 @@ TEST_P(CumLogicalTest, Cumprod3DDim1LargePerPagePerColumn)
         for (keel::usize c = 0; c < 2; ++c)
             for (keel::usize r = 0; r < 16; ++r) {
                 const double expected = keel::pow(1.05, static_cast<double>(r + 1));
-                EXPECT_NEAR((*C)(r, c, p), expected,
+                EXPECT_NEAR(numkit::doubleElem((*C), r, c, p), expected,
                             1e-12 * keel::abs(expected))
                     << "at r=" << r << " c=" << c << " p=" << p;
             }
@@ -3079,12 +3080,12 @@ TEST_P(CumLogicalTest, DiffMatrixDefaultDim1)
     auto *d = getVarPtr("d");
     EXPECT_EQ(rows(*d), 2u);
     EXPECT_EQ(cols(*d), 3u);
-    EXPECT_DOUBLE_EQ((*d)(0, 0), 3.0);  // 4-1
-    EXPECT_DOUBLE_EQ((*d)(1, 0), 5.0);  // 9-4
-    EXPECT_DOUBLE_EQ((*d)(0, 1), 4.0);  // 6-2
-    EXPECT_DOUBLE_EQ((*d)(1, 1), 6.0);  // 12-6
-    EXPECT_DOUBLE_EQ((*d)(0, 2), 5.0);  // 8-3
-    EXPECT_DOUBLE_EQ((*d)(1, 2), 7.0);  // 15-8
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 0), 3.0);  // 4-1
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 0), 5.0);  // 9-4
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 1), 4.0);  // 6-2
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 1), 6.0);  // 12-6
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 2), 5.0);  // 8-3
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 2), 7.0);  // 15-8
 }
 
 TEST_P(CumLogicalTest, DiffMatrixDim2)
@@ -3093,12 +3094,12 @@ TEST_P(CumLogicalTest, DiffMatrixDim2)
     auto *d = getVarPtr("d");
     EXPECT_EQ(rows(*d), 2u);
     EXPECT_EQ(cols(*d), 3u);
-    EXPECT_DOUBLE_EQ((*d)(0, 0), 1.0);  // 2-1
-    EXPECT_DOUBLE_EQ((*d)(0, 1), 2.0);  // 4-2
-    EXPECT_DOUBLE_EQ((*d)(0, 2), 3.0);  // 7-4
-    EXPECT_DOUBLE_EQ((*d)(1, 0), 1.0);  // 11-10
-    EXPECT_DOUBLE_EQ((*d)(1, 1), 2.0);  // 13-11
-    EXPECT_DOUBLE_EQ((*d)(1, 2), 3.0);  // 16-13
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 0), 1.0);  // 2-1
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 1), 2.0);  // 4-2
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 2), 3.0);  // 7-4
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 0), 1.0);  // 11-10
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 1), 2.0);  // 13-11
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 2), 3.0);  // 16-13
 }
 
 TEST_P(CumLogicalTest, DiffSecondOrder)
@@ -3146,10 +3147,10 @@ TEST_P(CumLogicalTest, DiffMatrixSecondOrderDim2)
     auto *d = getVarPtr("d");
     EXPECT_EQ(rows(*d), 2u);
     EXPECT_EQ(cols(*d), 2u);
-    EXPECT_DOUBLE_EQ((*d)(0, 0), 1.0);
-    EXPECT_DOUBLE_EQ((*d)(0, 1), 1.0);
-    EXPECT_DOUBLE_EQ((*d)(1, 0), 1.0);
-    EXPECT_DOUBLE_EQ((*d)(1, 1), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 1), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 0), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 1), 1.0);
 }
 
 TEST_P(CumLogicalTest, Diff3DDim3)
@@ -3165,15 +3166,15 @@ TEST_P(CumLogicalTest, Diff3DDim3)
     EXPECT_EQ(cols(*d), 2u);
     EXPECT_EQ(d->dims().pages(), 2u);
     // page0 = page2 - page1 = [2 3; 3 5]
-    EXPECT_DOUBLE_EQ((*d)(0, 0, 0), 2.0);
-    EXPECT_DOUBLE_EQ((*d)(0, 1, 0), 3.0);
-    EXPECT_DOUBLE_EQ((*d)(1, 0, 0), 3.0);
-    EXPECT_DOUBLE_EQ((*d)(1, 1, 0), 5.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 0, 0), 2.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 1, 0), 3.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 0, 0), 3.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 1, 0), 5.0);
     // page1 = page3 - page2 = [3 4; 5 7]
-    EXPECT_DOUBLE_EQ((*d)(0, 0, 1), 3.0);
-    EXPECT_DOUBLE_EQ((*d)(0, 1, 1), 4.0);
-    EXPECT_DOUBLE_EQ((*d)(1, 0, 1), 5.0);
-    EXPECT_DOUBLE_EQ((*d)(1, 1, 1), 7.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 0, 1), 3.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 0, 1, 1), 4.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 0, 1), 5.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem((*d), 1, 1, 1), 7.0);
 }
 
 TEST_P(CumLogicalTest, DiffNDDim2)

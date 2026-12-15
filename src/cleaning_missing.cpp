@@ -18,6 +18,9 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/slice_iter.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/datatypes.hpp>
+#include <numkit/value/subscripts.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <stem/stats.h>
 
 #include "stats_internal.hpp"
@@ -550,7 +553,7 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
             auto customDist = [&](keel::ArrayRef<keel::f64> pairRe,
                                   keel::ArrayRef<keel::f64> pairIm,
                                   keel::ArrayRef<keel::u8> pairMiss) -> keel::f64 {
-                Value x2 = outComplex ? Value::complexMatrixUninit(2u, featN, mr)
+                Value x2 = outComplex ? createComplexMatrixUninit(2u, featN, mr)
                                       : Value::matrixUninit(2u, featN, ValueType::DOUBLE, mr);
                 if (outComplex) {
                     if (isComplex) {
@@ -585,13 +588,13 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
         auto customFill = [&](keel::ArrayRef<keel::f64> xsRe, keel::ArrayRef<keel::f64> xsIm,
                               keel::ArrayRef<keel::f64> ts, keel::ArrayRef<keel::f64> tq,
                               keel::Array<keel::f64> &yRe, keel::Array<keel::f64> &yIm) -> bool {
-            Value xsV = outComplex ? Value::complexMatrixUninit(xsRe.size(), 1u, mr)
-                                   : Value::fromCol<keel::f64>(xsRe, mr);
+            Value xsV = outComplex ? createComplexMatrixUninit(xsRe.size(), 1u, mr)
+                                   : fromCol<keel::f64>(xsRe, mr);
             if (outComplex && !xsRe.empty()) {
                 if (isComplex) keel::vmath::pack_complex(xsRe.data(), xsIm.data(), xsV.complexDataMut(), xsRe.size());
                 else keel::vmath::pack_complex_real(xsRe.data(), xsV.complexDataMut(), xsRe.size());
             }
-            Value fargs[3] = {keel::move(xsV), Value::fromCol<keel::f64>(ts, mr), Value::fromCol<keel::f64>(tq, mr)};
+            Value fargs[3] = {keel::move(xsV), fromCol<keel::f64>(ts, mr), fromCol<keel::f64>(tq, mr)};
             Value ytmp = detail::invokeCallbackScalar(
                 ctx, method, keel::ArrayRef<Value>(fargs, 3u), fn, mr);
             if (!(ytmp.numel() == 1u || (ytmp.dims().isVector() && ytmp.numel() == tq.size()))) {
@@ -631,7 +634,7 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
 
     const bool wantSingleOut = (at == ValueType::SINGLE || at == ValueType::COMPLEX_SINGLE);
     const bool single = wantSingleOut && !outComplex;
-    Value B = outComplex ? Value::complexMatrixUninit(r, c, mr)
+    Value B = outComplex ? createComplexMatrixUninit(r, c, mr)
             : single     ? Value::matrixUninit(r, c, ValueType::SINGLE, mr)
                          : Value::matrixUninit(r, c, ValueType::DOUBLE, mr);
     if (outComplex) {
@@ -739,7 +742,7 @@ void rmmissing(const Value &a, keel::ArrayRef<Value> opts,
         keel::transform(miss.as_ref(), [](keel::u8 v) -> keel::u8 {
             return v ? keel::u8{0} : keel::u8{1};
         }, keepMask.as_mut_ref());
-        B = a.logicalIndex(keepMask.data(), n, mr);
+        B = logicalIndex(a, keepMask.data(), n, mr);
         if (r == 1u && B.isEmpty()) {
             B = (t == ValueType::STRING) ? Value::stringArray(1u, 0u, mr) : Value::matrix(1u, 0u, t, mr);
         }
@@ -760,7 +763,7 @@ void rmmissing(const Value &a, keel::ArrayRef<Value> opts,
         keel::Array<keel::usize> keepIds(scratch.allocator());
         keel::usize kept = 0u;
         buildKeptIndices(cnt.as_ref(), thresh, rm, keepIds, kept, scratch.allocator());
-        B = byRow ? a.indexRows(keepIds.data(), kept, mr) : a.indexCols(keepIds.data(), kept, mr);
+        B = byRow ? indexRows(a, keepIds.data(), kept, mr) : indexCols(a, keepIds.data(), kept, mr);
         ind = Value::matrix(byRow ? r : 1u, byRow ? 1u : c, ValueType::LOGICAL, mr);
         if (nOut > 0u) keel::mem_copy(ind.logicalDataMut(), rm.data(), nOut);
     }
@@ -787,7 +790,7 @@ Value standardizeMissing(const Value &a, const Value &indicator,
                             0, 0, "standardizeMissing", "", "numkit:standardizeMissing:tableOnly");
             }));
     }
-    return a.standardizeMissing(indicator, mr);
+    return standardizeMissing(a, indicator, mr);
 }
 
 } // namespace numkit::stats

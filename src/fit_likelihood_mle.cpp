@@ -15,6 +15,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <stem/stats.h>
 
 namespace numkit::stats {
@@ -26,7 +27,7 @@ constexpr keel::f64 kBigPenalty = 1e100;
 [[nodiscard]] Value makeRow2(keel::f64 a, keel::f64 b, keel::Allocator *mr)
 {
     const keel::f64 vals[2] = {a, b};
-    return Value::fromRow<keel::f64>(keel::ArrayRef<keel::f64>(vals, 2u), mr);
+    return fromRow<keel::f64>(keel::ArrayRef<keel::f64>(vals, 2u), mr);
 }
 
 [[nodiscard]] Value makeNanSquare(keel::usize dim, keel::Allocator *mr)
