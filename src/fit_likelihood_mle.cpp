@@ -39,7 +39,7 @@ constexpr keel::f64 kBigPenalty = 1e100;
 }
 
 void checkCensFreqLen(const Value &censoring, const Value &freq, keel::usize n,
-                      const char *fn)
+                      keel::StringRef fn)
 {
     if (!censoring.isUnset() && !censoring.isEmpty() && censoring.numel() != n) {
         throw Error(keel::format("{}: censoring vector length must match data length.", fn),
@@ -96,14 +96,14 @@ void emitAvarSquare(keel::f64 nL, const keel::f64 *avar, bool ok, keel::usize di
 
 [[nodiscard]] Value evalCustomLikeValue(PluginContext *ctx, const Value &customFh,
                                         const Value &data, const Value &censV,
-                                        const Value &freqV, const char *kind,
+                                        const Value &freqV, keel::StringRef kind,
                                         keel::ArrayRef<keel::f64> theta,
                                         keel::Allocator *mr)
 {
     const keel::usize k = theta.size();
     Value pVec = Value::matrix(1u, k, ValueType::DOUBLE, mr);
     keel::copy_n(theta.data(), k, pVec.dataMut<keel::f64>());
-    if (keel::StringRef(kind) == "nloglf") {
+    if (kind == "nloglf") {
         try {
             const Value cargs4[4] = {pVec, data, censV, freqV};
             return detail::invokeCallbackScalar(
@@ -133,7 +133,7 @@ void emitAvarSquare(keel::f64 nL, const keel::f64 *avar, bool ok, keel::usize di
 
 void runCustomMle(const Value &data, const Value &startVal, const Value &lowerVal,
                   const Value &upperVal, const Value &censVal, const Value &freqVal,
-                  const Value &customFh, const char *customKind, keel::f64 alpha,
+                  const Value &customFh, keel::StringRef customKind, keel::f64 alpha,
                   PluginContext *ctx, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (startVal.isUnset() || startVal.isEmpty() || startVal.numel() == 0u) {
@@ -660,7 +660,7 @@ void mle(const Value &data, keel::ArrayRef<Value> opts, PluginContext *ctx,
                         0, 0, "mle", "", "numkit:mle:badOption");
     }
 
-    auto checkHandle = [](const Value &v, const char *name) {
+    auto checkHandle = [](const Value &v, keel::StringRef name) {
         if (!v.isUnset() && !v.isEmpty() && !v.isFuncHandle()) {
             throw Error(keel::format("mle: '{}' value must be a function handle.", name),
                         0, 0, "mle", "", "numkit:mle:badFuncHandle");

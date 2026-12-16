@@ -29,7 +29,7 @@ namespace {
 using detail::eachIndex;
 
 template <typename KernelFn>
-void runSampleCorr(const Value &y, keel::ArrayRef<Value> opts, keel::usize baseArgIdx, const char *fn,
+void runSampleCorr(const Value &y, keel::ArrayRef<Value> opts, keel::usize baseArgIdx, keel::StringRef fn,
                    bool twoSided, bool allowNumMA, KernelFn &&kernel, keel::MutArrayRef<Value> outs,
                    keel::Allocator *mr)
 {

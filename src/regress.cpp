@@ -35,7 +35,7 @@ namespace {
     return s;
 }
 
-void requireRealData(const Value &v, const char *fnName, const char *argName, keel::usize pos)
+void requireRealData(const Value &v, keel::StringRef fnName, keel::StringRef argName, keel::usize pos)
 {
     if (v.isComplex() || v.isText() || (!v.isNumeric() && !v.isLogical()))
         argcheck::requireRealFloat(v, fnName, argName, keel::as<keel::i32>(pos));

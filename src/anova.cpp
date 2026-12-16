@@ -63,7 +63,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
     return keel::String::from(keel::format_f64_general_to(v, 5, buf));
 }
 
-void requireRealData(const Value &v, const char *fnName, const char *argName, keel::usize pos)
+void requireRealData(const Value &v, keel::StringRef fnName, keel::StringRef argName, keel::usize pos)
 {
     if (v.isComplex() || v.isText() || (!v.isNumeric() && !v.isLogical()))
         argcheck::requireRealFloat(v, fnName, argName, keel::as<keel::i32>(pos));
@@ -99,7 +99,7 @@ void setRow6(Value &tbl, keel::usize rows, keel::usize r, Value c0, Value c1, Va
     return g.isChar() && g.dims().rows() > 1u;
 }
 
-void extractTextLabels(const Value &g, const char *fnName, keel::Allocator *scratchAlloc,
+void extractTextLabels(const Value &g, keel::StringRef fnName, keel::Allocator *scratchAlloc,
                        keel::Array<keel::String> &out)
 {
     out.clear();
@@ -144,7 +144,7 @@ void extractTextLabels(const Value &g, const char *fnName, keel::Allocator *scra
     });
 }
 
-void resolveGroupedOrMatrix(const Value &y, const Value &group, const char *fnName,
+void resolveGroupedOrMatrix(const Value &y, const Value &group, keel::StringRef fnName,
                             keel::ArenaTemp &scratch, keel::Array<keel::f64> &yFlat,
                             keel::Array<keel::f64> &gFlat, keel::ArrayRef<keel::f64> &yRef,
                             keel::ArrayRef<keel::f64> &gRef, keel::Array<keel::String> &groupLabels,

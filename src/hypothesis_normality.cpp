@@ -40,13 +40,13 @@ namespace {
     return s;
 }
 
-void requireRealData(const Value &v, const char *fnName, const char *argName, keel::usize pos)
+void requireRealData(const Value &v, keel::StringRef fnName, keel::StringRef argName, keel::usize pos)
 {
     if (v.isComplex() || v.isText() || (!v.isNumeric() && !v.isLogical()))
         argcheck::requireRealFloat(v, fnName, argName, keel::as<keel::i32>(pos));
 }
 
-[[nodiscard]] keel::f64 parseAlphaScalar(const Value &v, const char *fnName, const char *tag = "badAlpha")
+[[nodiscard]] keel::f64 parseAlphaScalar(const Value &v, keel::StringRef fnName, keel::StringRef tag = "badAlpha")
 {
     if (v.isEmpty() || v.isComplex() || v.isText() || v.numel() != 1u)
         throw Error(keel::format("{}: Alpha must be a scalar in (0, 1)", fnName),
@@ -58,7 +58,7 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
     return a;
 }
 
-[[nodiscard]] stem::stats::GofDist parseGofDist(const keel::String &dv, const char *fnName, bool allowWeibullLogn)
+[[nodiscard]] stem::stats::GofDist parseGofDist(const keel::String &dv, keel::StringRef fnName, bool allowWeibullLogn)
 {
     using stem::stats::GofDist;
     if (dv == "norm" || dv == "normal") return GofDist::Normal;
@@ -72,8 +72,8 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
                 0, 0, fnName, "", keel::format("numkit:{}:badDist", fnName));
 }
 
-void parseLillieAdOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, const char *fnName,
-                          const char *alphaTag, bool allowWeibullLogn,
+void parseLillieAdOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, keel::StringRef fnName,
+                          keel::StringRef alphaTag, bool allowWeibullLogn,
                           keel::f64 &alpha, stem::stats::GofDist &dist, keel::f64 *mctol = nullptr)
 {
     if (idx >= opts.size()) return;

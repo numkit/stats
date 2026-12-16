@@ -35,7 +35,7 @@ namespace {
     return s;
 }
 
-void requireRealData(const Value &v, const char *fnName, const char *argName, keel::usize pos)
+void requireRealData(const Value &v, keel::StringRef fnName, keel::StringRef argName, keel::usize pos)
 {
     if (v.isComplex() || v.isText() || (!v.isNumeric() && !v.isLogical()))
         argcheck::requireRealFloat(v, fnName, argName, keel::as<keel::i32>(pos));
@@ -43,7 +43,7 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
 
 void evalNonlinearModel(PluginContext *ctx, const Value &modelfun, const Value &x,
                         keel::ArrayRef<keel::f64> beta, const Dims &betaDims,
-                        keel::usize expectedN, const char *caller,
+                        keel::usize expectedN, keel::StringRef caller,
                         keel::MutArrayRef<keel::f64> outY, keel::Allocator *mr)
 {
     Value bVal = Value::forDimsUninit(betaDims, ValueType::DOUBLE, mr);
@@ -61,7 +61,7 @@ void evalNonlinearModel(PluginContext *ctx, const Value &modelfun, const Value &
 
 void evalNonlinearModel(PluginContext *ctx, const Value &modelfun, const Value &x,
                         keel::ArrayRef<keel::f64> beta, keel::usize expectedN,
-                        const char *caller, keel::MutArrayRef<keel::f64> outY,
+                        keel::StringRef caller, keel::MutArrayRef<keel::f64> outY,
                         keel::Allocator *mr)
 {
     evalNonlinearModel(ctx, modelfun, x, beta, Dims(beta.size(), 1u), expectedN, caller, outY, mr);

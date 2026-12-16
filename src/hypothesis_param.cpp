@@ -64,7 +64,7 @@ using stem::stats::TestTail;
     return false;
 }
 
-[[nodiscard]] TestTail parseTailOrThrow(const Value &v, const char *fnName)
+[[nodiscard]] TestTail parseTailOrThrow(const Value &v, keel::StringRef fnName)
 {
     TestTail t = TestTail::Both;
     if (!v.isText() || !isTailString(v.toString().as_ref(), t))
@@ -73,7 +73,7 @@ using stem::stats::TestTail;
     return t;
 }
 
-[[nodiscard]] keel::f64 parseAlphaScalar(const Value &v, const char *fnName, const char *tag = "badAlpha")
+[[nodiscard]] keel::f64 parseAlphaScalar(const Value &v, keel::StringRef fnName, keel::StringRef tag = "badAlpha")
 {
     if (v.isEmpty() || v.isComplex() || v.isText() || v.numel() != 1u)
         throw Error(keel::format("{}: Alpha must be a scalar in (0, 1)", fnName),
@@ -85,7 +85,7 @@ using stem::stats::TestTail;
     return a;
 }
 
-void requireRealData(const Value &v, const char *fnName, const char *argName, keel::usize pos)
+void requireRealData(const Value &v, keel::StringRef fnName, keel::StringRef argName, keel::usize pos)
 {
     if (v.isComplex() || v.isText() || (!v.isNumeric() && !v.isLogical()))
         argcheck::requireRealFloat(v, fnName, argName, keel::as<keel::i32>(pos));
@@ -98,7 +98,7 @@ struct ParamTestOpts {
     keel::usize dim = 0u;
 };
 
-void parseParamOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, const char *fnName,
+void parseParamOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, keel::StringRef fnName,
                        bool allowVartype, ParamTestOpts &st)
 {
     if (idx >= opts.size()) return;
@@ -106,7 +106,7 @@ void parseParamOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, const char *
     if (cur.isText()) {
         const keel::String low = lowerAscii(cur.toString().as_ref());
         TestTail t = TestTail::Both;
-        auto needNext = [&](const char *k) {
+        auto needNext = [&](keel::StringRef k) {
             if (idx + 1u >= opts.size())
                 throw Error(keel::format("{}: missing value for '{}'", fnName, k),
                             0, 0, fnName, "", keel::format("numkit:{}:badOption", fnName));
@@ -205,7 +205,7 @@ void runSliceLoop(keel::usize numTests, keel::Allocator *alloc, Fn &&fn)
 }
 
 template <typename Fn>
-void runDimTest1(keel::MatRef<keel::f64> xm, keel::usize reqDim, const char *fnName,
+void runDimTest1(keel::MatRef<keel::f64> xm, keel::usize reqDim, keel::StringRef fnName,
                  keel::ArenaTemp &scratch, keel::Allocator *mr,
                  Value &hOut, Value &pOut, Value &ciOut, Fn &&onSlice)
 {
@@ -231,7 +231,7 @@ void runDimTest1(keel::MatRef<keel::f64> xm, keel::usize reqDim, const char *fnN
 
 template <typename Fn>
 void runDimTest2(keel::MatRef<keel::f64> xm, keel::MatRef<keel::f64> ym, keel::usize reqDim,
-                 const char *fnName, keel::ArenaTemp &scratch, keel::Allocator *mr,
+                 keel::StringRef fnName, keel::ArenaTemp &scratch, keel::Allocator *mr,
                  Value &hOut, Value &pOut, Value &ciOut, Fn &&onSlice)
 {
     if (xm.rows() == 0u || xm.cols() == 0u || ym.rows() == 0u || ym.cols() == 0u)
@@ -264,7 +264,7 @@ struct KsOpts {
     TestTail tail = TestTail::Both;
 };
 
-void parseKsOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, const char *fnName,
+void parseKsOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, keel::StringRef fnName,
                     bool allowCdf, KsOpts &st)
 {
     if (idx >= opts.size()) return;
@@ -680,7 +680,9 @@ void adftest(const Value &y, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto res = stem::stats::adftest_1d(coerce::viewDouble(y, scratch), model, lags, alpha, scratch.allocator());
     if (!res) {
-        const char *tag = (res.error().code == keel::ErrorCode::InvalidArgument) ? "numkit:adftest:smallSample" : "numkit:adftest:singular";
+        keel::StringRef tag = (res.error().code == keel::ErrorCode::InvalidArgument)
+                                  ? keel::StringRef("numkit:adftest:smallSample")
+                                  : keel::StringRef("numkit:adftest:singular");
         throw Error(keel::format("adftest: {}", keel::error_message(res.error())), 0, 0, "adftest", "", tag);
     }
     const auto &r = res.value();
@@ -736,7 +738,9 @@ void dwtest(const Value &r, const Value &x, keel::ArrayRef<Value> opts,
         throw Error("dwtest: residuals are all zero", 0, 0, "dwtest", "", "numkit:dwtest:zeroResid");
     const auto res = stem::stats::dwtest(coerce::viewMatDouble(x, scratch), rv, exact, scratch.allocator());
     if (!res) {
-        const char *tag = (res.error().code == keel::ErrorCode::Singular) ? "numkit:dwtest:singular" : "numkit:dwtest:failed";
+        keel::StringRef tag = (res.error().code == keel::ErrorCode::Singular)
+                                  ? keel::StringRef("numkit:dwtest:singular")
+                                  : keel::StringRef("numkit:dwtest:failed");
         throw Error(keel::format("dwtest: {}", keel::error_message(res.error())), 0, 0, "dwtest", "", tag);
     }
     const keel::f64 pLeft = res.value().p_left;

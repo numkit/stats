@@ -33,7 +33,7 @@ struct MovPlan {
     keel::Array<keel::f64> sample_points;
     keel::f64 sp_kb = 0.0;
     keel::f64 sp_kf = 0.0;
-    const char *fn_name = "movmean";
+    keel::StringRef fn_name = "movmean";
 };
 
 keel::String toLowerAscii(keel::StringRef sv)
@@ -43,7 +43,7 @@ keel::String toLowerAscii(keel::StringRef sv)
     return s;
 }
 
-[[noreturn]] void throwBadMovingWindow(const char *fn)
+[[noreturn]] void throwBadMovingWindow(keel::StringRef fn)
 {
     throw Error(keel::format("{}: Window length must be a finite, positive, real scalar or "
                              "2-element vector of finite, nonnegative, real scalars.", fn),
@@ -55,7 +55,7 @@ bool isRealNumericOrLogical(const Value &v) noexcept
     return (v.isNumeric() && !v.isComplex()) || v.isLogical();
 }
 
-Value realViewDouble(const Value &x, const char *fn, keel::Allocator *mr)
+Value realViewDouble(const Value &x, keel::StringRef fn, keel::Allocator *mr)
 {
     if (!isRealNumericOrLogical(x)) {
         throw Error(keel::format("{}: input must be a real numeric or logical array", fn),
@@ -65,7 +65,7 @@ Value realViewDouble(const Value &x, const char *fn, keel::Allocator *mr)
     return numkit::coerce::toDoubleValue(x, mr);
 }
 
-MovPlan parseMovExtras(keel::ArrayRef<Value> opts, keel::usize start, const char *fn,
+MovPlan parseMovExtras(keel::ArrayRef<Value> opts, keel::usize start, keel::StringRef fn,
                        keel::Allocator *alloc)
 {
     MovPlan plan;
@@ -95,7 +95,7 @@ MovPlan parseMovExtras(keel::ArrayRef<Value> opts, keel::usize start, const char
     };
     const keel::String unknownTag = keel::format("numkit:{}:nv", fn);
     argcheck::forEachNvPair(
-        opts, i, keel::ArrayRef<keel::StringRef>(kMovNv), fn, unknownTag.c_str(),
+        opts, i, keel::ArrayRef<keel::StringRef>(kMovNv), fn, unknownTag.as_ref(),
         [&](keel::usize idx, const Value &val) {
             if (idx == 0u) {
                 if (val.isText()) {
@@ -148,7 +148,7 @@ MovPlan parseMovExtras(keel::ArrayRef<Value> opts, keel::usize start, const char
     return plan;
 }
 
-void decodeMovingWindow(const Value &k, const char *fn, MovPlan &plan,
+void decodeMovingWindow(const Value &k, keel::StringRef fn, MovPlan &plan,
                         keel::i64 &kb, keel::i64 &kf)
 {
     if (k.isEmpty() || !k.isNumeric() || k.isComplex()) throwBadMovingWindow(fn);
@@ -302,7 +302,7 @@ Value finalizeMovingType(const Value &outDouble, ValueType origType, bool preser
 }
 
 Value runSimpleMovOp(const Value &a, const Value &k, keel::ArrayRef<Value> opts,
-                     const char *fn, stem::stats::MovingOp op, bool preserveInt,
+                     keel::StringRef fn, stem::stats::MovingOp op, bool preserveInt,
                      bool preserveLogical, bool roundInts, keel::Allocator *mr)
 {
     const ValueType ot = a.type();
@@ -320,7 +320,7 @@ Value runSimpleMovOp(const Value &a, const Value &k, keel::ArrayRef<Value> opts,
     return finalizeMovingType(out, ot, preserveInt, preserveLogical, roundInts, mr);
 }
 
-void parseVarStdOpts(keel::ArrayRef<Value> opts, const char *fn,
+void parseVarStdOpts(keel::ArrayRef<Value> opts, keel::StringRef fn,
                      keel::i32 &normFlag, keel::usize &extrasStart)
 {
     normFlag = 0;

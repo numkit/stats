@@ -333,7 +333,9 @@ inline void interp1ShapeFill(keel::i32 code,
                              keel::Array<keel::f64> &yq,
                              keel::Allocator *alloc)
 {
-    const char *fn = (code == 6) ? "spline" : (code == 7) ? "pchip" : "makima";
+    keel::StringRef fn = (code == 6) ? keel::StringRef("spline")
+                       : (code == 7) ? keel::StringRef("pchip")
+                                     : keel::StringRef("makima");
     if (xg.size() != yg.size()) {
         throw Error(keel::format("{}: x and y must have same length", fn),
                     0, 0, fn, "", keel::format("numkit:{}:lengthMismatch", fn));
@@ -380,7 +382,7 @@ inline keel::Array<Value> collectFixedArgs(const Value &a0, const Value &a1, con
 
 keel::Array<keel::f64> validateSamplePts(const Value &sp, keel::usize expectedLen,
                                          bool arrayIsEmpty, bool floatOnly,
-                                         const char *fn, keel::Allocator *mr);
+                                         keel::StringRef fn, keel::Allocator *mr);
 
 void registerProbDistClasses(PluginContext &ctx);
 void registerHaltonsetClass(PluginContext &ctx);

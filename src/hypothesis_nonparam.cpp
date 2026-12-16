@@ -57,13 +57,13 @@ using stem::stats::TestTail;
     return s;
 }
 
-void requireRealData(const Value &v, const char *fnName, const char *argName, keel::usize pos)
+void requireRealData(const Value &v, keel::StringRef fnName, keel::StringRef argName, keel::usize pos)
 {
     if (v.isComplex() || v.isText() || (!v.isNumeric() && !v.isLogical()))
         argcheck::requireRealFloat(v, fnName, argName, keel::as<keel::i32>(pos));
 }
 
-[[nodiscard]] keel::f64 parseAlphaScalar(const Value &v, const char *fnName)
+[[nodiscard]] keel::f64 parseAlphaScalar(const Value &v, keel::StringRef fnName)
 {
     if (v.isEmpty() || v.isComplex() || v.isText() || v.numel() != 1u)
         throw Error(keel::format("{}: Alpha must be a scalar in (0, 1)", fnName),
@@ -83,7 +83,7 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
     return false;
 }
 
-[[nodiscard]] RankMethod parseRankMethod(const Value &v, const char *fnName)
+[[nodiscard]] RankMethod parseRankMethod(const Value &v, keel::StringRef fnName)
 {
     if (!v.isText())
         throw Error(keel::format("{}: Method must be 'exact' or 'approximate'", fnName),
@@ -103,7 +103,7 @@ struct NonparamOpts {
     keel::i32 dim = 0;
 };
 
-void parseNonparamOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, const char *fnName,
+void parseNonparamOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, keel::StringRef fnName,
                           bool allowMethod, NonparamOpts &st)
 {
     if (idx >= opts.size()) return;
@@ -146,7 +146,7 @@ void parseNonparamOptsRec(keel::ArrayRef<Value> opts, keel::usize idx, const cha
     parseNonparamOptsRec(opts, idx + 1u, fnName, allowMethod, st);
 }
 
-void splitPairedArg(const Value &x, keel::ArrayRef<Value> opts, const char *fnName,
+void splitPairedArg(const Value &x, keel::ArrayRef<Value> opts, keel::StringRef fnName,
                     keel::ArenaTemp &scratch, keel::ArrayRef<keel::f64> &yOut,
                     keel::f64 &m0Out, keel::usize &optStart)
 {

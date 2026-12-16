@@ -49,8 +49,8 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
 }
 
 template <typename Fn>
-[[nodiscard]] Value runDimAllOrVecdim(const Value &x, const Value &dimArg, const char *fn,
-                                      const char *badFlagTag, Fn &&reduceDim, keel::Allocator *mr)
+[[nodiscard]] Value runDimAllOrVecdim(const Value &x, const Value &dimArg, keel::StringRef fn,
+                                      keel::StringRef badFlagTag, Fn &&reduceDim, keel::Allocator *mr)
 {
     keel::i32 dim = 0;
     bool flatten = false;
@@ -223,7 +223,7 @@ void runTopKSlices(const Dims &dd, keel::i32 d, keel::usize k, keel::ArrayRef<T>
 }
 
 void topKImpl(const Value &x, const Value &kArg, keel::ArrayRef<Value> opts,
-              bool ascending, const char *fn, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+              bool ascending, keel::StringRef fn, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     const keel::i64 k64 = argcheck::expectedInteger(
         argcheck::expectedReal(kArg, 2u, "k", fn), 2u, "k", fn);
@@ -333,7 +333,7 @@ struct ErrorMetricOpts {
 }
 
 ErrorMetricOpts parseErrorMetricTail(keel::ArrayRef<Value> opts, keel::usize start, bool forMape,
-                                     const Value &F, const Value &A, keel::usize dimLen, const char *fn)
+                                     const Value &F, const Value &A, keel::usize dimLen, keel::StringRef fn)
 {
     ErrorMetricOpts o;
     static constexpr keel::StringRef kNanFlags[] = {"omitnan", "includenan", "omitmissing", "includemissing"};
@@ -452,7 +452,7 @@ keel::f64 weightedMeanSlice(const keel::f64 *x, const keel::f64 *w, keel::usize 
 }
 
 Value errorMetricCore(const Value &f, const Value &a, keel::i32 dim, const ErrorMetricOpts &o,
-                      bool isMape, const char *fn, keel::Allocator *mr)
+                      bool isMape, keel::StringRef fn, keel::Allocator *mr)
 {
     const auto mask = argcheck::classMaskOf(argcheck::ClsDbl) | argcheck::classMaskOf(argcheck::ClsSgl)
                     | argcheck::classMaskOf(argcheck::ClsCpx);
@@ -516,7 +516,7 @@ Value errorMetricCore(const Value &f, const Value &a, keel::i32 dim, const Error
 }
 
 Value runErrorMetric(const Value &f, const Value &a, keel::ArrayRef<Value> opts, bool isMape,
-                     const char *fn, keel::Allocator *mr)
+                     keel::StringRef fn, keel::Allocator *mr)
 {
     keel::i32 dim = 0;
     bool flatten = false;
@@ -559,7 +559,7 @@ Value runErrorMetric(const Value &f, const Value &a, keel::ArrayRef<Value> opts,
 // ── summary reductions (geomean / harmmean / mad / iqr / range / moment / trimmean) ──
 
 template <typename Fn>
-Value runVecdimScalarOnly(const Value &x, const Value &dimArg, const char *fn, Fn &&reduceDim, keel::Allocator *mr)
+Value runVecdimScalarOnly(const Value &x, const Value &dimArg, keel::StringRef fn, Fn &&reduceDim, keel::Allocator *mr)
 {
     keel::i32 dim = 0;
     vecdim::DimSet vecdimSet;
@@ -571,7 +571,7 @@ Value runVecdimScalarOnly(const Value &x, const Value &dimArg, const char *fn, F
     return reduceDim(x, dim);
 }
 
-bool parseMeanOpts(keel::ArrayRef<Value> opts, const char *fn, const Value *&dimPtr, bool &omitNan)
+bool parseMeanOpts(keel::ArrayRef<Value> opts, keel::StringRef fn, const Value *&dimPtr, bool &omitNan)
 {
     omitNan = false;
     dimPtr = nullptr;

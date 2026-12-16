@@ -50,7 +50,7 @@ struct DimAllSpec {
     vecdim::DimSet vecdimSet;
 };
 
-DimAllSpec parseDimAllOrVecdim(const Value &x, const Value &a, const char *fn, const char *flagTag)
+DimAllSpec parseDimAllOrVecdim(const Value &x, const Value &a, keel::StringRef fn, keel::StringRef flagTag)
 {
     DimAllSpec s;
     if (a.isUnset() || a.isEmpty()) return s;
@@ -88,7 +88,7 @@ DimAllSpec parseDimAllOrVecdim(const Value &x, const Value &a, const char *fn, c
     return out;
 }
 
-keel::usize stripTrailingNanFlag(keel::Array<Value> &argv, bool &omitNan, const char *fn, const char *unknownTag = "unknownFlag")
+keel::usize stripTrailingNanFlag(keel::Array<Value> &argv, bool &omitNan, keel::StringRef fn, keel::StringRef unknownTag = "unknownFlag")
 {
     omitNan = false;
     const keel::usize n = argv.size();
@@ -285,7 +285,7 @@ void coreVarOrStdPair(const Value &x, keel::i32 normFlag, keel::i32 dim, bool sq
 }
 
 void varStdImpl(const Value &x, const Value &w, const Value &dimArg, const Value &nanflag,
-                bool sqrtIt, const char *fn, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+                bool sqrtIt, keel::StringRef fn, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (isIntClass(x.type()))
         throw Error(keel::format("{}: invalid data type. First input argument must be single or double (got {}).",
@@ -490,7 +490,7 @@ Value expandQuantileVecdim(Value collapsedOut, const Value &x, keel::ArrayRef<ke
 }
 
 Value quantileOrPrctile(const Value &x, const Value &p, keel::ArrayRef<Value> opts,
-                        keel::f64 pScale, const char *fn, keel::Allocator *mr)
+                        keel::f64 pScale, keel::StringRef fn, keel::Allocator *mr)
 {
     if (p.numel() == 0u)
         throw Error(keel::format("{}: p must be non-empty", fn), 0, 0, fn, "", keel::format("numkit:{}:emptyP", fn));
@@ -501,7 +501,7 @@ Value quantileOrPrctile(const Value &x, const Value &p, keel::ArrayRef<Value> op
     keel::usize nvStart = 0u;
     if (!opts.empty() && (!opts[0].isText() || (opts[0].isText() && ([&]() { keel::String s = opts[0].toString(); s.to_ascii_lower_in_place(); return s.as_ref() == "all"; }())) || opts[0].isEmpty())) {
         if (!opts[0].isEmpty()) {
-            DimAllSpec ds = parseDimAllOrVecdim(x, opts[0], fn, keel::format_small<64>("numkit:{}:vecdim", fn).c_str());
+            DimAllSpec ds = parseDimAllOrVecdim(x, opts[0], fn, keel::format_small<64>("numkit:{}:vecdim", fn).as_ref());
             dim = ds.dim; flatten = ds.flattenAll; vecdimSet = keel::move(ds.vecdimSet);
         }
         nvStart = 1u;
@@ -639,7 +639,7 @@ Value modeCell3(const Value &x, keel::i32 dim, bool flatten, keel::Allocator *mr
 }
 
 Value momentReduce(const Value &x, const Value &flagArg, const Value &dimArg,
-                   bool isKurt, const char *fn, keel::Allocator *mr)
+                   bool isKurt, keel::StringRef fn, keel::Allocator *mr)
 {
     keel::i32 normFlag = 1;
     if (!flagArg.isUnset() && !flagArg.isEmpty()) {
@@ -650,7 +650,7 @@ Value momentReduce(const Value &x, const Value &flagArg, const Value &dimArg,
     if (x.isComplex())
         throw Error(keel::format("{}: complex inputs are not supported", fn), 0, 0, fn, "", keel::format("numkit:{}:complex", fn));
     if (x.isEmpty()) return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
-    const DimAllSpec ds = parseDimAllOrVecdim(x, dimArg, fn, keel::format_small<64>("numkit:{}:dim", fn).c_str());
+    const DimAllSpec ds = parseDimAllOrVecdim(x, dimArg, fn, keel::format_small<64>("numkit:{}:dim", fn).as_ref());
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto runAlong = [&](const Value &src, keel::i32 d) {
         return numkit::applyAlongDim(src, d, [normFlag, isKurt, &scratch](keel::usize, keel::f64 *s, keel::usize n) {

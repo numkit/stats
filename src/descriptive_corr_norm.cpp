@@ -51,7 +51,7 @@ void eachIndex(keel::usize n, keel::Allocator *alloc, Fn &&fn)
 }
 
 [[nodiscard]] keel::i32 parseChoice(const Value &v, keel::ArrayRef<keel::StringRef> list,
-                                    const char *fn, const char *tag, const char *errFmt)
+                                    keel::StringRef fn, keel::StringRef tag, keel::StringRef errFmt)
 {
     const keel::i32 m = argcheck::matchStringChoice(v, list);
     if (m < 0) {

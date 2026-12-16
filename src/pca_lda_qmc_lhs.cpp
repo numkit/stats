@@ -339,10 +339,10 @@ void classify(const Value &sample, const Value &training, const Value &group,
         const bool isMahal = (dtype == stem::stats::DiscrimType::Mahalanobis);
         const bool isQuad = (dtype == stem::stats::DiscrimType::Quadratic ||
                              dtype == stem::stats::DiscrimType::DiagQuadratic || isMahal);
-        const char *typeStr = (dtype == stem::stats::DiscrimType::DiagLinear) ? "diaglinear"
-                            : (dtype == stem::stats::DiscrimType::Quadratic) ? "quadratic"
-                            : (dtype == stem::stats::DiscrimType::DiagQuadratic) ? "diagquadratic"
-                            : isMahal ? "mahalanobis" : "linear";
+        keel::StringRef typeStr = (dtype == stem::stats::DiscrimType::DiagLinear) ? keel::StringRef("diaglinear")
+                                : (dtype == stem::stats::DiscrimType::Quadratic) ? keel::StringRef("quadratic")
+                                : (dtype == stem::stats::DiscrimType::DiagQuadratic) ? keel::StringRef("diagquadratic")
+                                : isMahal ? keel::StringRef("mahalanobis") : keel::StringRef("linear");
         Value coeffArr = structs::createArray(K, K, mr);
         detail::eachIndex(K * K, scratch.allocator(), [&](keel::usize idx) {
             const keel::usize i = idx % K;

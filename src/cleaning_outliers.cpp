@@ -58,7 +58,7 @@ struct SliceStats {
     keel::f64 hi = keel::Limits<keel::f64>::infinity();
 };
 
-void parseWindowHalfSpans(const Value &wl, const char *fn, keel::i64 &hb, keel::i64 &hf,
+void parseWindowHalfSpans(const Value &wl, keel::StringRef fn, keel::i64 &hb, keel::i64 &hf,
                           keel::f64 &hbSpan, keel::f64 &hfSpan, bool &twoElem)
 {
     auto bad = [&]() {
@@ -100,7 +100,7 @@ void parseWindowHalfSpans(const Value &wl, const char *fn, keel::i64 &hb, keel::
 }
 
 keel::Array<keel::f64> validateSamplePoints(const Value &sp, keel::usize expectedLen,
-                                            bool arrayIsEmpty, const char *fn,
+                                            bool arrayIsEmpty, keel::StringRef fn,
                                             keel::Allocator *mr)
 {
     if (arrayIsEmpty) {
@@ -143,7 +143,7 @@ keel::Array<keel::f64> validateSamplePoints(const Value &sp, keel::usize expecte
 }
 
 OutlierPlan parseOutlierPlan(const Value &a, keel::ArrayRef<Value> opts, bool forRm,
-                            const char *fn = "isoutlier")
+                            keel::StringRef fn = "isoutlier")
 {
     static constexpr keel::StringRef kMethods[] = {
         "median", "mean", "quartiles", "grubbs", "gesd",
@@ -195,9 +195,9 @@ OutlierPlan parseOutlierPlan(const Value &a, keel::ArrayRef<Value> opts, bool fo
             i = 2u;
         } else if (m == "percentiles") {
             p.method.assign("percentiles");
-            const char *pctTag = (keel::StringRef(fn) == "filloutliers")
-                                     ? "numkit:filloutliers:percentiles"
-                                     : "numkit:isoutlier:badPercentiles";
+            keel::StringRef pctTag = (fn == "filloutliers")
+                                         ? keel::StringRef("numkit:filloutliers:percentiles")
+                                         : keel::StringRef("numkit:isoutlier:badPercentiles");
             if (opts.size() < 2u) {
                 throw Error(keel::format("{}: 'Percentiles' requires a 2-element numeric row vector", fn),
                             0, 0, fn, "", pctTag);

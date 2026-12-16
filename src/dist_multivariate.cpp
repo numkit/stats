@@ -26,7 +26,7 @@ namespace {
 
 constexpr keel::f64 kCopulaTol = 1e-9;
 
-[[noreturn]] void fail(const char *fn, const char *tag, keel::StringRef msg)
+[[noreturn]] void fail(keel::StringRef fn, keel::StringRef tag, keel::StringRef msg)
 {
     throw Error(msg, 0, 0, fn, "", keel::format("numkit:{}:{}", fn, tag));
 }
@@ -49,7 +49,7 @@ constexpr keel::f64 kCopulaTol = 1e-9;
 }
 
 [[nodiscard]] keel::Array<keel::f64> buildDiagUpperFactor(
-    keel::ArrayRef<keel::f64> diagVar, keel::usize d, const char *fn, keel::Allocator *alloc)
+    keel::ArrayRef<keel::f64> diagVar, keel::usize d, keel::StringRef fn, keel::Allocator *alloc)
 {
     if (!keel::all_of(diagVar, [](keel::f64 v) noexcept { return v >= 0.0; }))
         fail(fn, "badDiagSigma",
@@ -61,7 +61,7 @@ constexpr keel::f64 kCopulaTol = 1e-9;
     return tMat;
 }
 
-[[nodiscard]] stem::stats::CopulaFamily parseCopulaFamily(const Value &family, const char *fn)
+[[nodiscard]] stem::stats::CopulaFamily parseCopulaFamily(const Value &family, keel::StringRef fn)
 {
     if (!family.isText()) fail(fn, "badFamily", keel::format("{}: family must be a string.", fn));
     keel::String fam = family.toString();
@@ -75,7 +75,7 @@ constexpr keel::f64 kCopulaTol = 1e-9;
 }
 
 [[nodiscard]] keel::ArrayRef<keel::f64> validateCopulaU(
-    const Value &u, keel::usize dExpected, const char *fn,
+    const Value &u, keel::usize dExpected, keel::StringRef fn,
     keel::ArenaTemp &scratch, keel::usize &nOut, keel::usize &dOut)
 {
     if (u.isScalar()) {
@@ -98,7 +98,7 @@ constexpr keel::f64 kCopulaTol = 1e-9;
 }
 
 [[nodiscard]] keel::ArrayRef<keel::f64> validateCopulaCorr(
-    const Value &param, keel::usize d, const char *fn, keel::ArenaTemp &scratch)
+    const Value &param, keel::usize d, keel::StringRef fn, keel::ArenaTemp &scratch)
 {
     if (param.isScalar() && d == 2u) {
         const auto pv = coerce::viewDouble(param, scratch);
@@ -127,7 +127,7 @@ constexpr keel::f64 kCopulaTol = 1e-9;
 Value copulaEvalCommon(bool isPdf, const Value &family, const Value &u, const Value &param,
                        keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    const char *fn = isPdf ? "copulapdf" : "copulacdf";
+    keel::StringRef fn = isPdf ? keel::StringRef("copulapdf") : keel::StringRef("copulacdf");
     const auto fam = parseCopulaFamily(family, fn);
     keel::f64 df = 0.0;
     if (fam == stem::stats::CopulaFamily::T) {
@@ -193,7 +193,7 @@ void wishrndCommon(bool inverseWishart, const Value &scaleMat, const Value &df,
                    const Value &factorIn, sys::RngContext *rng,
                    keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    const char *fn = inverseWishart ? "iwishrnd" : "wishrnd";
+    keel::StringRef fn = inverseWishart ? keel::StringRef("iwishrnd") : keel::StringRef("wishrnd");
     if (scaleMat.dims().rows() != scaleMat.dims().cols())
         fail(fn, "notSquare", keel::format("{}: scale matrix must be square.", fn));
     const keel::usize dim = scaleMat.dims().rows();

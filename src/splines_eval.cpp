@@ -37,7 +37,7 @@ struct PPView {
     return s;
 }
 
-[[nodiscard]] PPView readPP(const Value &pp, const char *fn)
+[[nodiscard]] PPView readPP(const Value &pp, keel::StringRef fn)
 {
     if (!pp.isStruct() || !structs::hasField(pp, "form") || structs::field(pp, "form").toString() != "pp") {
         throw Error("only pp form supported", 0, 0, fn, "", "numkit:fn:form");
@@ -338,7 +338,7 @@ void fnbrk(const Value &f, const Value &part, keel::ArrayRef<Value> opts,
                     0, 0, "fnbrk", "", "numkit:fnbrk:struct");
     }
     if (part.isUnset()) {
-        static constexpr const char *kParts[5] = {"breaks", "coefs", "pieces", "order", "dim"};
+        static constexpr keel::StringRef kParts[5] = {"breaks", "coefs", "pieces", "order", "dim"};
         if (outs.size() > 5u) {
             throw Error("fnbrk: too many outputs requested", 0, 0, "fnbrk", "", "numkit:fnbrk:nout");
         }

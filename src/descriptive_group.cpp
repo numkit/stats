@@ -79,7 +79,7 @@ void extractGroupIndex(const Value &s,
                        keel::Array<keel::f64> &g,
                        keel::Array<keel::String> &names,
                        Value *glOut,
-                       const char *fn,
+                       keel::StringRef fn,
                        keel::Allocator *scratchAlloc,
                        keel::Allocator *mr)
 {

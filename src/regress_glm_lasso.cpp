@@ -34,13 +34,13 @@ namespace {
     return s;
 }
 
-void requireRealData(const Value &v, const char *fnName, const char *argName, keel::usize pos)
+void requireRealData(const Value &v, keel::StringRef fnName, keel::StringRef argName, keel::usize pos)
 {
     if (v.isComplex() || v.isText() || (!v.isNumeric() && !v.isLogical()))
         argcheck::requireRealFloat(v, fnName, argName, keel::as<keel::i32>(pos));
 }
 
-[[nodiscard]] bool parseBoolOrOnOff(const Value &v, const char *fnName, const char *paramName)
+[[nodiscard]] bool parseBoolOrOnOff(const Value &v, keel::StringRef fnName, keel::StringRef paramName)
 {
     if (v.isLogical()) return v.toBool();
     if (v.isText()) {
@@ -69,7 +69,7 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
     return v;
 }
 
-[[nodiscard]] stem::stats::GlmDist parseGlmDist(const Value &v, const char *fnName)
+[[nodiscard]] stem::stats::GlmDist parseGlmDist(const Value &v, keel::StringRef fnName)
 {
     if (!v.isText())
         throw Error(keel::format("{}: distr must be a string", fnName),
@@ -84,7 +84,7 @@ void requireRealData(const Value &v, const char *fnName, const char *argName, ke
                 0, 0, fnName, "", keel::format("numkit:{}:badDistr", fnName));
 }
 
-[[nodiscard]] stem::stats::GlmLink parseGlmLinkName(const Value &v, const char *fnName, const char *tag)
+[[nodiscard]] stem::stats::GlmLink parseGlmLinkName(const Value &v, keel::StringRef fnName, keel::StringRef tag)
 {
     const keel::String raw = v.toString();
     const keel::String s = lowerAscii(raw.as_ref());
@@ -167,8 +167,8 @@ void parseGlmvalNvRec(keel::ArrayRef<Value> tail, keel::usize idx, keel::f64 &cl
 
 template <typename SolveFn>
 void runLassoCommon(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
-                    const char *fnName, keel::usize firstOptPos, bool useCovDefault,
-                    const char *lossFieldName, keel::MutArrayRef<Value> outs, keel::Allocator *mr,
+                    keel::StringRef fnName, keel::usize firstOptPos, bool useCovDefault,
+                    keel::StringRef lossFieldName, keel::MutArrayRef<Value> outs, keel::Allocator *mr,
                     SolveFn &&solve)
 {
     argcheck::checkNargout(outs.size(), 2, fnName);

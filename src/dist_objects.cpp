@@ -46,7 +46,7 @@ inline keel::ArrayRef<Value> stripUpper(keel::ArrayRef<Value> opts, bool &upper)
     return opts;
 }
 
-inline void requireMinParams(keel::ArrayRef<Value> opts, keel::usize minP, const char *fn)
+inline void requireMinParams(keel::ArrayRef<Value> opts, keel::usize minP, keel::StringRef fn)
 {
     if (opts.size() < minP) {
         throw Error(keel::format("{}: not enough input arguments.", fn),
@@ -386,7 +386,7 @@ inline bool isDistStruct(const Value &v)
         && (distFieldPtr(v, "__nparams") != nullptr || distFieldPtr(v, "ParameterValues") != nullptr);
 }
 
-inline const DistSpec *readStructParams(const Value &pd, const char *fnName, keel::Allocator *mr,
+inline const DistSpec *readStructParams(const Value &pd, keel::StringRef fnName, keel::Allocator *mr,
                                         keel::i32 &nparams, keel::f64 &p1, keel::f64 &p2, keel::f64 &p3)
 {
     const Value *distF = distFieldPtr(pd, "DistributionName");
@@ -437,7 +437,7 @@ inline Value evalStructBase(const DistSpec *spec, keel::i32 nparams,
     return spec->evalCdf(xVal, keel::ArrayRef<Value>(pVals, nBase), mr);
 }
 
-inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
+inline Value dispatchDistStruct(keel::StringRef fnName, keel::StringRef op,
                                 const Value &pd, const Value &xVal,
                                 keel::ArrayRef<Value> opts, sys::RngContext *rng,
                                 keel::Allocator *mr)
@@ -518,7 +518,7 @@ inline Value dispatchDistStruct(const char *fnName, keel::StringRef op,
     return evalStructBase(spec, nparams, p1, p2, p3, "icdf", pScaled, false, mr);
 }
 
-inline const DistSpec *requireNamedSpec(const Value &pd, const char *fnName)
+inline const DistSpec *requireNamedSpec(const Value &pd, keel::StringRef fnName)
 {
     if (pd.isUnset() || !pd.isText()) {
         throw Error(keel::format("{}: first argument must be a distribution name or object", fnName),
@@ -686,7 +686,7 @@ Value makeProbDistObject(keel::StringRef className,
 
 void registerProbDistClasses(PluginContext &ctx)
 {
-    static constexpr const char *kClasses[] = {
+    static constexpr keel::StringRef kClasses[] = {
         "prob.NormalDistribution", "prob.ExponentialDistribution", "prob.GammaDistribution",
         "prob.LognormalDistribution", "prob.PoissonDistribution", "prob.WeibullDistribution",
         "prob.BetaDistribution", "prob.RayleighDistribution", "prob.ExtremeValueDistribution",
@@ -716,7 +716,7 @@ void registerProbDistClasses(PluginContext &ctx)
         if (outs.empty() || args.size() < 2u) return;
         outs[0] = truncate(self, args[0], args[1], c.engine ? c.engine->allocator() : nullptr);
     };
-    keel::for_each(keel::ArrayRef<const char *const>(kClasses), [&](const char *clsName) {
+    keel::for_each(keel::ArrayRef<const keel::StringRef>(kClasses), [&](keel::StringRef clsName) {
         BuiltinClass cls;
         cls.name = keel::String::from(clsName);
         cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &) -> bool {

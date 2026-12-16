@@ -59,7 +59,7 @@ constexpr keel::f64 kDefaultAlpha = 0.05;
 }
 
 void extractCensStrict(const Value &censoring, const Value &freq, keel::usize n,
-                       const char *fn, const char *censMsg, const char *freqMsg,
+                       keel::StringRef fn, keel::StringRef censMsg, keel::StringRef freqMsg,
                        keel::ArenaTemp &scratch,
                        keel::Array<keel::u8> &censOut, keel::ArrayRef<keel::f64> &freqOut)
 {
@@ -722,7 +722,7 @@ Value fitdist(const Value &x, const Value &distname, const Value &censoring,
               keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     if (x.isUnset()) {
-        static const char *const kDistNames[] = {
+        static constexpr keel::StringRef kDistNames[] = {
             "Beta", "Binomial", "BirnbaumSaunders", "Burr", "Exponential",
             "ExtremeValue", "Gamma", "GeneralizedExtremeValue",
             "GeneralizedPareto", "HalfNormal", "InverseGaussian", "Logistic",

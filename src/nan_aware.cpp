@@ -39,7 +39,7 @@ namespace {
     return 0.5 * (lower + upper);
 }
 
-[[nodiscard]] keel::i32 parseNormFlagVal(const Value &w, keel::usize argPos, const char *fn)
+[[nodiscard]] keel::i32 parseNormFlagVal(const Value &w, keel::usize argPos, keel::StringRef fn)
 {
     if (w.isUnset() || w.isEmpty()) return 0;
     const keel::i32 pos = keel::as<keel::i32>(argPos);
@@ -49,7 +49,7 @@ namespace {
 }
 
 template <typename Fn>
-[[nodiscard]] Value runNanDimOrVecdim(const Value &x, const Value &dimArg, const char *fn,
+[[nodiscard]] Value runNanDimOrVecdim(const Value &x, const Value &dimArg, keel::StringRef fn,
                                       bool narrowSingle, Fn &&scalarOrCollapsed,
                                       keel::Allocator *mr)
 {

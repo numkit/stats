@@ -45,7 +45,7 @@ bool parseCovNanFlag(const Value &v, CovNan &mode)
     return false;
 }
 
-void validateCovInput(const Value &x, const char *fn)
+void validateCovInput(const Value &x, keel::StringRef fn)
 {
     if (x.dims().is3D() || x.dims().ndim() > 2)
         throw Error(keel::format("{}: only vector and 2D matrix inputs are supported", fn), 0, 0, fn, "", keel::format("numkit:{}:rank", fn));
@@ -189,7 +189,7 @@ Value covMatrixDispatch(const Value &matSrc, bool isVec, keel::i32 normFlag, Cov
     return out;
 }
 
-Value assembleXYMat(const Value &x, const Value &y, const char *fn, keel::Allocator *mr)
+Value assembleXYMat(const Value &x, const Value &y, keel::StringRef fn, keel::Allocator *mr)
 {
     if (!x.dims().isVector() || !y.dims().isVector())
         throw Error(keel::format("{}: two-input form requires vector arguments", fn), 0, 0, fn, "", keel::format("numkit:{}:notVector", fn));

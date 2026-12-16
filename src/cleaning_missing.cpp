@@ -39,7 +39,7 @@ bool startsWithAscii(keel::StringRef text, keel::StringRef prefix) noexcept
     return prefix.size() <= text.size() && text.substr(0u, prefix.size()) == prefix;
 }
 
-void parseWinHalfSpans(const Value &wl, const char *fn, keel::i64 &hb, keel::i64 &hf,
+void parseWinHalfSpans(const Value &wl, keel::StringRef fn, keel::i64 &hb, keel::i64 &hf,
                        keel::f64 &hbSpan, keel::f64 &hfSpan, bool &twoElem)
 {
     auto bad = [&]() {
@@ -74,8 +74,8 @@ void parseWinHalfSpans(const Value &wl, const char *fn, keel::i64 &hb, keel::i64
 
 using detail::validateSamplePts;
 
-void parseConstants(const Value &c, keel::usize nVects, const char *fn,
-                    const char *eidSuffix, keel::Array<keel::f64> &outRe,
+void parseConstants(const Value &c, keel::usize nVects, keel::StringRef fn,
+                    keel::StringRef eidSuffix, keel::Array<keel::f64> &outRe,
                     keel::Array<keel::f64> *outIm, keel::Allocator *alloc)
 {
     if (!c.isNumeric()) {
@@ -158,7 +158,7 @@ void fillmissingString(const Value &a, keel::i32 methodCode, const Value *constR
                        keel::f64 maxGap, keel::usize r, keel::usize c, bool along2,
                        keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    const char *fn = "fillmissing";
+    keel::StringRef fn = "fillmissing";
     if (methodCode < 1 || methodCode > 4) {
         throw Error("fillmissing: string arrays support 'constant', 'previous', 'next', and 'nearest' methods",
                     0, 0, fn, "", "numkit:fillmissing:invalidStringMethod");
@@ -264,7 +264,7 @@ void fillmissingString(const Value &a, keel::i32 methodCode, const Value *constR
 void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts,
                  PluginContext *ctx, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    const char *fn = "fillmissing";
+    keel::StringRef fn = "fillmissing";
     const ValueType at = a.type();
     if (!(a.isNumeric() || a.isLogical() || at == ValueType::CHAR || at == ValueType::STRING)) {
         throw Error(keel::format("{}: unsupported input type {} (cell unsupported)",
@@ -391,7 +391,7 @@ void fillmissing(const Value &a, const Value &method, keel::ArrayRef<Value> opts
         opts, i, keel::ArrayRef<keel::StringRef>(kFmNv), fn, "numkit:fillmissing:nameValueNames",
         [&](keel::usize idx, const Value &v) {
             const keel::StringRef name = kFmNv[idx];
-            auto rejectKnn = [&](const char *optName) {
+            auto rejectKnn = [&](keel::StringRef optName) {
                 if (m.as_ref() == "knn") {
                     throw Error(keel::format("{}: '{}' is not supported for the 'knn' method", fn, optName),
                                 0, 0, fn, "", "numkit:fillmissing:unsupportedNVPair");
@@ -800,7 +800,7 @@ namespace numkit::stats::detail {
 
 keel::Array<keel::f64> validateSamplePts(const Value &sp, keel::usize expectedLen,
                                          bool arrayIsEmpty, bool floatOnly,
-                                         const char *fn, keel::Allocator *mr)
+                                         keel::StringRef fn, keel::Allocator *mr)
 {
     const bool isFloat = (sp.type() == ValueType::DOUBLE || sp.type() == ValueType::SINGLE);
     if (floatOnly && !isFloat) {

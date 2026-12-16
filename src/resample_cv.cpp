@@ -151,7 +151,7 @@ Value combnk(const Value &v, const Value &kVal, keel::Allocator *mr)
     if (v.isChar()) {
         Value out = Value::forDims(Dims(cu, ku), ValueType::CHAR, mr);
         char *od = out.dataMut<char>();
-        const char *vd = v.data<char>();
+        const keel::ArrayRef<char> vd = v.span<char>();
         keel::for_each(cIdx.as_ref(), [&](keel::usize c) {
             keel::for_each(rIdx.as_ref(), [&](keel::usize r) {
                 const keel::usize srcIdx = keel::as<keel::usize>(idxMat[r + c * cu]);
