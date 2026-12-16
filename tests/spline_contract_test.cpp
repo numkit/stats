@@ -7,7 +7,7 @@
 // contract branches.
 
 #include <numkit/bundle/standard_engine.hpp>
-#include <numkit/core/engine.hpp>
+#include <numkit/engine/engine.hpp>
 #include <gtest/gtest.h>
 
 #include <string>

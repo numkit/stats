@@ -6,7 +6,7 @@
 // first reg statement, so the dummy values never reach compute code.
 
 #include <numkit/bundle/standard_engine.hpp>
-#include <numkit/core/engine.hpp>
+#include <numkit/engine/engine.hpp>
 #include <numkit/value/error.hpp>
 #include <gtest/gtest.h>
 
