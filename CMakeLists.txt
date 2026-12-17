@@ -114,7 +114,7 @@ if(NOT TARGET stem::stats)
     FetchContent_Declare(
         stem_stats
         GIT_REPOSITORY https://github.com/stemcpp/stats.git
-        GIT_TAG        28e95a8d69a75a2da4daf74210507f58f2ebb4d3
+        GIT_TAG        0054bcacba6edb837b0791e4e888e10be466582f
     )
     FetchContent_MakeAvailable(stem_stats)
 endif()
@@ -138,7 +138,7 @@ if(NOT TARGET stem::interp)
     FetchContent_Declare(
         stem_interp
         GIT_REPOSITORY https://github.com/stemcpp/interp.git
-        GIT_TAG        7c402b44b29d431872cdf1a98f3b4bcb702f0a60
+        GIT_TAG        a0129394b9845258b8ebca3a1aa9fe933a29e48f
     )
     FetchContent_MakeAvailable(stem_interp)
 endif()
