@@ -92,7 +92,7 @@ TEST_F(CleaningTest, DetrendDirectCppPathUnified)
     numkit::Value x = engine.eval("int8([1 2 3])");
     try {
         const numkit::Value opt[1] = {numkit::Value::scalar(1.0)};
-        numkit::stats::detrend(x, keel::ArrayRef<numkit::Value>(opt, 1u), nullptr);
+        keel::discard(numkit::stats::detrend(x, keel::ArrayRef<numkit::Value>(opt, 1u), nullptr));
         FAIL() << "expected numkit::Error";
     } catch (const numkit::Error &e) {
         EXPECT_EQ(std::string(e.identifier()), "numkit:detrend:invalidType");
@@ -158,7 +158,7 @@ TEST_F(CleaningTest, IsoutlierDirectCppGate)
 {
     numkit::Value x = engine.eval("int8([1 2 3])");
     try {
-        numkit::stats::isoutlier(x);
+        keel::discard(numkit::stats::isoutlier(x));
         FAIL() << "expected numkit::Error";
     } catch (const numkit::Error &e) {
         EXPECT_EQ(std::string(e.identifier()), "numkit:isoutlier:invalidType");

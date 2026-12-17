@@ -112,7 +112,7 @@ void boundsOne(const Value &x, keel::i32 dim, bool omitNan, keel::MutArrayRef<Va
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::Array<keel::usize> shape(nd, scratch.allocator());
         eachIndex(keel::as<keel::usize>(nd), scratch.allocator(), [&](keel::usize i) {
-            const keel::usize ext = (keel::as<keel::i32>(i) < dd.ndim()) ? dd.dim(i) : 1u;
+            const keel::usize ext = (keel::as<keel::i32>(i) < dd.ndim()) ? dd.dim(keel::as<keel::i32>(i)) : 1u;
             shape[i] = (keel::as<keel::i32>(i) + 1 == opDim) ? ((ext == 0u) ? 0u : 1u) : ext;
         });
         outs[0] = Value::matrixND(shape.data(), nd, outVt, mr);
