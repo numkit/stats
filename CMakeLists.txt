@@ -33,7 +33,7 @@ if(NOT TARGET numkit_value)
     endif()
 endif()
 
-if(NOT TARGET numkit_value_c AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../value/src/c_api.cpp")
+if(NOT EMSCRIPTEN AND NOT NUMKIT_STATIC_PLUGINS AND NOT TARGET numkit_value_c AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../value/src/c_api.cpp")
     add_library(numkit_value_c SHARED "${CMAKE_CURRENT_SOURCE_DIR}/../value/src/c_api.cpp")
     add_library(numkit::value_c ALIAS numkit_value_c)
     target_compile_definitions(numkit_value_c PRIVATE NUMKIT_VALUE_C_BUILD=1)
@@ -158,24 +158,45 @@ set(STATS_SOURCES
     src/splines_eval.cpp
 )
 
-# Shared plugin module (single target, no intermediate *_core archive)
-add_library(numkit_stats SHARED ${STATS_SOURCES})
-add_library(numkit::stats ALIAS numkit_stats)
+if(EMSCRIPTEN OR NUMKIT_STATIC_PLUGINS)
+    list(REMOVE_ITEM STATS_SOURCES src/c_api.cpp)
+    add_library(numkit_stats STATIC ${STATS_SOURCES})
+    add_library(numkit::stats ALIAS numkit_stats)
+    target_compile_definitions(numkit_stats
+        PUBLIC NUMKIT_STATS_STATIC=1
+        PRIVATE NUMKIT_PLUGIN_BUILD=1 NUMKIT_STATIC_PLUGIN=1
+    )
+    target_include_directories(numkit_stats
+        PUBLIC
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include>
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+    target_link_libraries(numkit_stats
+        PUBLIC numkit_value numkit_sys numkit_linalg
+        PRIVATE stem::stats stem::interp
+    )
+else()
+    # Shared plugin module (single target, no intermediate *_core archive)
+    add_library(numkit_stats SHARED ${STATS_SOURCES})
+    add_library(numkit::stats ALIAS numkit_stats)
 
-target_compile_definitions(numkit_stats PRIVATE NUMKIT_PLUGIN_BUILD=1)
+    target_compile_definitions(numkit_stats PRIVATE NUMKIT_PLUGIN_BUILD=1)
 
-target_include_directories(numkit_stats
-    PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
+    target_include_directories(numkit_stats
+        PUBLIC
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include>
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
 
-target_link_libraries(numkit_stats
-    PUBLIC numkit_value numkit_sys numkit_linalg numkit_value_c
-    PRIVATE stem::stats stem::interp
-)
+    target_link_libraries(numkit_stats
+        PUBLIC numkit_value numkit_sys numkit_linalg numkit_value_c
+        PRIVATE stem::stats stem::interp
+    )
+endif()
 
 if(NUMKIT_WITH_SIMD)
     target_compile_definitions(numkit_stats PUBLIC NUMKIT_WITH_SIMD=1)
