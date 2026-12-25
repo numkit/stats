@@ -29,16 +29,6 @@
 namespace numkit::stats {
 namespace {
 
-inline constexpr argcheck::ClassMask kFloatComplex =
-    argcheck::classMaskOf(argcheck::ClsDbl) |
-    argcheck::classMaskOf(argcheck::ClsSgl) |
-    argcheck::classMaskOf(argcheck::ClsCpx);
-
-bool startsWithAscii(keel::StringRef text, keel::StringRef prefix) noexcept
-{
-    return prefix.size() <= text.size() && text.substr(0u, prefix.size()) == prefix;
-}
-
 void parseWinHalfSpans(const Value &wl, keel::StringRef fn, keel::i64 &hb, keel::i64 &hf,
                        keel::f64 &hbSpan, keel::f64 &hfSpan, bool &twoElem)
 {

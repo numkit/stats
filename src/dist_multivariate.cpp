@@ -33,7 +33,7 @@ constexpr keel::f64 kCopulaTol = 1e-9;
 
 [[nodiscard]] bool isMatrixValue(const Value &v) noexcept
 {
-    return v.dims().ndim() <= 2u && v.numel() > 0u;
+    return v.dims().ndim() <= 2 && v.numel() > 0u;
 }
 
 [[nodiscard]] keel::Array<keel::f64> replicateRowColMajor(
@@ -322,11 +322,11 @@ Value mvnpdf(const Value &x, const Value &mu, const Value &sigma, keel::Allocato
     } else {
         keel::usize sz1 = sigma.dims().dim(0);
         const keel::usize sz2 = sigma.dims().dim(1);
-        const bool sigmaIsDiag = (sigma.dims().ndim() <= 2u && sz1 == 1u && sz2 > 1u);
+        const bool sigmaIsDiag = (sigma.dims().ndim() <= 2 && sz1 == 1u && sz2 > 1u);
         if (sigmaIsDiag) sz1 = sz2;
         if (!sigmaIsDiag && d == 1u && x.numel() > 1u && sz1 == n) { d = n; n = 1u; }
         single = single || (sigma.type() == ValueType::SINGLE);
-        pages = (sigma.dims().ndim() >= 3u) ? sigma.dims().dim(2) : 1u;
+        pages = (sigma.dims().ndim() >= 3) ? sigma.dims().dim(2) : 1u;
         sigAll = coerce::viewDouble(sigma, scratch);
 
         if (pages == 1u) {
@@ -376,7 +376,7 @@ void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value
     if (mu.isUnset() || mu.isEmpty() || sigma.isUnset() || sigma.isEmpty())
         fail("mvnrnd", "tooFewInputs", "mvnrnd: requires MU and SIGMA.");
     if (!isMatrixValue(mu)) fail("mvnrnd", "badMu", "mvnrnd: MU must be a matrix.");
-    if (sigma.dims().ndim() > 3u) fail("mvnrnd", "badSigma", "mvnrnd: SIGMA must be <= 3-D.");
+    if (sigma.dims().ndim() > 3) fail("mvnrnd", "badSigma", "mvnrnd: SIGMA must be <= 3-D.");
 
     const bool hasCases = !cases.isUnset() && !cases.isEmpty();
     keel::i64 casesN = -1;
@@ -391,7 +391,7 @@ void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value
     keel::usize d = mu.dims().dim(1);
     keel::usize sz1 = sigma.dims().dim(0);
     const keel::usize sz2 = sigma.dims().dim(1);
-    const bool sigmaIsDiag = (sigma.dims().ndim() <= 2u && sz1 == 1u && sz2 > 1u);
+    const bool sigmaIsDiag = (sigma.dims().ndim() <= 2 && sz1 == 1u && sz2 > 1u);
     if (sigmaIsDiag) sz1 = sz2;
     const bool flipMu = (d == 1u && sz1 == n && !sigmaIsDiag);
     const keel::usize muRows = flipMu ? 1u : n;
@@ -407,7 +407,7 @@ void mvnrnd(const Value &mu, const Value &sigma, const Value &cases, const Value
                  keel::format("mvnrnd: MU must be a row or have {} rows (got {}).", casesN, n));
         }
     }
-    const keel::usize pages = (sigma.dims().ndim() >= 3u) ? sigma.dims().dim(2) : 1u;
+    const keel::usize pages = (sigma.dims().ndim() >= 3) ? sigma.dims().dim(2) : 1u;
     if (!hasCases && pages > 1u && n == 1u) n = pages;
 
     const bool single = (mu.type() == ValueType::SINGLE) || (sigma.type() == ValueType::SINGLE);
@@ -570,7 +570,7 @@ void mvncdf(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
     } else {
         keel::usize sz1 = sigVal.dims().dim(0);
         const keel::usize sz2 = sigVal.dims().dim(1);
-        sigmaIsDiag = (sigVal.dims().ndim() <= 2u && sz1 == 1u && sz2 > 1u);
+        sigmaIsDiag = (sigVal.dims().ndim() <= 2 && sz1 == 1u && sz2 > 1u);
         if (sigmaIsDiag) sz1 = sz2;
         if (!sigmaIsDiag && d == 1u && xuVal.numel() > 1u && sz1 == n) {
             d = n;
@@ -748,7 +748,7 @@ Value mvtcdf(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 
 Value mvtpdf(const Value &x, const Value &c, const Value &df, keel::Allocator *mr)
 {
-    if (x.dims().ndim() != 2u) fail("mvtpdf", "invalidData", "mvtpdf: X must be a matrix.");
+    if (x.dims().ndim() != 2) fail("mvtpdf", "invalidData", "mvtpdf: X must be a matrix.");
     keel::usize n = x.dims().dim(0);
     keel::usize d = x.dims().dim(1);
     if (d < 1u) fail("mvtpdf", "tooFewDimensions", "mvtpdf: X must have at least one column.");

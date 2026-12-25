@@ -75,7 +75,7 @@ template <typename Fn>
 [[nodiscard]] Value emptyNanFill(const Value &x, keel::i32 dim, keel::f64 fill, keel::Allocator *mr)
 {
     const auto &dd = x.dims();
-    if (dim < 1 && dd.ndim() == 2u && dd.rows() == 0u && dd.cols() == 0u)
+    if (dim < 1 && dd.ndim() == 2 && dd.rows() == 0u && dd.cols() == 0u)
         return Value::scalar(fill, mr);
     const keel::i32 opDim = (dim < 1) ? numkit::defaultWorkingDim(dd) : dim;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -281,7 +281,7 @@ Value nancov(const Value &x, const Value &y, keel::Allocator *mr)
         const bool isVec = x.dims().isVector() || x.isScalar();
         const keel::usize n = isVec ? x.numel() : x.dims().rows();
         const keel::usize p = isVec ? 1u : x.dims().cols();
-        if (!isVec && x.dims().ndim() > 2u)
+        if (!isVec && x.dims().ndim() > 2)
             throw Error("nancov: 3-D and higher arrays are not supported",
                         0, 0, "nancov", "", "numkit:nancov:notMatrix");
         return finish(nancovMatrix(keel::MatRef<keel::f64>(xv, n, p), 0, isVec, mr));
@@ -299,7 +299,7 @@ Value nancov(const Value &x, const Value &y, keel::Allocator *mr)
         const bool isVec = x.dims().isVector() || x.isScalar();
         const keel::usize n = isVec ? x.numel() : x.dims().rows();
         const keel::usize p = isVec ? 1u : x.dims().cols();
-        if (!isVec && x.dims().ndim() > 2u)
+        if (!isVec && x.dims().ndim() > 2)
             throw Error("nancov: 3-D and higher arrays are not supported",
                         0, 0, "nancov", "", "numkit:nancov:notMatrix");
         if (!isPw) return finish(nancovMatrix(keel::MatRef<keel::f64>(xv, n, p), 0, isVec, mr));
@@ -318,7 +318,7 @@ Value nancov(const Value &x, const Value &y, keel::Allocator *mr)
         const bool isVec = x.dims().isVector() || x.isScalar();
         const keel::usize n = isVec ? x.numel() : x.dims().rows();
         const keel::usize p = isVec ? 1u : x.dims().cols();
-        if (!isVec && x.dims().ndim() > 2u)
+        if (!isVec && x.dims().ndim() > 2)
             throw Error("nancov: 3-D and higher arrays are not supported",
                         0, 0, "nancov", "", "numkit:nancov:notMatrix");
         return finish(nancovMatrix(keel::MatRef<keel::f64>(xv, n, p), normFlag, isVec, mr));
